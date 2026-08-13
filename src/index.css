@@ -1,0 +1,48 @@
+@import "tailwindcss";
+
+@theme {
+  --color-onyx-bg: #0a0a0a;
+  --color-onyx-accent: #10b981;
+  
+  --color-onyx-text-main: var(--color-zinc-200);
+  --color-onyx-text-muted: var(--color-zinc-500);
+
+  --color-onyx-glass: rgba(255, 255, 255, 0.02);
+  --color-onyx-glass-hover: rgba(255, 255, 255, 0.05);
+  --color-onyx-border: rgba(255, 255, 255, 0.05);
+  
+  --color-onyx-glass-alt: rgba(24, 24, 27, 0.5); /* zinc-900/50 */
+}
+
+@layer base {
+  body {
+    background-color: var(--color-onyx-bg);
+    color: var(--color-onyx-text-main);
+  }
+
+  /* Scrollbar - Premium Dark Mode */
+  ::-webkit-scrollbar {
+    width: 12px;
+    height: 12px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background-color: #27272a; /* zinc-800 */
+    border-radius: 9999px;
+    border: 3px solid #0a0a0a; /* Combina com o background-color principal */
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: #3f3f46; /* zinc-700 */
+  }
+
+  /* Firefox Support */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #27272a transparent;
+  }
+}
