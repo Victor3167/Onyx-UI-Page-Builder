@@ -62,20 +62,21 @@ export const getDefaultPropsForBlock = (type: BlockData['type']) => {
         title: 'Trending Products',
         subtitle: 'Our top picks for this season',
         products: [
-          { id: 'p1', name: 'Minimalist Watch', price: 299, image: 'https://images.unsplash.com/photo-1523275335684-37898b6baf30', category: 'Accessories', rating: 4.8 },
-          { id: 'p2', name: 'Wireless Headphones', price: 199, image: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e', category: 'Electronics', rating: 4.9 },
-          { id: 'p3', name: 'Leather Sneakers', price: 149, image: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff', category: 'Footwear', rating: 4.7 }
+          { id: 'p1', name: 'Minimalist Watch', price: 299, imageUrl: 'https://images.unsplash.com/photo-1523275335684-37898b6baf30', badge: 'Best Seller' },
+          { id: 'p2', name: 'Wireless Headphones', price: 199, imageUrl: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e', badge: 'New' },
+          { id: 'p3', name: 'Leather Sneakers', price: 149, imageUrl: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff' }
         ]
       };
     case 'CategoryGrid':
       return {
         title: 'Shop by Category',
         subtitle: 'Explore our curated collections',
+        columns: 4,
         categories: [
-          { id: 'c1', title: 'Men', image: 'https://images.unsplash.com/photo-1516257984-b1b4d707412e', itemCount: 120 },
-          { id: 'c2', title: 'Women', image: 'https://images.unsplash.com/photo-1503342217505-b0a15ec3261c', itemCount: 85 },
-          { id: 'c3', title: 'Accessories', image: 'https://images.unsplash.com/photo-1523275335684-37898b6baf30', itemCount: 42 },
-          { id: 'c4', title: 'Footwear', image: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff', itemCount: 64 }
+          { id: 'c1', name: 'Men', subtitle: '120 products', imageUrl: 'https://images.unsplash.com/photo-1516257984-b1b4d707412e' },
+          { id: 'c2', name: 'Women', subtitle: '85 products', imageUrl: 'https://images.unsplash.com/photo-1503342217505-b0a15ec3261c' },
+          { id: 'c3', name: 'Accessories', subtitle: '42 products', imageUrl: 'https://images.unsplash.com/photo-1523275335684-37898b6baf30' },
+          { id: 'c4', name: 'Footwear', subtitle: '64 products', imageUrl: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff' }
         ]
       };
     case 'PromoBanner':
@@ -109,9 +110,9 @@ export const getDefaultPropsForBlock = (type: BlockData['type']) => {
         title: 'Why Choose Onyx',
         subtitle: 'Built for speed, beauty, and performance',
         features: [
-          { title: 'Free Express Shipping', description: 'On all orders over $100 worldwide', icon: 'Truck' },
-          { title: '24/7 Priority Support', description: 'Dedicated support team ready to help', icon: 'Headphones' },
-          { title: '30-Day Guarantee', description: 'No questions asked return policy', icon: 'ShieldCheck' }
+          { title: 'Free Express Shipping', description: 'On all orders over $100 worldwide' },
+          { title: '24/7 Priority Support', description: 'Dedicated support team ready to help' },
+          { title: '30-Day Guarantee', description: 'No questions asked return policy' }
         ]
       };
     case 'CountdownTimer':
@@ -139,6 +140,7 @@ export const getDefaultPropsForBlock = (type: BlockData['type']) => {
       return {};
   }
 };
+
 
 
 interface BlockSelectorMenuProps {
