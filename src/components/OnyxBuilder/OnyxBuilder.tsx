@@ -30,13 +30,19 @@ export const OnyxBuilder = ({ initialBlocks = [], onExport }: OnyxBuilderProps) 
   // Actions
   const generateId = () => Math.random().toString(36).substr(2, 9);
 
-  const handleAddBlock = (type: BlockData['type']) => {
+  const handleAddBlock = (type: BlockData['type'], index?: number) => {
     const newBlock: BlockData = {
       id: generateId(),
       type,
       props: getDefaultPropsForBlock(type),
     };
-    setBlocks([...blocks, newBlock]);
+    if (typeof index === 'number') {
+      const newBlocks = [...blocks];
+      newBlocks.splice(index, 0, newBlock);
+      setBlocks(newBlocks);
+    } else {
+      setBlocks([...blocks, newBlock]);
+    }
     setActiveBlockId(newBlock.id);
   };
 

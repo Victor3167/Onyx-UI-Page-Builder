@@ -28,29 +28,46 @@ interface BuilderCanvasProps {
   onDelete: (id: string) => void;
   onDuplicate: (id: string) => void;
   onAddBlockClick: () => void;
-  onAddBlockType: (type: BlockData['type']) => void;
+  onAddBlockType: (type: BlockData['type'], index?: number) => void;
 }
 
 const ReorderableBlock = ({
   block,
+  index,
   activeBlockId,
   onSelectBlock,
   onMoveUp,
   onMoveDown,
   onDelete,
   onDuplicate,
+  onAddBlockType,
   renderComponent,
 }: {
   block: BlockData;
+  index: number;
   activeBlockId: string | null;
   onSelectBlock: (id: string) => void;
   onMoveUp: (id: string) => void;
   onMoveDown: (id: string) => void;
   onDelete: (id: string) => void;
   onDuplicate: (id: string) => void;
+  onAddBlockType: (type: BlockData['type'], index?: number) => void;
   renderComponent: (block: BlockData) => React.ReactNode;
 }) => {
   const dragControls = useDragControls();
+  const [isDragOverTop, setIsDragOverTop] = useState(false);
+  const [isDragOverBottom, setIsDragOverBottom] = useState(false);
+
+  const handleDrop = (e: React.DragEvent, dropIndex: number) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragOverTop(false);
+    setIsDragOverBottom(false);
+    const blockType = e.dataTransfer.getData('text/plain') as BlockData['type'];
+    if (blockType) {
+      onAddBlockType(blockType, dropIndex);
+    }
+  };
 
   return (
     <Reorder.Item
@@ -60,6 +77,16 @@ const ReorderableBlock = ({
       dragControls={dragControls}
       className="w-full relative select-none"
     >
+      {/* Top Drop Zone */}
+      <div 
+        className={`absolute top-0 left-0 right-0 h-10 -mt-5 z-20 transition-all duration-200 flex items-center justify-center opacity-0 ${isDragOverTop ? 'opacity-100 bg-emerald-500/20 border-y border-emerald-500 shadow-[0_0_20px_rgba(16,185,129,0.3)]' : 'hover:opacity-0'}`}
+        onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = 'copy'; setIsDragOverTop(true); }}
+        onDragLeave={(e) => { e.preventDefault(); setIsDragOverTop(false); }}
+        onDrop={(e) => handleDrop(e, index)}
+      >
+        {isDragOverTop && <span className="text-emerald-400 text-xs font-semibold px-3 py-1 bg-zinc-950 rounded-full shadow-lg border border-emerald-500/50 flex items-center gap-1"><Sparkles className="w-3 h-3" /> Soltar bloco aqui</span>}
+      </div>
+
       <EditableBlockWrapper
         id={block.id}
         type={block.type}
@@ -73,6 +100,16 @@ const ReorderableBlock = ({
       >
         {renderComponent(block)}
       </EditableBlockWrapper>
+
+      {/* Bottom Drop Zone */}
+      <div 
+        className={`absolute bottom-0 left-0 right-0 h-10 -mb-5 z-20 transition-all duration-200 flex items-center justify-center opacity-0 ${isDragOverBottom ? 'opacity-100 bg-emerald-500/20 border-y border-emerald-500 shadow-[0_0_20px_rgba(16,185,129,0.3)]' : 'hover:opacity-0'}`}
+        onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = 'copy'; setIsDragOverBottom(true); }}
+        onDragLeave={(e) => { e.preventDefault(); setIsDragOverBottom(false); }}
+        onDrop={(e) => handleDrop(e, index + 1)}
+      >
+        {isDragOverBottom && <span className="text-emerald-400 text-xs font-semibold px-3 py-1 bg-zinc-950 rounded-full shadow-lg border border-emerald-500/50 flex items-center gap-1"><Sparkles className="w-3 h-3" /> Soltar bloco aqui</span>}
+      </div>
     </Reorder.Item>
   );
 };
@@ -170,16 +207,18 @@ export const BuilderCanvas = ({
               onReorder={onReorder}
               className="flex flex-col gap-12 w-full"
             >
-              {blocks.map((block) => (
+              {blocks.map((block, index) => (
                 <ReorderableBlock
                   key={block.id}
                   block={block}
+                  index={index}
                   activeBlockId={activeBlockId}
                   onSelectBlock={onSelectBlock}
                   onMoveUp={onMoveUp}
                   onMoveDown={onMoveDown}
                   onDelete={onDelete}
                   onDuplicate={onDuplicate}
+                  onAddBlockType={onAddBlockType}
                   renderComponent={renderComponent}
                 />
               ))}
