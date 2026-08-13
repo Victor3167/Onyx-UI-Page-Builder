@@ -22,8 +22,8 @@ export const OnyxBuilder = ({ initialBlocks = [], onExport }: OnyxBuilderProps) 
   const [blocks, setBlocks] = useState<BlockData[]>(initialBlocks);
   const [activeBlockId, setActiveBlockId] = useState<string | null>(null);
   const [isSelectorOpen, setIsSelectorOpen] = useState(false);
-  const [isPaletteOpen, setIsPaletteOpen] = useState(true);
-  const [viewMode, setViewMode] = useState<'desktop' | 'tablet' | 'mobile'>('desktop');
+  const [isPaletteOpen, setIsPaletteOpen] = useState(() => typeof window !== 'undefined' ? window.innerWidth > 768 : true);
+  const [viewMode, setViewMode] = useState<'desktop' | 'tablet' | 'mobile'>(() => typeof window !== 'undefined' && window.innerWidth <= 768 ? 'mobile' : 'desktop');
 
   const selectedBlock = blocks.find(b => b.id === activeBlockId) || null;
 
@@ -170,7 +170,7 @@ export const OnyxBuilder = ({ initialBlocks = [], onExport }: OnyxBuilderProps) 
             }}
             transition={{ type: 'spring', damping: 25, stiffness: 200 }}
             className={cn(
-              "h-full flex flex-col relative transition-shadow duration-500",
+              "h-full flex flex-col relative transition-shadow duration-500 builder-viewport-container",
               viewMode !== 'desktop' && "my-8 rounded-2xl border border-white/10 shadow-2xl bg-zinc-950 overflow-hidden"
             )}
           >
