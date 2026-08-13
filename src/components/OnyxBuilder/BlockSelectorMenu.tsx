@@ -50,19 +50,96 @@ const BLOCK_REGISTRY = [
 // Provide default dummy props for each block type so they render correctly when added
 export const getDefaultPropsForBlock = (type: BlockData['type']) => {
   switch (type) {
-    case 'HeroBanner': return { title: 'New Collection', subtitle: 'Discover our latest arrivals', buttonText: 'Shop Now' };
-    case 'ProductShowcase': return { product: { name: 'Premium Watch', price: 299, image: 'https://images.unsplash.com/photo-1523275335684-37898b6baf30' } };
-    case 'CategoryGrid': return { categories: [{ title: 'Men', image: 'https://images.unsplash.com/photo-1516257984-b1b4d707412e' }, { title: 'Women', image: 'https://images.unsplash.com/photo-1503342217505-b0a15ec3261c' }] };
-    case 'PromoBanner': return { title: 'Summer Sale', discount: 'Up to 50% Off' };
-    case 'TestimonialCarousel': return { testimonials: [{ id: 't1', name: 'John Doe', text: 'Great products!', rating: 5 }] };
-    case 'NewsletterBlock': return { title: 'Join our Newsletter', subtitle: 'Get 10% off your first order' };
-    case 'FeatureGrid': return { features: [{ title: 'Free Shipping', description: 'On orders over $50' }, { title: '24/7 Support', description: 'Always here to help' }] };
-    case 'CountdownTimer': return { targetDate: new Date(Date.now() + 86400000).toISOString(), title: 'Flash Sale Ends In' };
-    case 'MarqueeBanner': return { items: ['Free Shipping Worldwide', '30-Day Returns', '24/7 Customer Support'] };
-    case 'BrandSlider': return { brands: [{ name: 'Nike' }, { name: 'Adidas' }, { name: 'Puma' }] };
-    default: return {};
+    case 'HeroBanner':
+      return {
+        title: 'Design Without Limits',
+        description: 'Build stunning, performant digital experiences faster than ever with Onyx UI.',
+        buttonText: 'Start Shopping',
+        imageUrl: 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?q=80&w=2564&auto=format&fit=crop',
+      };
+    case 'ProductShowcase':
+      return {
+        title: 'Trending Products',
+        subtitle: 'Our top picks for this season',
+        products: [
+          { id: 'p1', name: 'Minimalist Watch', price: 299, image: 'https://images.unsplash.com/photo-1523275335684-37898b6baf30', category: 'Accessories', rating: 4.8 },
+          { id: 'p2', name: 'Wireless Headphones', price: 199, image: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e', category: 'Electronics', rating: 4.9 },
+          { id: 'p3', name: 'Leather Sneakers', price: 149, image: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff', category: 'Footwear', rating: 4.7 }
+        ]
+      };
+    case 'CategoryGrid':
+      return {
+        title: 'Shop by Category',
+        subtitle: 'Explore our curated collections',
+        categories: [
+          { id: 'c1', title: 'Men', image: 'https://images.unsplash.com/photo-1516257984-b1b4d707412e', itemCount: 120 },
+          { id: 'c2', title: 'Women', image: 'https://images.unsplash.com/photo-1503342217505-b0a15ec3261c', itemCount: 85 },
+          { id: 'c3', title: 'Accessories', image: 'https://images.unsplash.com/photo-1523275335684-37898b6baf30', itemCount: 42 },
+          { id: 'c4', title: 'Footwear', image: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff', itemCount: 64 }
+        ]
+      };
+    case 'PromoBanner':
+      return {
+        headline: 'Summer Special Sale',
+        description: 'Get exclusive discounts up to 50% off on all new arrivals.',
+        buttonText: 'Claim Offer',
+        badge: '50% OFF',
+        imageUrl: 'https://images.unsplash.com/photo-1441986300917-64674bd600d8',
+        variant: 'emerald'
+      };
+    case 'TestimonialCarousel':
+      return {
+        title: 'What Customers Say',
+        subtitle: 'Real reviews from verified buyers',
+        testimonials: [
+          { id: 't1', name: 'Sarah Jenkins', text: 'Absolute perfection. The build quality and design exceeded all my expectations.', rating: 5, role: 'Verified Buyer' },
+          { id: 't2', name: 'Marcus Vance', text: 'Fast delivery and outstanding customer support. Will definitely buy again!', rating: 5, role: 'Design Lead' },
+          { id: 't3', name: 'Elena Rostova', text: 'Clean aesthetic and super intuitive to use. Highly recommended!', rating: 5, role: 'Creative Director' }
+        ]
+      };
+    case 'NewsletterBlock':
+      return {
+        title: 'Subscribe to Our Newsletter',
+        subtitle: 'Get 10% off your first order plus exclusive weekly offers.',
+        buttonText: 'Subscribe',
+        placeholder: 'Enter your email address'
+      };
+    case 'FeatureGrid':
+      return {
+        title: 'Why Choose Onyx',
+        subtitle: 'Built for speed, beauty, and performance',
+        features: [
+          { title: 'Free Express Shipping', description: 'On all orders over $100 worldwide', icon: 'Truck' },
+          { title: '24/7 Priority Support', description: 'Dedicated support team ready to help', icon: 'Headphones' },
+          { title: '30-Day Guarantee', description: 'No questions asked return policy', icon: 'ShieldCheck' }
+        ]
+      };
+    case 'CountdownTimer':
+      return {
+        title: 'Flash Sale Ends In',
+        subtitle: 'Don\'t miss out on these limited-time deals',
+        targetDate: new Date(Date.now() + 86400000 * 2).toISOString(),
+        buttonText: 'Shop Deals'
+      };
+    case 'MarqueeBanner':
+      return {
+        items: ['FREE SHIPPING WORLDWIDE', '30-DAY RETURNS', '24/7 CUSTOMER SUPPORT', 'PREMIUM QUALITY GUARANTEED']
+      };
+    case 'BrandSlider':
+      return {
+        brands: [
+          { id: 'b1', name: 'Nike' },
+          { id: 'b2', name: 'Adidas' },
+          { id: 'b3', name: 'Puma' },
+          { id: 'b4', name: 'Under Armour' },
+          { id: 'b5', name: 'Reebok' }
+        ]
+      };
+    default:
+      return {};
   }
 };
+
 
 interface BlockSelectorMenuProps {
   isOpen: boolean;

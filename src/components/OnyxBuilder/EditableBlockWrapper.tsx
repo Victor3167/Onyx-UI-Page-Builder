@@ -1,8 +1,8 @@
 import React from 'react';
-import { motion } from 'framer-motion';
-import { ArrowUp, ArrowDown, Trash2, Copy } from 'lucide-react';
+import { ArrowUp, ArrowDown, Trash2, Copy, GripVertical } from 'lucide-react';
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
+import { DragControls } from 'framer-motion';
 
 function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -17,6 +17,7 @@ interface EditableBlockWrapperProps {
   onMoveDown: (id: string) => void;
   onDelete: (id: string) => void;
   onDuplicate: (id: string) => void;
+  dragControls?: DragControls;
   children: React.ReactNode;
 }
 
@@ -29,6 +30,7 @@ export const EditableBlockWrapper = ({
   onMoveDown,
   onDelete,
   onDuplicate,
+  dragControls,
   children,
 }: EditableBlockWrapperProps) => {
   return (
@@ -49,6 +51,17 @@ export const EditableBlockWrapper = ({
           isActive ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto'
         )}
       >
+        {/* Drag Handle */}
+        {dragControls && (
+          <div
+            onPointerDown={(e) => dragControls.start(e)}
+            className="p-1 cursor-grab active:cursor-grabbing hover:bg-white/10 rounded text-zinc-400 hover:text-emerald-400 transition-colors"
+            title="Arrastar para reordenar"
+          >
+            <GripVertical className="w-4 h-4" />
+          </div>
+        )}
+
         <span className="text-xs font-medium text-emerald-400 mr-2 uppercase tracking-wider">{type}</span>
         
         <button
@@ -94,3 +107,4 @@ export const EditableBlockWrapper = ({
     </div>
   );
 };
+

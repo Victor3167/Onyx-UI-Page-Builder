@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useState } from 'react';
 import type { BlockData } from 'onyx-ui-components';
 import { EditableBlockWrapper } from './EditableBlockWrapper';
-import { Plus } from 'lucide-react';
+import { Plus, Move, Sparkles } from 'lucide-react';
+import { Reorder, useDragControls } from 'framer-motion';
 
 // Import ecommerce components from onyx-ui-components
 import {
@@ -21,23 +22,74 @@ interface BuilderCanvasProps {
   blocks: BlockData[];
   activeBlockId: string | null;
   onSelectBlock: (id: string) => void;
+  onReorder: (newBlocks: BlockData[]) => void;
   onMoveUp: (id: string) => void;
   onMoveDown: (id: string) => void;
   onDelete: (id: string) => void;
   onDuplicate: (id: string) => void;
   onAddBlockClick: () => void;
+  onAddBlockType: (type: BlockData['type']) => void;
 }
 
-export const BuilderCanvas = ({
-  blocks,
+const ReorderableBlock = ({
+  block,
   activeBlockId,
   onSelectBlock,
   onMoveUp,
   onMoveDown,
   onDelete,
   onDuplicate,
+  renderComponent,
+}: {
+  block: BlockData;
+  activeBlockId: string | null;
+  onSelectBlock: (id: string) => void;
+  onMoveUp: (id: string) => void;
+  onMoveDown: (id: string) => void;
+  onDelete: (id: string) => void;
+  onDuplicate: (id: string) => void;
+  renderComponent: (block: BlockData) => React.ReactNode;
+}) => {
+  const dragControls = useDragControls();
+
+  return (
+    <Reorder.Item
+      key={block.id}
+      value={block}
+      dragListener={false}
+      dragControls={dragControls}
+      className="w-full relative select-none"
+    >
+      <EditableBlockWrapper
+        id={block.id}
+        type={block.type}
+        isActive={activeBlockId === block.id}
+        onClick={onSelectBlock}
+        onMoveUp={onMoveUp}
+        onMoveDown={onMoveDown}
+        onDelete={onDelete}
+        onDuplicate={onDuplicate}
+        dragControls={dragControls}
+      >
+        {renderComponent(block)}
+      </EditableBlockWrapper>
+    </Reorder.Item>
+  );
+};
+
+export const BuilderCanvas = ({
+  blocks,
+  activeBlockId,
+  onSelectBlock,
+  onReorder,
+  onMoveUp,
+  onMoveDown,
+  onDelete,
+  onDuplicate,
   onAddBlockClick,
+  onAddBlockType,
 }: BuilderCanvasProps) => {
+  const [isDragOver, setIsDragOver] = useState(false);
 
   const renderComponent = (block: BlockData) => {
     switch (block.type) {
@@ -55,22 +107,56 @@ export const BuilderCanvas = ({
     }
   };
 
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+    if (!isDragOver) setIsDragOver(true);
+  };
+
+  const handleDragLeave = (e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDragOver(false);
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDragOver(false);
+    const blockType = e.dataTransfer.getData('text/plain') as BlockData['type'];
+    if (blockType) {
+      onAddBlockType(blockType);
+    }
+  };
+
   return (
-    <div className="flex-1 overflow-y-auto bg-[#050505] custom-scrollbar flex flex-col items-center">
+    <div
+      className={`flex-1 overflow-y-auto bg-[#050505] custom-scrollbar flex flex-col items-center transition-colors duration-300 ${
+        isDragOver ? 'bg-emerald-950/20' : ''
+      }`}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+    >
       <div className="w-full max-w-[1400px] mx-auto p-8 flex flex-col gap-12 min-h-full">
-        
+        {/* Drop zone indicator when dragging over */}
+        {isDragOver && (
+          <div className="w-full py-4 border-2 border-dashed border-emerald-500/60 bg-emerald-500/10 rounded-2xl flex items-center justify-center gap-2 text-emerald-400 font-medium animate-pulse">
+            <Sparkles className="w-5 h-5" />
+            <span>Solte aqui para adicionar o bloco</span>
+          </div>
+        )}
+
         {blocks.length === 0 ? (
-          <div className="flex-1 flex flex-col items-center justify-center border-2 border-dashed border-white/10 rounded-2xl p-12">
-            <div className="w-16 h-16 bg-white/5 rounded-full flex items-center justify-center mb-4">
-              <Plus className="w-8 h-8 text-zinc-400" />
+          <div className="flex-1 flex flex-col items-center justify-center border-2 border-dashed border-white/10 rounded-2xl p-12 text-center my-auto">
+            <div className="w-16 h-16 bg-white/5 rounded-full flex items-center justify-center mb-4 text-emerald-400">
+              <Move className="w-8 h-8" />
             </div>
             <h3 className="text-xl font-semibold text-white mb-2">Seu canvas está vazio</h3>
-            <p className="text-zinc-500 mb-6 text-center max-w-md">
-              Comece a construir sua página adicionando blocos pré-construídos de e-commerce ou layout.
+            <p className="text-zinc-500 mb-6 text-center max-w-md text-sm">
+              Arraste blocos do painel à esquerda e solte aqui, ou clique no botão abaixo para escolher.
             </p>
             <button
               onClick={onAddBlockClick}
-              className="px-6 py-3 bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-semibold rounded-full transition-colors flex items-center gap-2"
+              className="px-6 py-3 bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-semibold rounded-full transition-colors flex items-center gap-2 shadow-lg shadow-emerald-500/20"
             >
               <Plus className="w-5 h-5" />
               Adicionar Primeiro Bloco
@@ -78,21 +164,26 @@ export const BuilderCanvas = ({
           </div>
         ) : (
           <>
-            {blocks.map((block) => (
-              <EditableBlockWrapper
-                key={block.id}
-                id={block.id}
-                type={block.type}
-                isActive={activeBlockId === block.id}
-                onClick={onSelectBlock}
-                onMoveUp={onMoveUp}
-                onMoveDown={onMoveDown}
-                onDelete={onDelete}
-                onDuplicate={onDuplicate}
-              >
-                {renderComponent(block)}
-              </EditableBlockWrapper>
-            ))}
+            <Reorder.Group
+              axis="y"
+              values={blocks}
+              onReorder={onReorder}
+              className="flex flex-col gap-12 w-full"
+            >
+              {blocks.map((block) => (
+                <ReorderableBlock
+                  key={block.id}
+                  block={block}
+                  activeBlockId={activeBlockId}
+                  onSelectBlock={onSelectBlock}
+                  onMoveUp={onMoveUp}
+                  onMoveDown={onMoveDown}
+                  onDelete={onDelete}
+                  onDuplicate={onDuplicate}
+                  renderComponent={renderComponent}
+                />
+              ))}
+            </Reorder.Group>
 
             {/* Add Block Button at the bottom */}
             <div className="flex justify-center mt-8 pb-12">
