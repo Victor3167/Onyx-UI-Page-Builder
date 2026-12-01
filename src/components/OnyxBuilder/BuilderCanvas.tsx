@@ -234,6 +234,10 @@ const ReorderableBlock = ({
             data-custom-bg={desc.hasCustomBg ? 'true' : undefined}
             data-custom-bg-type={desc.hasCustomBg ? desc.backgroundType : undefined}
             data-section-tone={desc.resolvedTone}
+            data-custom-text-color={desc.hasCustomTextColor ? 'true' : undefined}
+            data-custom-subtext-color={desc.hasCustomSubtextColor ? 'true' : undefined}
+            data-custom-icon-color={desc.hasCustomIconColor ? 'true' : undefined}
+            data-custom-icon-bg={desc.hasCustomIconBgColor ? 'true' : undefined}
             className={`onyx-block-scope w-full transition-colors ${
               isFullLine
                 ? 'onyx-section-full-line'
@@ -1029,6 +1033,10 @@ const InlinePreviewBlocksList = ({
                 desc.hasCustomBg ? desc.backgroundType : undefined
               }
               data-section-tone={desc.resolvedTone}
+              data-custom-text-color={desc.hasCustomTextColor ? 'true' : undefined}
+              data-custom-subtext-color={desc.hasCustomSubtextColor ? 'true' : undefined}
+              data-custom-icon-color={desc.hasCustomIconColor ? 'true' : undefined}
+              data-custom-icon-bg={desc.hasCustomIconBgColor ? 'true' : undefined}
               className={`onyx-block-scope w-full ${
                 isFullLine
                   ? 'onyx-section-full-line'

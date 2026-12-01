@@ -18,6 +18,11 @@ import { useOptionalBuilder } from '../store/BuilderContext';
 import type { PropLoaderBinding, RestLoaderCacheEntry } from '../loaders/types';
 import { LoaderBindingPopover } from '../loaders/LoaderBindingPopover';
 import { RadiusPickerControl } from '../panels/RadiusPickerControl';
+import {
+  ICON_CATALOG_LIST,
+  ICON_CATALOG_MAP,
+  getIconByName,
+} from '../utils/iconCatalog';
 
 const DEFAULT_COLOR_SWATCHES = [
   '#16A34A',
@@ -88,7 +93,9 @@ const ArrayFieldEditor = ({
   level: number;
 }) => {
   const items = Array.isArray(value) ? value : [];
-  const [expandedIndex, setExpandedIndex] = useState<number | null>(null);
+  const [expandedIndex, setExpandedIndex] = useState<number | null>(
+    field.key === 'features' && items.length > 0 ? 0 : null
+  );
 
   const handleAddItem = () => {
     const cloned = deepClone(field.defaultItem);
@@ -181,6 +188,21 @@ const ArrayFieldEditor = ({
                       style={{ color: 'var(--studio-text-secondary)' }}
                     />
                   )}
+                  {typeof item === 'object' &&
+                    item !== null &&
+                    typeof (item as Record<string, unknown>).icon === 'string' &&
+                    ICON_CATALOG_MAP[
+                      String((item as Record<string, unknown>).icon)
+                    ] &&
+                    React.createElement(
+                      ICON_CATALOG_MAP[
+                        String((item as Record<string, unknown>).icon)
+                      ],
+                      {
+                        className: 'w-3.5 h-3.5 shrink-0',
+                        style: { color: 'var(--studio-accent)' },
+                      }
+                    )}
                   <span
                     className="text-xs font-medium truncate"
                     style={{ color: 'var(--studio-text-primary)' }}
@@ -284,6 +306,103 @@ const ArrayFieldEditor = ({
           <Plus className="w-3.5 h-3.5" />
           <span>Adicionar item</span>
         </button>
+      </div>
+    </div>
+  );
+};
+
+const IconPickerField = ({
+  field,
+  value,
+  onChange,
+}: {
+  field: SchemaField;
+  value: unknown;
+  onChange: (nextVal: string) => void;
+}) => {
+  const [search, setSearch] = useState('');
+  const currentValue =
+    typeof value === 'string' && value ? value : 'Sparkles';
+  const ActiveIcon = getIconByName(currentValue);
+
+  const filtered = ICON_CATALOG_LIST.filter((entry) => {
+    const q = search.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      entry.label.toLowerCase().includes(q) ||
+      entry.value.toLowerCase().includes(q)
+    );
+  });
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center justify-between gap-2">
+        <label
+          className="text-xs font-medium"
+          style={{ color: 'var(--studio-text-secondary)' }}
+        >
+          {field.label}
+        </label>
+        <span
+          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold"
+          style={{
+            backgroundColor: 'var(--studio-accent-soft)',
+            color: 'var(--studio-accent-text)',
+          }}
+        >
+          <ActiveIcon className="w-3 h-3" />
+          <span>{currentValue}</span>
+        </span>
+      </div>
+
+      <input
+        type="text"
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+        placeholder="Buscar ícone (ex: frete, zap, gift...)"
+        className="w-full px-2.5 py-1.5 rounded-lg border text-[11px] focus:outline-none focus:ring-2 focus:ring-[#16A34A]/40"
+        style={{
+          backgroundColor: 'var(--studio-surface)',
+          borderColor: 'var(--studio-border)',
+          color: 'var(--studio-text-primary)',
+        }}
+      />
+
+      <div
+        className="grid grid-cols-5 gap-1.5 p-2 rounded-xl border max-h-44 overflow-y-auto studio-scrollbar"
+        style={{
+          backgroundColor: 'var(--studio-surface-subtle)',
+          borderColor: 'var(--studio-border)',
+        }}
+      >
+        {filtered.map((entry) => {
+          const IconComp = entry.icon;
+          const isSelected = currentValue === entry.value;
+          return (
+            <button
+              key={entry.value}
+              type="button"
+              onClick={() => onChange(entry.value)}
+              title={entry.label}
+              className="flex flex-col items-center justify-center p-2 rounded-lg border transition-all cursor-pointer"
+              style={
+                isSelected
+                  ? {
+                      backgroundColor: '#DCFCE7',
+                      borderColor: '#16A34A',
+                      color: '#065F46',
+                    }
+                  : {
+                      backgroundColor: 'var(--studio-surface)',
+                      borderColor: 'var(--studio-border)',
+                      color: 'var(--studio-text-secondary)',
+                    }
+              }
+            >
+              <IconComp className="w-4 h-4" />
+            </button>
+          );
+        })}
       </div>
     </div>
   );
@@ -674,6 +793,19 @@ export const SchemaFieldRenderer = ({
             allowInherit={field.allowInherit ?? true}
             compact
             onChange={(nextVal) => onChange(nextVal || undefined)}
+          />
+          {renderDescription()}
+        </div>
+      );
+    }
+
+    case 'icon': {
+      return (
+        <div ref={containerRef} data-schema-field={field.key} className={wrapperClass}>
+          <IconPickerField
+            field={field}
+            value={value}
+            onChange={(nextVal) => onChange(nextVal)}
           />
           {renderDescription()}
         </div>

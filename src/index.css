@@ -460,6 +460,43 @@
   border: 1px solid rgba(255, 255, 255, 0.14);
 }
 
+/* Explicit Per-Section Overrides: Title/Text, Subtext/Description & Icons */
+.onyx-page-canvas .onyx-block-scope[data-custom-text-color="true"] {
+  color: var(--section-text-color);
+}
+
+.onyx-page-canvas .onyx-block-scope[data-custom-text-color="true"] h1,
+.onyx-page-canvas .onyx-block-scope[data-custom-text-color="true"] h2,
+.onyx-page-canvas .onyx-block-scope[data-custom-text-color="true"] h3,
+.onyx-page-canvas .onyx-block-scope[data-custom-text-color="true"] h4,
+.onyx-page-canvas .onyx-block-scope[data-custom-text-color="true"] .text-white:not(.bg-emerald-500),
+.onyx-page-canvas .onyx-block-scope[data-custom-text-color="true"] .text-zinc-100,
+.onyx-page-canvas .onyx-block-scope[data-custom-text-color="true"] .text-zinc-200 {
+  color: var(--section-text-color) !important;
+}
+
+.onyx-page-canvas .onyx-block-scope[data-custom-subtext-color="true"] .text-zinc-300,
+.onyx-page-canvas .onyx-block-scope[data-custom-subtext-color="true"] .text-zinc-400,
+.onyx-page-canvas .onyx-block-scope[data-custom-subtext-color="true"] .text-zinc-500,
+.onyx-page-canvas .onyx-block-scope[data-custom-subtext-color="true"] .text-zinc-600,
+.onyx-page-canvas .onyx-block-scope[data-custom-subtext-color="true"] p:not(.text-emerald-400) {
+  color: var(--section-subtext-color) !important;
+}
+
+.onyx-page-canvas .onyx-block-scope[data-custom-icon-color="true"] .text-emerald-400,
+.onyx-page-canvas .onyx-block-scope[data-custom-icon-color="true"] .text-emerald-500,
+.onyx-page-canvas .onyx-block-scope[data-custom-icon-color="true"] [class*="bg-emerald-500/"] svg,
+.onyx-page-canvas .onyx-block-scope[data-custom-icon-color="true"] [class*="text-emerald-"] svg {
+  color: var(--section-icon-color) !important;
+}
+
+.onyx-page-canvas .onyx-block-scope[data-custom-icon-bg="true"] .bg-emerald-500\/10,
+.onyx-page-canvas .onyx-block-scope[data-custom-icon-bg="true"] .bg-emerald-500\/15,
+.onyx-page-canvas .onyx-block-scope[data-custom-icon-bg="true"] .bg-emerald-500\/20 {
+  background-color: var(--section-icon-bg-color) !important;
+  border-color: color-mix(in srgb, var(--section-icon-bg-color) 75%, transparent) !important;
+}
+
 /* Preserve readable white text over dark media scrims in HeroBanner, PromoBanner & CategoryCards when NOT light tone */
 .onyx-page-canvas .onyx-block-scope.onyx-block-hero:not([data-section-tone="light"]) .text-white,
 .onyx-page-canvas .onyx-block-scope.onyx-block-promo:not([data-section-tone="light"]) .text-white {

@@ -225,6 +225,18 @@ function serializeSectionStyleAttrs(block: BuilderBlock): {
   if (desc.resolvedTone) {
     attrParts.push(`data-section-tone=${JSON.stringify(desc.resolvedTone)}`);
   }
+  if (desc.hasCustomTextColor) {
+    attrParts.push('data-custom-text-color="true"');
+  }
+  if (desc.hasCustomSubtextColor) {
+    attrParts.push('data-custom-subtext-color="true"');
+  }
+  if (desc.hasCustomIconColor) {
+    attrParts.push('data-custom-icon-color="true"');
+  }
+  if (desc.hasCustomIconBgColor) {
+    attrParts.push('data-custom-icon-bg="true"');
+  }
 
   const styleEntries = Object.entries(desc.outerStyle).filter(
     ([, val]) => val !== undefined && val !== ''

@@ -139,6 +139,9 @@ export interface BlockWrapperStyle {
   textTone?: SectionTextTone;
   backgroundWidth?: SectionBackgroundWidth;
   textColor?: string;
+  subtextColor?: string;
+  iconColor?: string;
+  iconBgColor?: string;
   paddingY?: number;
   paddingX?: number;
   maxWidth?: 'full' | '7xl' | '6xl' | '5xl';

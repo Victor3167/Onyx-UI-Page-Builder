@@ -6,18 +6,12 @@ import {
 } from '../plugins/pluginRegistry';
 import '../plugins/builtinPlugins';
 
-export const FEATURE_ICON_OPTIONS = [
-  { label: 'Raio (Zap)', value: 'Zap' },
-  { label: 'Frete (Truck)', value: 'Truck' },
-  { label: 'Segurança (Shield)', value: 'ShieldCheck' },
-  { label: 'Suporte (Headphones)', value: 'Headphones' },
-  { label: 'Destaque (Sparkles)', value: 'Sparkles' },
-  { label: 'Design (Palette)', value: 'Palette' },
-  { label: 'Garantia (Award)', value: 'Award' },
-  { label: 'Rapidez (Clock)', value: 'Clock' },
-  { label: 'Qualidade (Check)', value: 'CheckCircle2' },
-  { label: 'Favorito (Star)', value: 'Star' },
-] as const;
+import { ICON_CATALOG_LIST } from '../utils/iconCatalog';
+
+export const FEATURE_ICON_OPTIONS = ICON_CATALOG_LIST.map((entry) => ({
+  label: entry.label,
+  value: entry.value,
+}));
 
 const CLASS_NAME_FIELD: SchemaField = {
   key: 'className',
@@ -409,9 +403,8 @@ export const BLOCK_REGISTRY_LIST: readonly BlockSchemaDefinition[] = [
           {
             key: 'icon',
             label: 'Ícone',
-            type: 'select',
+            type: 'icon',
             tab: 'content',
-            options: FEATURE_ICON_OPTIONS,
           },
           { key: 'title', label: 'Título', type: 'text', tab: 'content' },
           { key: 'description', label: 'Descrição', type: 'textarea', tab: 'content' },

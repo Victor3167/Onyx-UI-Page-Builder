@@ -55,13 +55,34 @@ const GRADIENT_PRESETS = [
   { label: 'Sunset', from: '#111827', to: '#065F46', angle: 120 },
 ] as const;
 
-const WRAPPER_STYLE_SCHEMA: readonly SchemaField[] = [
+const SECTION_COLOR_FIELDS: readonly SchemaField[] = [
   {
     key: 'textColor',
-    label: 'Cor de Texto Manual (Opcional)',
+    label: 'Cor do Título / Texto',
     type: 'color',
     tab: 'style',
   },
+  {
+    key: 'subtextColor',
+    label: 'Cor do Subtexto / Descrição',
+    type: 'color',
+    tab: 'style',
+  },
+  {
+    key: 'iconColor',
+    label: 'Cor dos Ícones',
+    type: 'color',
+    tab: 'style',
+  },
+  {
+    key: 'iconBgColor',
+    label: 'Fundo dos Ícones',
+    type: 'color',
+    tab: 'style',
+  },
+];
+
+const WRAPPER_STYLE_SCHEMA: readonly SchemaField[] = [
   {
     key: 'maxWidth',
     label: 'Largura Máxima do Conteúdo',
@@ -973,7 +994,38 @@ export const BuilderSidebar = ({
               </div>
             )}
 
-            {/* 2. Per-Section Granular Border Radius Overrides */}
+            {/* 2. Section Text, Subtext & Icon Colors */}
+            {ctx && (
+              <div
+                className="flex flex-col gap-3 pt-3 border-t"
+                style={{ borderColor: 'var(--studio-border)' }}
+              >
+                <span
+                  className="text-[11px] font-semibold uppercase tracking-wider"
+                  style={{ color: 'var(--studio-accent-text)' }}
+                >
+                  Cores de Texto e Ícones
+                </span>
+                {SECTION_COLOR_FIELDS.map((field) => (
+                  <SchemaFieldRenderer
+                    key={field.key}
+                    field={field}
+                    value={wrapperStyle[field.key as keyof BlockWrapperStyle]}
+                    onChange={(val) =>
+                      handleWrapperStylePatch(
+                        {
+                          [field.key]:
+                            typeof val === 'string' && val.trim() ? val : undefined,
+                        } as Partial<BlockWrapperStyle>,
+                        field.key
+                      )
+                    }
+                  />
+                ))}
+              </div>
+            )}
+
+            {/* 3. Per-Section Granular Border Radius Overrides */}
             {ctx && (
               <div
                 className="flex flex-col gap-3 pt-3 border-t"

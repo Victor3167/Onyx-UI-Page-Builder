@@ -1,18 +1,5 @@
 import React from 'react';
 import {
-  Award,
-  CheckCircle2,
-  Clock,
-  Headphones,
-  Palette,
-  ShieldCheck,
-  Sparkles,
-  Star,
-  Truck,
-  Zap,
-  type LucideIcon,
-} from 'lucide-react';
-import {
   OnyxBrandSlider,
   OnyxCategoryGrid,
   OnyxCountdownTimer,
@@ -24,6 +11,7 @@ import {
   OnyxPromoBanner,
   OnyxTestimonialCarousel,
 } from 'onyx-ui-components';
+import { getIconByName } from './utils/iconCatalog';
 import type {
   BlockVariant,
   BuilderBlock,
@@ -46,19 +34,6 @@ import type { RestLoaderCacheEntry } from './loaders/types';
 import { getPluginBlockRegistration } from './plugins/pluginRegistry';
 import type { SearchableCatalogItem } from './header/headerTypes';
 import type { StorefrontProductInput } from './storefront/StorefrontContext';
-
-const FEATURE_ICON_MAP: Record<string, LucideIcon> = {
-  Zap,
-  Truck,
-  ShieldCheck,
-  Headphones,
-  Sparkles,
-  Palette,
-  Award,
-  Clock,
-  CheckCircle2,
-  Star,
-};
 
 function stripItemStyleKeys<T>(items: T[]): T[] {
   return items.map((item) => {
@@ -429,13 +404,7 @@ export function renderOnyxBlockComponent(
         const rec = (
           typeof feat === 'object' && feat !== null ? feat : {}
         ) as Record<string, unknown>;
-        const rawIcon = rec.icon;
-        const ResolvedIcon =
-          typeof rawIcon === 'string'
-            ? FEATURE_ICON_MAP[rawIcon] ?? Sparkles
-            : typeof rawIcon === 'function'
-            ? (rawIcon as LucideIcon)
-            : Sparkles;
+        const ResolvedIcon = getIconByName(rec.icon);
         return {
           id: typeof rec.id === 'string' && rec.id ? rec.id : `feat-${idx}`,
           icon: ResolvedIcon,

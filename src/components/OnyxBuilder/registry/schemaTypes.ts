@@ -5,6 +5,7 @@ export type SchemaFieldType =
   | 'textarea'
   | 'color'
   | 'radius'
+  | 'icon'
   | 'select'
   | 'boolean'
   | 'image'
@@ -42,6 +43,10 @@ export interface RadiusSchemaField extends BaseSchemaField {
   allowInherit?: boolean;
 }
 
+export interface IconSchemaField extends BaseSchemaField {
+  type: 'icon';
+}
+
 export interface SelectSchemaField extends BaseSchemaField {
   type: 'select';
   options: readonly SelectOption[];
@@ -77,6 +82,7 @@ export type SchemaField =
   | TextSchemaField
   | ColorSchemaField
   | RadiusSchemaField
+  | IconSchemaField
   | SelectSchemaField
   | BooleanSchemaField
   | NumberSchemaField
@@ -122,6 +128,7 @@ function fieldToJsonSchema(field: SchemaField): Record<string, unknown> {
     case 'color':
       return { ...base, type: 'string', pattern: '^#[0-9A-Fa-f]{3,8}$' };
     case 'radius':
+    case 'icon':
       return { ...base, type: 'string' };
     case 'boolean':
       return { ...base, type: 'boolean' };

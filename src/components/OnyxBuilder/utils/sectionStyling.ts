@@ -165,6 +165,10 @@ export interface SectionStyleDescriptor {
   backgroundWidth: SectionBackgroundWidth;
   isEdgeToEdge: boolean;
   resolvedTone?: 'light' | 'dark';
+  hasCustomTextColor: boolean;
+  hasCustomSubtextColor: boolean;
+  hasCustomIconColor: boolean;
+  hasCustomIconBgColor: boolean;
   outerStyle: Record<string, string | number | undefined>;
   innerContainerClass: string;
   itemImageRadiusCss: string;
@@ -205,8 +209,23 @@ export function buildSectionStyleDescriptor(
     outerStyle['--section-bg-fade'] = 'transparent';
   }
 
-  if (ws?.textColor) {
-    outerStyle.color = ws.textColor;
+  const textColor = sanitizeCssValue(ws?.textColor);
+  const subtextColor = sanitizeCssValue(ws?.subtextColor);
+  const iconColor = sanitizeCssValue(ws?.iconColor);
+  const iconBgColor = sanitizeCssValue(ws?.iconBgColor);
+
+  if (textColor) {
+    outerStyle.color = textColor;
+    outerStyle['--section-text-color'] = textColor;
+  }
+  if (subtextColor) {
+    outerStyle['--section-subtext-color'] = subtextColor;
+  }
+  if (iconColor) {
+    outerStyle['--section-icon-color'] = iconColor;
+  }
+  if (iconBgColor) {
+    outerStyle['--section-icon-bg-color'] = iconBgColor;
   }
 
   const blockBtnRadius = sanitizeCssValue(ws?.buttonRadius);
@@ -262,6 +281,10 @@ export function buildSectionStyleDescriptor(
     backgroundWidth,
     isEdgeToEdge,
     resolvedTone,
+    hasCustomTextColor: Boolean(textColor),
+    hasCustomSubtextColor: Boolean(subtextColor),
+    hasCustomIconColor: Boolean(iconColor),
+    hasCustomIconBgColor: Boolean(iconBgColor),
     outerStyle,
     innerContainerClass,
     itemImageRadiusCss: buildItemImageRadiusCss(block),
