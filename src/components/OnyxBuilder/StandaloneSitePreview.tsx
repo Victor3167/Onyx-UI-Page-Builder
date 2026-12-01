@@ -347,6 +347,11 @@ export const StandaloneSitePreview = ({
     <StorefrontProvider initialCartItems={headerConfig.demoCartItems}>
       <div
         data-site-theme={siteTheme.mode}
+        data-custom-page-bg={
+          siteTheme.backgroundType && siteTheme.backgroundType !== 'default'
+            ? siteTheme.backgroundType
+            : undefined
+        }
         className="onyx-page-canvas w-full min-h-screen flex flex-col relative"
         style={siteCssVars}
       >

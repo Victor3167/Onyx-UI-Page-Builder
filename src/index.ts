@@ -95,6 +95,7 @@ export {
   type InspectorTab,
   type LeftPanelTab,
   type LegacySiteThemeInput,
+  type PageBackgroundType,
   type PreviewVariantMode,
   type ReusableSymbol,
   type SectionBackgroundType,

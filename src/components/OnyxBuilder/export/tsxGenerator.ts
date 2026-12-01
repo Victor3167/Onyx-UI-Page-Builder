@@ -9,7 +9,10 @@ import {
   type EditableHeaderConfig,
 } from '../header/headerTypes';
 import type { BuilderBlock, SiteThemeTokens } from '../store/types';
-import { buildSectionStyleDescriptor } from '../utils/sectionStyling';
+import {
+  buildSectionStyleDescriptor,
+  buildSiteThemeCssVars,
+} from '../utils/sectionStyling';
 
 export interface ActivePluginScriptExport {
   pluginId: string;
@@ -457,6 +460,10 @@ export function generateCleanTsxCode({
           .join(', ')} */}`
       : '';
 
+  const siteVars = buildSiteThemeCssVars(siteTheme) as Record<string, string>;
+  const hasCustomPageBg =
+    siteTheme.backgroundType === 'solid' || siteTheme.backgroundType === 'gradient';
+
   return `import React from 'react';
 ${onyxImportLine}${lucideImportLine}
 export const metadata = {
@@ -469,7 +476,11 @@ export default function ${componentName}() {
   return (
     <div
       data-site-theme=${JSON.stringify(siteTheme.mode)}
-      style={{
+      ${
+        hasCustomPageBg
+          ? `data-custom-page-bg=${JSON.stringify(siteTheme.backgroundType)}\n      `
+          : ''
+      }style={{
         ['--site-primary' as string]: ${JSON.stringify(siteTheme.primaryColor)},
         ['--site-secondary' as string]: ${JSON.stringify(siteTheme.secondaryColor)},
         ['--site-font-family' as string]: ${JSON.stringify(siteTheme.fontFamily)},
@@ -477,6 +488,13 @@ export default function ${componentName}() {
         ['--site-radius-card' as string]: ${JSON.stringify(siteTheme.cardRadius)},
         ['--site-radius-image' as string]: ${JSON.stringify(siteTheme.imageRadius)},
         ['--site-radius-input' as string]: ${JSON.stringify(siteTheme.inputRadius)},
+        ['--site-bg' as string]: ${JSON.stringify(siteVars['--site-bg'])},
+        ['--site-bg-fade' as string]: ${JSON.stringify(siteVars['--site-bg-fade'])},
+        ['--site-bg-image' as string]: ${JSON.stringify(siteVars['--site-bg-image'])},${
+          hasCustomPageBg
+            ? `\n        backgroundColor: ${JSON.stringify(siteVars['--site-bg'])},\n        backgroundImage: ${JSON.stringify(siteVars['--site-bg-image'])},`
+            : ''
+        }
         fontFamily: ${JSON.stringify(siteTheme.fontFamily)},
       }}
       className=${JSON.stringify(

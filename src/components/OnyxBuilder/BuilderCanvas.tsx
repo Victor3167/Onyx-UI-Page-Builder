@@ -698,6 +698,11 @@ export const BuilderCanvas = ({
         <div
           ref={sheetRef}
           data-site-theme={siteTheme.mode}
+          data-custom-page-bg={
+            siteTheme.backgroundType && siteTheme.backgroundType !== 'default'
+              ? siteTheme.backgroundType
+              : undefined
+          }
           onClick={(e) => e.stopPropagation()}
           className="onyx-page-canvas builder-viewport-container relative rounded-2xl border shadow-lg transition-colors duration-200 min-h-[calc(100vh-8rem)] overflow-hidden flex flex-col"
           style={{

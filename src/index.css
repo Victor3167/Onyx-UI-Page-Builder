@@ -194,14 +194,16 @@
 
 .onyx-page-canvas[data-site-theme="dark"] {
   color-scheme: dark;
-  background-color: #09090b;
+  background-color: var(--site-bg, #09090b);
+  background-image: var(--site-bg-image, none);
   color: #f4f4f5;
   --site-primary-light: color-mix(in oklab, var(--site-primary, #16A34A) 78%, white);
 }
 
 .onyx-page-canvas[data-site-theme="light"] {
   color-scheme: light;
-  background-color: #FFFFFF;
+  background-color: var(--site-bg, #FFFFFF);
+  background-image: var(--site-bg-image, none);
   color: #111827;
   --site-primary-light: color-mix(in oklab, var(--site-primary, #16A34A) 88%, black);
 }
@@ -275,9 +277,29 @@
   border: 1px solid #D1D5DB;
 }
 
-/* BrandSlider edge fade in Light site theme */
-.onyx-page-canvas[data-site-theme="light"] .onyx-block-brand-slider .from-zinc-950 {
-  --tw-gradient-from: #FFFFFF;
+/* BrandSlider edge fade & HeroBanner scrim follow custom global page background when section inherits */
+.onyx-page-canvas[data-site-theme="dark"] .onyx-block-brand-slider:not([data-custom-bg="true"]) .from-zinc-950 {
+  --tw-gradient-from: var(--site-bg-fade, #09090b);
+}
+
+.onyx-page-canvas[data-site-theme="light"] .onyx-block-brand-slider:not([data-custom-bg="true"]) .from-zinc-950 {
+  --tw-gradient-from: var(--site-bg-fade, #FFFFFF);
+}
+
+.onyx-page-canvas[data-custom-page-bg="solid"] .onyx-block-hero:not([data-custom-bg="true"]) .from-zinc-950 {
+  --tw-gradient-from: var(--site-bg);
+  --tw-gradient-via: color-mix(in srgb, var(--site-bg) 82%, transparent);
+  background-image: linear-gradient(
+    to right,
+    var(--site-bg) 0%,
+    color-mix(in srgb, var(--site-bg) 82%, transparent) 55%,
+    transparent 100%
+  );
+}
+
+.onyx-page-canvas[data-custom-page-bg="gradient"] .onyx-block-hero:not([data-custom-bg="true"]) .from-zinc-950 {
+  --tw-gradient-from: var(--site-bg);
+  --tw-gradient-via: color-mix(in srgb, var(--site-bg) 75%, transparent);
 }
 
 /* ============================================================================

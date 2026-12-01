@@ -14,6 +14,28 @@ const COLOR_SWATCHES = [
   '#111827',
 ] as const;
 
+const PAGE_BG_SWATCHES = [
+  '#09090B',
+  '#2A0A10',
+  '#450A0A',
+  '#0B1120',
+  '#052E16',
+  '#1B0F2E',
+  '#111827',
+  '#FFFFFF',
+  '#F6F8F7',
+  '#FAF8F5',
+  '#FFF1F2',
+  '#F0FDF4',
+] as const;
+
+const PAGE_GRADIENT_PRESETS = [
+  { label: 'Vinho Dark', from: '#2A0A10', to: '#09090B', angle: 135 },
+  { label: 'Esmeralda', from: '#052E16', to: '#09090B', angle: 135 },
+  { label: 'Marinho', from: '#0B1120', to: '#1E293B', angle: 135 },
+  { label: 'Suave Light', from: '#F6F8F7', to: '#DCFCE7', angle: 135 },
+] as const;
+
 const FONT_OPTIONS = [
   { label: 'Inter (Padrão Moderno)', value: 'Inter, system-ui, -apple-system, sans-serif' },
   { label: 'Plus Jakarta Sans', value: '"Plus Jakarta Sans", system-ui, sans-serif' },
@@ -25,6 +47,7 @@ const FONT_OPTIONS = [
 
 export const SiteThemePanel = () => {
   const { siteTheme, updateSiteTheme, resetSiteTheme } = useBuilder();
+  const activeBgType = siteTheme.backgroundType ?? 'default';
 
   return (
     <div className="flex flex-col gap-5">
@@ -86,6 +109,282 @@ export const SiteThemePanel = () => {
             <span>Página Escura</span>
           </button>
         </div>
+        <span className="text-[10px] leading-snug" style={{ color: 'var(--studio-text-muted)' }}>
+          Define o contraste dos textos e cards. Abaixo você pode escolher qualquer cor ou gradiente para o fundo.
+        </span>
+      </div>
+
+      {/* Custom Page Background Color / Gradient */}
+      <div className="flex flex-col gap-2">
+        <label className="text-xs font-semibold" style={{ color: 'var(--studio-text-primary)' }}>
+          Cor de Fundo da Página
+        </label>
+        <div
+          className="grid grid-cols-3 gap-1 p-1 rounded-xl border"
+          style={{
+            backgroundColor: 'var(--studio-surface-subtle)',
+            borderColor: 'var(--studio-border)',
+          }}
+        >
+          {(
+            [
+              { id: 'default', label: 'Padrão' },
+              { id: 'solid', label: 'Cor sólida' },
+              { id: 'gradient', label: 'Gradiente' },
+            ] as const
+          ).map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => {
+                if (opt.id === 'default') {
+                  updateSiteTheme({ backgroundType: 'default' });
+                } else if (opt.id === 'solid') {
+                  updateSiteTheme({
+                    backgroundType: 'solid',
+                    backgroundColor:
+                      siteTheme.backgroundColor ||
+                      (siteTheme.mode === 'light' ? '#F6F8F7' : '#2A0A10'),
+                  });
+                } else {
+                  updateSiteTheme({
+                    backgroundType: 'gradient',
+                    backgroundGradientFrom:
+                      siteTheme.backgroundGradientFrom || '#2A0A10',
+                    backgroundGradientTo:
+                      siteTheme.backgroundGradientTo || '#09090B',
+                    backgroundGradientAngle:
+                      siteTheme.backgroundGradientAngle ?? 135,
+                  });
+                }
+              }}
+              className="py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer"
+              style={
+                activeBgType === opt.id
+                  ? {
+                      backgroundColor: 'var(--studio-surface)',
+                      color: 'var(--studio-accent-text)',
+                      boxShadow: 'var(--studio-shadow-sm)',
+                    }
+                  : { color: 'var(--studio-text-secondary)' }
+              }
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+
+        {activeBgType === 'solid' && (
+          <div className="flex flex-col gap-2 pt-0.5">
+            <div className="flex items-center gap-2">
+              <input
+                type="color"
+                value={
+                  /^#[0-9a-fA-F]{6}$/.test(siteTheme.backgroundColor || '')
+                    ? siteTheme.backgroundColor
+                    : '#2A0A10'
+                }
+                onChange={(e) =>
+                  updateSiteTheme({
+                    backgroundType: 'solid',
+                    backgroundColor: e.target.value,
+                  })
+                }
+                className="w-9 h-9 rounded-lg border cursor-pointer p-0.5 shrink-0"
+                style={{
+                  backgroundColor: 'var(--studio-surface)',
+                  borderColor: 'var(--studio-border)',
+                }}
+              />
+              <input
+                type="text"
+                value={siteTheme.backgroundColor || ''}
+                placeholder={siteTheme.mode === 'light' ? '#FFFFFF' : '#2A0A10'}
+                onChange={(e) =>
+                  updateSiteTheme({
+                    backgroundType: 'solid',
+                    backgroundColor: e.target.value,
+                  })
+                }
+                className="flex-1 px-2.5 py-1.5 rounded-lg border text-xs font-mono focus:outline-none"
+                style={{
+                  backgroundColor: 'var(--studio-surface)',
+                  borderColor: 'var(--studio-border)',
+                  color: 'var(--studio-text-primary)',
+                }}
+              />
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {PAGE_BG_SWATCHES.map((hex) => (
+                <button
+                  key={hex}
+                  type="button"
+                  onClick={() =>
+                    updateSiteTheme({
+                      backgroundType: 'solid',
+                      backgroundColor: hex,
+                    })
+                  }
+                  className="w-5 h-5 rounded-full border cursor-pointer transition-transform hover:scale-110"
+                  style={{
+                    backgroundColor: hex,
+                    borderColor:
+                      (siteTheme.backgroundColor || '').toLowerCase() ===
+                      hex.toLowerCase()
+                        ? '#16A34A'
+                        : 'var(--studio-border)',
+                  }}
+                  title={hex}
+                />
+              ))}
+            </div>
+          </div>
+        )}
+
+        {activeBgType === 'gradient' && (
+          <div className="flex flex-col gap-2.5 pt-0.5">
+            <div className="grid grid-cols-2 gap-2">
+              <div className="flex flex-col gap-1">
+                <span
+                  className="text-[10px] font-medium"
+                  style={{ color: 'var(--studio-text-secondary)' }}
+                >
+                  Cor Inicial
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="color"
+                    value={
+                      /^#[0-9a-fA-F]{6}$/.test(
+                        siteTheme.backgroundGradientFrom || ''
+                      )
+                        ? siteTheme.backgroundGradientFrom
+                        : '#2A0A10'
+                    }
+                    onChange={(e) =>
+                      updateSiteTheme({
+                        backgroundType: 'gradient',
+                        backgroundGradientFrom: e.target.value,
+                      })
+                    }
+                    className="w-7 h-7 rounded border p-0.5 cursor-pointer shrink-0"
+                    style={{ borderColor: 'var(--studio-border)' }}
+                  />
+                  <input
+                    type="text"
+                    value={siteTheme.backgroundGradientFrom ?? '#2A0A10'}
+                    onChange={(e) =>
+                      updateSiteTheme({
+                        backgroundType: 'gradient',
+                        backgroundGradientFrom: e.target.value,
+                      })
+                    }
+                    className="w-full min-w-0 px-2 py-1 rounded border text-[11px] font-mono"
+                    style={{
+                      backgroundColor: 'var(--studio-surface)',
+                      borderColor: 'var(--studio-border)',
+                    }}
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <span
+                  className="text-[10px] font-medium"
+                  style={{ color: 'var(--studio-text-secondary)' }}
+                >
+                  Cor Final
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="color"
+                    value={
+                      /^#[0-9a-fA-F]{6}$/.test(
+                        siteTheme.backgroundGradientTo || ''
+                      )
+                        ? siteTheme.backgroundGradientTo
+                        : '#09090B'
+                    }
+                    onChange={(e) =>
+                      updateSiteTheme({
+                        backgroundType: 'gradient',
+                        backgroundGradientTo: e.target.value,
+                      })
+                    }
+                    className="w-7 h-7 rounded border p-0.5 cursor-pointer shrink-0"
+                    style={{ borderColor: 'var(--studio-border)' }}
+                  />
+                  <input
+                    type="text"
+                    value={siteTheme.backgroundGradientTo ?? '#09090B'}
+                    onChange={(e) =>
+                      updateSiteTheme({
+                        backgroundType: 'gradient',
+                        backgroundGradientTo: e.target.value,
+                      })
+                    }
+                    className="w-full min-w-0 px-2 py-1 rounded border text-[11px] font-mono"
+                    style={{
+                      backgroundColor: 'var(--studio-surface)',
+                      borderColor: 'var(--studio-border)',
+                    }}
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-2">
+              <span
+                className="text-[11px]"
+                style={{ color: 'var(--studio-text-secondary)' }}
+              >
+                Ângulo: <strong>{siteTheme.backgroundGradientAngle ?? 135}°</strong>
+              </span>
+              <input
+                type="range"
+                min={0}
+                max={360}
+                step={5}
+                value={siteTheme.backgroundGradientAngle ?? 135}
+                onChange={(e) =>
+                  updateSiteTheme({
+                    backgroundType: 'gradient',
+                    backgroundGradientAngle: Number(e.target.value),
+                  })
+                }
+                className="w-36 accent-[#16A34A] cursor-pointer"
+              />
+            </div>
+
+            <div className="grid grid-cols-4 gap-1">
+              {PAGE_GRADIENT_PRESETS.map((preset) => (
+                <button
+                  key={preset.label}
+                  type="button"
+                  onClick={() =>
+                    updateSiteTheme({
+                      backgroundType: 'gradient',
+                      backgroundGradientFrom: preset.from,
+                      backgroundGradientTo: preset.to,
+                      backgroundGradientAngle: preset.angle,
+                      mode: preset.from === '#F6F8F7' ? 'light' : 'dark',
+                    })
+                  }
+                  className="h-6 rounded-md border text-[9px] font-semibold cursor-pointer"
+                  style={{
+                    backgroundImage: `linear-gradient(${preset.angle}deg, ${preset.from}, ${preset.to})`,
+                    borderColor: 'var(--studio-border)',
+                    color: preset.from === '#F6F8F7' ? '#065F46' : '#FFFFFF',
+                  }}
+                  title={preset.label}
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Primary Color */}

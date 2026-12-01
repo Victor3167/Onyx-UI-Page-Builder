@@ -67,6 +67,31 @@ export function sanitizeCssValue(value: unknown): string | undefined {
 export function buildSiteThemeCssVars(
   siteTheme: SiteThemeTokens
 ): React.CSSProperties {
+  const defaultBg = siteTheme.mode === 'light' ? '#FFFFFF' : '#09090b';
+  const bgType = siteTheme.backgroundType ?? 'default';
+
+  let siteBg = defaultBg;
+  let siteBgFade = defaultBg;
+  let siteBgImage = 'none';
+
+  if (bgType === 'solid') {
+    const customSolid = sanitizeCssValue(siteTheme.backgroundColor);
+    if (customSolid) {
+      siteBg = customSolid;
+      siteBgFade = customSolid;
+    }
+  } else if (bgType === 'gradient') {
+    const from = sanitizeCssValue(siteTheme.backgroundGradientFrom) || '#2A0A10';
+    const to = sanitizeCssValue(siteTheme.backgroundGradientTo) || '#09090B';
+    const angle =
+      typeof siteTheme.backgroundGradientAngle === 'number'
+        ? siteTheme.backgroundGradientAngle
+        : 135;
+    siteBg = from;
+    siteBgFade = 'transparent';
+    siteBgImage = `linear-gradient(${angle}deg, ${from}, ${to})`;
+  }
+
   return {
     '--site-primary': siteTheme.primaryColor,
     '--site-secondary': siteTheme.secondaryColor,
@@ -76,6 +101,9 @@ export function buildSiteThemeCssVars(
     '--site-radius-card': siteTheme.cardRadius,
     '--site-radius-image': siteTheme.imageRadius,
     '--site-radius-input': siteTheme.inputRadius,
+    '--site-bg': siteBg,
+    '--site-bg-fade': siteBgFade,
+    '--site-bg-image': siteBgImage,
   } as React.CSSProperties;
 }
 

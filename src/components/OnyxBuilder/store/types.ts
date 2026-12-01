@@ -13,6 +13,8 @@ export type PreviewVariantMode = 'active' | 'A' | 'B' | 'weighted';
 export type CmsBlockType = 'CollectionList' | 'CollectionItemDetail';
 export type BuilderBlockType = BlockData['type'] | CmsBlockType | (string & {});
 
+export type PageBackgroundType = 'default' | 'solid' | 'gradient';
+
 export interface SiteThemeTokens {
   mode: SiteThemeMode;
   primaryColor: string;
@@ -22,6 +24,11 @@ export interface SiteThemeTokens {
   cardRadius: string;
   imageRadius: string;
   inputRadius: string;
+  backgroundType?: PageBackgroundType;
+  backgroundColor?: string;
+  backgroundGradientFrom?: string;
+  backgroundGradientTo?: string;
+  backgroundGradientAngle?: number;
 }
 
 export const DEFAULT_SITE_THEME: SiteThemeTokens = {
@@ -33,6 +40,11 @@ export const DEFAULT_SITE_THEME: SiteThemeTokens = {
   cardRadius: '16px',
   imageRadius: '12px',
   inputRadius: '10px',
+  backgroundType: 'default',
+  backgroundColor: '',
+  backgroundGradientFrom: '#2A0A10',
+  backgroundGradientTo: '#09090B',
+  backgroundGradientAngle: 135,
 };
 
 export type LegacySiteThemeInput = Partial<SiteThemeTokens> & {
@@ -51,6 +63,15 @@ export function normalizeSiteTheme(raw?: LegacySiteThemeInput | null): SiteTheme
     typeof raw.borderRadius === 'string' && raw.borderRadius.trim() !== ''
       ? raw.borderRadius.trim()
       : undefined;
+
+  const explicitBgType =
+    raw.backgroundType === 'default' ||
+    raw.backgroundType === 'solid' ||
+    raw.backgroundType === 'gradient'
+      ? raw.backgroundType
+      : typeof raw.backgroundColor === 'string' && raw.backgroundColor.trim() !== ''
+      ? 'solid'
+      : DEFAULT_SITE_THEME.backgroundType;
 
   return {
     mode: raw.mode === 'light' || raw.mode === 'dark' ? raw.mode : DEFAULT_SITE_THEME.mode,
@@ -82,6 +103,26 @@ export function normalizeSiteTheme(raw?: LegacySiteThemeInput | null): SiteTheme
       typeof raw.inputRadius === 'string' && raw.inputRadius.trim()
         ? raw.inputRadius
         : legacyRadius ?? DEFAULT_SITE_THEME.inputRadius,
+    backgroundType: explicitBgType,
+    backgroundColor:
+      typeof raw.backgroundColor === 'string'
+        ? raw.backgroundColor.trim()
+        : DEFAULT_SITE_THEME.backgroundColor,
+    backgroundGradientFrom:
+      typeof raw.backgroundGradientFrom === 'string' &&
+      raw.backgroundGradientFrom.trim()
+        ? raw.backgroundGradientFrom.trim()
+        : DEFAULT_SITE_THEME.backgroundGradientFrom,
+    backgroundGradientTo:
+      typeof raw.backgroundGradientTo === 'string' &&
+      raw.backgroundGradientTo.trim()
+        ? raw.backgroundGradientTo.trim()
+        : DEFAULT_SITE_THEME.backgroundGradientTo,
+    backgroundGradientAngle:
+      typeof raw.backgroundGradientAngle === 'number' &&
+      !Number.isNaN(raw.backgroundGradientAngle)
+        ? raw.backgroundGradientAngle
+        : DEFAULT_SITE_THEME.backgroundGradientAngle,
   };
 }
 
