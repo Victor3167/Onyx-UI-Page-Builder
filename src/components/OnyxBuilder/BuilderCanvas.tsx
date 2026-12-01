@@ -148,7 +148,8 @@ const ReorderableBlock = ({
   const dragControls = useDragControls();
   const semanticClass = getBlockSemanticClass(block.type);
   const desc = buildSectionStyleDescriptor(block);
-  const isFullBleed = desc.backgroundWidth === 'full-bleed';
+  const isEdgeToEdge = desc.isEdgeToEdge;
+  const isFullLine = desc.backgroundWidth === 'full-line';
 
   return (
     <Reorder.Item
@@ -157,7 +158,7 @@ const ReorderableBlock = ({
       dragListener={false}
       dragControls={dragControls}
       className={
-        isFullBleed
+        isEdgeToEdge
           ? 'w-full relative'
           : 'w-full max-w-[1400px] mx-auto px-6 sm:px-8 relative'
       }
@@ -212,7 +213,7 @@ const ReorderableBlock = ({
           activeVariantId={block.activeVariantId}
           props={block.props}
           canvasScale={canvasScale}
-          isFullBleed={isFullBleed}
+          isFullBleed={isEdgeToEdge}
           isActive={activeBlockId === block.id}
           onClick={onSelectBlock}
           onMoveUp={onMoveUp}
@@ -231,9 +232,14 @@ const ReorderableBlock = ({
             id={block.wrapperStyle?.anchorId || undefined}
             data-block-id={block.id}
             data-custom-bg={desc.hasCustomBg ? 'true' : undefined}
+            data-custom-bg-type={desc.hasCustomBg ? desc.backgroundType : undefined}
             data-section-tone={desc.resolvedTone}
             className={`onyx-block-scope w-full transition-colors ${
-              isFullBleed ? 'onyx-section-full-bleed' : 'rounded-xl'
+              isFullLine
+                ? 'onyx-section-full-line'
+                : isEdgeToEdge
+                ? 'onyx-section-full-bleed'
+                : 'rounded-xl'
             } ${semanticClass}`}
             style={desc.outerStyle as React.CSSProperties}
           >
@@ -613,6 +619,13 @@ export const BuilderCanvas = ({
   );
 
   const footerProps = ctx?.globalFooter.props ?? {};
+  const firstActiveBlock = isPreviewMode ? visiblePreviewBlocks[0] : blocks[0];
+  const startsEdgeToEdge = Boolean(
+    firstActiveBlock &&
+      !firstActiveBlock.hidden &&
+      (firstActiveBlock.wrapperStyle?.backgroundWidth === 'full-bleed' ||
+        firstActiveBlock.wrapperStyle?.backgroundWidth === 'full-line')
+  );
 
   const sheetBody = (
     <>
@@ -718,7 +731,11 @@ export const BuilderCanvas = ({
           )}
 
           {/* Main Page Blocks */}
-          <div className="w-full py-6 sm:py-8 flex flex-col gap-10 flex-1">
+          <div
+            className={`w-full ${
+              startsEdgeToEdge ? 'pt-0 pb-6 sm:pb-8' : 'py-6 sm:py-8'
+            } flex flex-col gap-10 flex-1`}
+          >
             {!isPreviewMode && isDragOver && (
               <div className="w-full max-w-[1400px] mx-auto px-6 sm:px-8">
                 <div
@@ -988,12 +1005,13 @@ const InlinePreviewBlocksList = ({
     <div className="flex flex-col gap-10 w-full">
       {blocks.map((block) => {
         const desc = buildSectionStyleDescriptor(block);
-        const isFullBleed = desc.backgroundWidth === 'full-bleed';
+        const isEdgeToEdge = desc.isEdgeToEdge;
+        const isFullLine = desc.backgroundWidth === 'full-line';
         return (
           <div
             key={block.id}
             className={
-              isFullBleed
+              isEdgeToEdge
                 ? 'w-full'
                 : 'w-full max-w-[1400px] mx-auto px-6 sm:px-8'
             }
@@ -1002,9 +1020,16 @@ const InlinePreviewBlocksList = ({
               id={block.wrapperStyle?.anchorId || undefined}
               data-block-id={block.id}
               data-custom-bg={desc.hasCustomBg ? 'true' : undefined}
+              data-custom-bg-type={
+                desc.hasCustomBg ? desc.backgroundType : undefined
+              }
               data-section-tone={desc.resolvedTone}
               className={`onyx-block-scope w-full ${
-                isFullBleed ? 'onyx-section-full-bleed' : 'rounded-xl'
+                isFullLine
+                  ? 'onyx-section-full-line'
+                  : isEdgeToEdge
+                  ? 'onyx-section-full-bleed'
+                  : 'rounded-xl'
               } ${getBlockSemanticClass(block.type)}`}
               style={desc.outerStyle as React.CSSProperties}
             >

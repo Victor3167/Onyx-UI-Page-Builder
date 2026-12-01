@@ -141,8 +141,9 @@
 }
 
 /* 2. Cards & Section Containers */
-.onyx-page-canvas .onyx-block-scope:not(.onyx-section-full-bleed)[data-custom-bg="true"] {
+.onyx-page-canvas .onyx-block-scope:not(.onyx-section-full-bleed):not(.onyx-section-full-line)[data-custom-bg="true"] {
   border-radius: var(--effective-radius-card);
+  overflow: hidden;
 }
 
 .onyx-page-canvas .onyx-block-scope .rounded-2xl:not(img):not(input):not(button):not([class*="aspect-"]):not(.onyx-card-image-frame),
@@ -158,12 +159,24 @@
 
 .onyx-page-canvas .onyx-block-scope [class*="aspect-"],
 .onyx-page-canvas .onyx-block-scope .onyx-card-image-frame,
-.onyx-page-canvas .onyx-block-scope .onyx-block-hero section,
-.onyx-page-canvas .onyx-block-scope .onyx-block-hero .rounded-3xl,
-.onyx-page-canvas .onyx-block-scope .onyx-block-promo > div,
-.onyx-page-canvas .onyx-block-scope .onyx-block-promo .rounded-3xl {
+.onyx-page-canvas .onyx-block-scope.onyx-block-hero section,
+.onyx-page-canvas .onyx-block-scope.onyx-block-hero .rounded-3xl,
+.onyx-page-canvas .onyx-block-scope.onyx-block-promo > div > section,
+.onyx-page-canvas .onyx-block-scope.onyx-block-promo .rounded-2xl,
+.onyx-page-canvas .onyx-block-scope.onyx-block-promo .rounded-3xl {
   border-radius: var(--effective-radius-image) !important;
   overflow: hidden;
+}
+
+/* Full-line edge-to-edge banners/images without rounded corners unless explicitly overridden */
+.onyx-page-canvas .onyx-block-scope.onyx-section-full-line.onyx-block-hero section,
+.onyx-page-canvas .onyx-block-scope.onyx-section-full-line.onyx-block-hero .rounded-3xl,
+.onyx-page-canvas .onyx-block-scope.onyx-section-full-line.onyx-block-promo > div > section,
+.onyx-page-canvas .onyx-block-scope.onyx-section-full-line.onyx-block-promo .rounded-2xl,
+.onyx-page-canvas .onyx-block-scope.onyx-section-full-line img:not([data-avatar-circle="true"]) {
+  border-radius: var(--block-radius-image, 0px) !important;
+  border-left-width: 0 !important;
+  border-right-width: 0 !important;
 }
 
 /* 4. Inputs & Search Bars */
@@ -271,17 +284,53 @@
    PER-SECTION CUSTOM BACKGROUNDS & CONTRAST TONE OVERRIDES
    Allows a light section inside a dark site, or dark/brand section in light.
    ============================================================================ */
-.onyx-page-canvas .onyx-block-scope[data-custom-bg="true"] .onyx-block-newsletter,
-.onyx-page-canvas .onyx-block-scope[data-custom-bg="true"] section.bg-zinc-900\/40,
-.onyx-page-canvas .onyx-block-scope[data-custom-bg="true"] section.bg-zinc-950 {
+.onyx-page-canvas .onyx-block-scope.onyx-block-newsletter[data-custom-bg="true"] section.bg-zinc-900\/40,
+.onyx-page-canvas .onyx-block-scope[data-custom-bg="true"] > div > section.bg-zinc-900\/40,
+.onyx-page-canvas .onyx-block-scope[data-custom-bg="true"] > div > section.bg-zinc-950 {
   background-color: transparent !important;
   background-image: none !important;
   border-color: transparent !important;
   box-shadow: none !important;
 }
 
-.onyx-page-canvas .onyx-block-scope[data-custom-bg="true"] .onyx-block-brand-slider .from-zinc-950 {
+.onyx-page-canvas .onyx-block-scope.onyx-block-brand-slider[data-custom-bg="true"] .from-zinc-950 {
   --tw-gradient-from: var(--section-bg-fade, transparent) !important;
+}
+
+/* Custom background inside HeroBanner & PromoBanner (including the image backdrop & scrim!) */
+.onyx-page-canvas .onyx-block-scope.onyx-block-hero[data-custom-bg="true"] > div > section,
+.onyx-page-canvas .onyx-block-scope.onyx-block-promo[data-custom-bg="true"] > div > section {
+  background: var(--section-bg-value) !important;
+}
+
+.onyx-page-canvas .onyx-block-scope.onyx-block-hero[data-custom-bg="true"] img,
+.onyx-page-canvas .onyx-block-scope.onyx-block-promo[data-custom-bg="true"] img {
+  mix-blend-mode: normal !important;
+  opacity: 0.42 !important;
+}
+
+.onyx-page-canvas .onyx-block-scope.onyx-block-hero[data-custom-bg-type="solid"] .from-zinc-950 {
+  --tw-gradient-from: var(--section-bg-color) !important;
+  --tw-gradient-via: color-mix(in srgb, var(--section-bg-color) 82%, transparent) !important;
+  background-image: linear-gradient(
+    to right,
+    var(--section-bg-color) 0%,
+    color-mix(in srgb, var(--section-bg-color) 82%, transparent) 55%,
+    transparent 100%
+  ) !important;
+}
+
+.onyx-page-canvas .onyx-block-scope.onyx-block-hero[data-custom-bg-type="gradient"] .from-zinc-950 {
+  background-image: var(--section-bg-value) !important;
+  opacity: 0.78 !important;
+}
+
+.onyx-page-canvas .onyx-block-scope.onyx-block-promo[data-custom-bg-type="solid"] .bg-zinc-950\/60 {
+  background-color: color-mix(in srgb, var(--section-bg-color) 60%, transparent) !important;
+}
+
+.onyx-page-canvas .onyx-block-scope.onyx-block-promo[data-custom-bg-type="gradient"] .bg-zinc-950\/60 {
+  background-color: transparent !important;
 }
 
 /* Section Text Tone = Light (dark text on bright/light custom backgrounds) */
@@ -292,20 +341,28 @@
 .onyx-page-canvas .onyx-block-scope[data-section-tone="light"] .text-white,
 .onyx-page-canvas .onyx-block-scope[data-section-tone="light"] .text-zinc-100,
 .onyx-page-canvas .onyx-block-scope[data-section-tone="light"] .text-zinc-200 {
-  color: #111827;
+  color: #111827 !important;
 }
 
 .onyx-page-canvas .onyx-block-scope[data-section-tone="light"] .text-zinc-300 {
-  color: #374151;
+  color: #374151 !important;
 }
 
 .onyx-page-canvas .onyx-block-scope[data-section-tone="light"] .text-zinc-400 {
-  color: #4B5563;
+  color: #4B5563 !important;
 }
 
 .onyx-page-canvas .onyx-block-scope[data-section-tone="light"] .text-zinc-500,
 .onyx-page-canvas .onyx-block-scope[data-section-tone="light"] .text-zinc-600 {
-  color: #6B7280;
+  color: #6B7280 !important;
+}
+
+.onyx-page-canvas .onyx-block-scope[data-section-tone="light"] .bg-emerald-500 {
+  color: var(--site-primary-contrast, #ffffff) !important;
+}
+
+.onyx-page-canvas .onyx-block-scope[data-section-tone="light"] .bg-zinc-950\/50 {
+  background-color: #F3F4F6;
 }
 
 .onyx-page-canvas .onyx-block-scope[data-section-tone="light"] .bg-zinc-900\/30,
@@ -381,27 +438,27 @@
   border: 1px solid rgba(255, 255, 255, 0.14);
 }
 
-/* Preserve readable white text over dark media scrims in HeroBanner, PromoBanner & CategoryCards with images */
-.onyx-page-canvas .onyx-block-scope .onyx-block-hero .text-white,
-.onyx-page-canvas .onyx-block-scope .onyx-block-promo .text-white {
+/* Preserve readable white text over dark media scrims in HeroBanner, PromoBanner & CategoryCards when NOT light tone */
+.onyx-page-canvas .onyx-block-scope.onyx-block-hero:not([data-section-tone="light"]) .text-white,
+.onyx-page-canvas .onyx-block-scope.onyx-block-promo:not([data-section-tone="light"]) .text-white {
   color: #FFFFFF;
 }
 
-.onyx-page-canvas .onyx-block-scope .onyx-block-hero .text-zinc-400,
-.onyx-page-canvas .onyx-block-scope .onyx-block-promo .text-zinc-400 {
+.onyx-page-canvas .onyx-block-scope.onyx-block-hero:not([data-section-tone="light"]) .text-zinc-400,
+.onyx-page-canvas .onyx-block-scope.onyx-block-promo:not([data-section-tone="light"]) .text-zinc-400 {
   color: #E5E7EB;
 }
 
-.onyx-page-canvas .onyx-block-scope .onyx-block-category .group:has(img) .text-zinc-100 {
+.onyx-page-canvas .onyx-block-scope.onyx-block-category:not([data-section-tone="light"]) .group:has(img) .text-zinc-100 {
   color: #FFFFFF;
 }
 
-.onyx-page-canvas .onyx-block-scope .onyx-block-category .group:has(img) .text-zinc-500 {
+.onyx-page-canvas .onyx-block-scope.onyx-block-category:not([data-section-tone="light"]) .group:has(img) .text-zinc-500 {
   color: #D1D5DB;
 }
 
-.onyx-page-canvas .onyx-block-scope .onyx-block-promo .text-zinc-950,
-.onyx-page-canvas .onyx-block-scope .onyx-block-hero .text-zinc-950 {
+.onyx-page-canvas .onyx-block-scope.onyx-block-promo .text-zinc-950,
+.onyx-page-canvas .onyx-block-scope.onyx-block-hero .text-zinc-950 {
   color: var(--site-primary-contrast, #ffffff);
 }
 

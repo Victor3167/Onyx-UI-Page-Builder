@@ -382,7 +382,11 @@ export const BuilderSidebar = ({
 
   const activeBgType = resolveSectionBackgroundType(wrapperStyle);
   const activeBgWidth: SectionBackgroundWidth =
-    wrapperStyle.backgroundWidth === 'full-bleed' ? 'full-bleed' : 'contained';
+    wrapperStyle.backgroundWidth === 'full-line'
+      ? 'full-line'
+      : wrapperStyle.backgroundWidth === 'full-bleed'
+      ? 'full-bleed'
+      : 'contained';
   const activeTextTone: SectionTextTone =
     wrapperStyle.textTone === 'light' || wrapperStyle.textTone === 'dark'
       ? wrapperStyle.textTone
@@ -919,10 +923,10 @@ export const BuilderSidebar = ({
                     className="text-xs font-medium"
                     style={{ color: 'var(--studio-text-secondary)' }}
                   >
-                    Largura do Fundo da Seção
+                    Largura da Seção / Imagem
                   </span>
                   <div
-                    className="grid grid-cols-2 gap-1 p-1 rounded-xl border"
+                    className="grid grid-cols-3 gap-1 p-1 rounded-xl border"
                     style={{
                       backgroundColor: 'var(--studio-surface-subtle)',
                       borderColor: 'var(--studio-border)',
@@ -930,8 +934,9 @@ export const BuilderSidebar = ({
                   >
                     {(
                       [
-                        { id: 'contained', label: 'Contido (Página)' },
-                        { id: 'full-bleed', label: 'Full-bleed (100%)' },
+                        { id: 'contained', label: 'Com laterais' },
+                        { id: 'full-bleed', label: 'Fundo 100%' },
+                        { id: 'full-line', label: 'Full-line' },
                       ] as const
                     ).map((opt) => (
                       <button
@@ -943,7 +948,7 @@ export const BuilderSidebar = ({
                             'backgroundWidth'
                           )
                         }
-                        className="py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer"
+                        className="py-1.5 rounded-lg text-[10px] font-semibold transition-colors cursor-pointer"
                         style={
                           activeBgWidth === opt.id
                             ? {
@@ -958,6 +963,12 @@ export const BuilderSidebar = ({
                       </button>
                     ))}
                   </div>
+                  <span
+                    className="text-[10px] leading-snug"
+                    style={{ color: 'var(--studio-text-muted)' }}
+                  >
+                    &quot;Com laterais&quot; mantém o recuo padrão; &quot;Fundo 100%&quot; expande só o fundo; &quot;Full-line&quot; expande imagem e conteúdo de ponta a ponta.
+                  </span>
                 </div>
               </div>
             )}

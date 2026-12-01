@@ -337,6 +337,11 @@ export const StandaloneSitePreview = ({
     (b) => b.variants && b.variants.length > 1
   );
   const hasPublished = activePage.publishedContent !== null;
+  const startsEdgeToEdge = Boolean(
+    blocks[0] &&
+      (blocks[0].wrapperStyle?.backgroundWidth === 'full-bleed' ||
+        blocks[0].wrapperStyle?.backgroundWidth === 'full-line')
+  );
 
   return (
     <StorefrontProvider initialCartItems={headerConfig.demoCartItems}>
@@ -357,7 +362,11 @@ export const StandaloneSitePreview = ({
           </div>
         )}
 
-        <main className="w-full py-6 sm:py-8 flex flex-col gap-10 flex-1">
+        <main
+          className={`w-full ${
+            startsEdgeToEdge ? 'pt-0 pb-8' : 'py-6 sm:py-8'
+          } flex flex-col gap-10 flex-1`}
+        >
           <StandaloneBlocksView
             blocks={blocks}
             project={project}
@@ -626,12 +635,13 @@ const StandaloneBlocksView = ({
     <div className="flex flex-col gap-10 w-full">
       {blocks.map((block) => {
         const desc = buildSectionStyleDescriptor(block);
-        const isFullBleed = desc.backgroundWidth === 'full-bleed';
+        const isEdgeToEdge = desc.isEdgeToEdge;
+        const isFullLine = desc.backgroundWidth === 'full-line';
         return (
           <div
             key={block.id}
             className={
-              isFullBleed
+              isEdgeToEdge
                 ? 'w-full'
                 : 'w-full max-w-[1400px] mx-auto px-6 sm:px-8'
             }
@@ -640,9 +650,16 @@ const StandaloneBlocksView = ({
               id={block.wrapperStyle?.anchorId || undefined}
               data-block-id={block.id}
               data-custom-bg={desc.hasCustomBg ? 'true' : undefined}
+              data-custom-bg-type={
+                desc.hasCustomBg ? desc.backgroundType : undefined
+              }
               data-section-tone={desc.resolvedTone}
               className={`onyx-block-scope w-full ${
-                isFullBleed ? 'onyx-section-full-bleed' : 'rounded-xl'
+                isFullLine
+                  ? 'onyx-section-full-line'
+                  : isEdgeToEdge
+                  ? 'onyx-section-full-bleed'
+                  : 'rounded-xl'
               } ${getBlockSemanticClass(block.type)}`}
               style={desc.outerStyle as React.CSSProperties}
             >

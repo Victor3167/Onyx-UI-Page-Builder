@@ -193,15 +193,22 @@ function serializeSectionStyleAttrs(block: BuilderBlock): {
   itemCssComment: string;
 } {
   const desc = buildSectionStyleDescriptor(block);
-  const isFullBleed = desc.backgroundWidth === 'full-bleed';
-  const outerClass = isFullBleed
+  const isEdgeToEdge = desc.isEdgeToEdge;
+  const isFullLine = desc.backgroundWidth === 'full-line';
+  const outerClass = isEdgeToEdge
     ? 'w-full'
     : 'w-full max-w-[1400px] mx-auto px-6 sm:px-8';
 
   const attrParts: string[] = [
     `data-block-id=${JSON.stringify(block.id)}`,
     `className=${JSON.stringify(
-      `onyx-block-scope w-full ${isFullBleed ? 'onyx-section-full-bleed' : 'rounded-xl'}`
+      `onyx-block-scope w-full ${
+        isFullLine
+          ? 'onyx-section-full-line'
+          : isEdgeToEdge
+          ? 'onyx-section-full-bleed'
+          : 'rounded-xl'
+      }`
     )}`,
   ];
 
@@ -210,6 +217,7 @@ function serializeSectionStyleAttrs(block: BuilderBlock): {
   }
   if (desc.hasCustomBg) {
     attrParts.push('data-custom-bg="true"');
+    attrParts.push(`data-custom-bg-type=${JSON.stringify(desc.backgroundType)}`);
   }
   if (desc.resolvedTone) {
     attrParts.push(`data-section-tone=${JSON.stringify(desc.resolvedTone)}`);
@@ -477,7 +485,13 @@ export default function ${componentName}() {
           : 'onyx-page-canvas min-h-screen bg-zinc-950 text-zinc-100'
       )}
     >
-${headerJsx}      <main className="w-full py-8 flex flex-col gap-10">
+${headerJsx}      <main className=${JSON.stringify(
+        visibleBlocks[0] &&
+          (visibleBlocks[0].wrapperStyle?.backgroundWidth === 'full-bleed' ||
+            visibleBlocks[0].wrapperStyle?.backgroundWidth === 'full-line')
+          ? 'w-full pt-0 pb-8 flex flex-col gap-10'
+          : 'w-full py-8 flex flex-col gap-10'
+      )}>
 ${jsxSections.join('\n\n')}
       </main>${footerJsx}${bodyScriptsComment}
     </div>

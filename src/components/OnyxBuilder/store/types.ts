@@ -87,7 +87,7 @@ export function normalizeSiteTheme(raw?: LegacySiteThemeInput | null): SiteTheme
 
 export type SectionBackgroundType = 'inherit' | 'solid' | 'gradient';
 export type SectionTextTone = 'auto' | 'light' | 'dark';
-export type SectionBackgroundWidth = 'contained' | 'full-bleed';
+export type SectionBackgroundWidth = 'contained' | 'full-bleed' | 'full-line';
 
 export interface BlockWrapperStyle {
   backgroundType?: SectionBackgroundType;

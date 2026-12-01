@@ -135,6 +135,7 @@ export interface SectionStyleDescriptor {
   hasCustomBg: boolean;
   backgroundType: 'inherit' | 'solid' | 'gradient';
   backgroundWidth: SectionBackgroundWidth;
+  isEdgeToEdge: boolean;
   resolvedTone?: 'light' | 'dark';
   outerStyle: Record<string, string | number | undefined>;
   innerContainerClass: string;
@@ -147,7 +148,13 @@ export function buildSectionStyleDescriptor(
   const ws = block.wrapperStyle;
   const backgroundType = resolveSectionBackgroundType(ws);
   const backgroundWidth: SectionBackgroundWidth =
-    ws?.backgroundWidth === 'full-bleed' ? 'full-bleed' : 'contained';
+    ws?.backgroundWidth === 'full-line'
+      ? 'full-line'
+      : ws?.backgroundWidth === 'full-bleed'
+      ? 'full-bleed'
+      : 'contained';
+  const isEdgeToEdge =
+    backgroundWidth === 'full-bleed' || backgroundWidth === 'full-line';
   const hasCustomBg = backgroundType !== 'inherit';
   const resolvedTone = computeAutoTextTone(ws);
 
@@ -156,12 +163,17 @@ export function buildSectionStyleDescriptor(
   if (backgroundType === 'solid') {
     const bgColor = sanitizeCssValue(ws?.backgroundColor) || '#111827';
     outerStyle.backgroundColor = bgColor;
+    outerStyle['--section-bg-color'] = bgColor;
+    outerStyle['--section-bg-value'] = bgColor;
     outerStyle['--section-bg-fade'] = bgColor;
   } else if (backgroundType === 'gradient') {
     const from = sanitizeCssValue(ws?.gradientFrom) || '#065F46';
     const to = sanitizeCssValue(ws?.gradientTo) || '#16A34A';
     const angle = typeof ws?.gradientAngle === 'number' ? ws.gradientAngle : 135;
-    outerStyle.backgroundImage = `linear-gradient(${angle}deg, ${from}, ${to})`;
+    const gradientVal = `linear-gradient(${angle}deg, ${from}, ${to})`;
+    outerStyle.backgroundImage = gradientVal;
+    outerStyle['--section-bg-color'] = from;
+    outerStyle['--section-bg-value'] = gradientVal;
     outerStyle['--section-bg-fade'] = 'transparent';
   }
 
@@ -179,25 +191,38 @@ export function buildSectionStyleDescriptor(
   if (blockCardRadius) outerStyle['--block-radius-card'] = blockCardRadius;
   if (blockImageRadius) outerStyle['--block-radius-image'] = blockImageRadius;
 
-  if (typeof ws?.paddingY === 'number' && ws.paddingY > 0) {
-    outerStyle.paddingTop = `${ws.paddingY}px`;
-    outerStyle.paddingBottom = `${ws.paddingY}px`;
-  } else if (hasCustomBg) {
+  const isBannerBlock =
+    block.type === 'HeroBanner' || block.type === 'PromoBanner';
+
+  if (typeof ws?.paddingY === 'number') {
+    if (ws.paddingY > 0) {
+      outerStyle.paddingTop = `${ws.paddingY}px`;
+      outerStyle.paddingBottom = `${ws.paddingY}px`;
+    }
+  } else if (hasCustomBg && !isBannerBlock && backgroundWidth !== 'full-line') {
     outerStyle.paddingTop = '28px';
     outerStyle.paddingBottom = '28px';
   }
 
-  if (typeof ws?.paddingX === 'number' && ws.paddingX > 0) {
-    outerStyle.paddingLeft = `${ws.paddingX}px`;
-    outerStyle.paddingRight = `${ws.paddingX}px`;
-  } else if (hasCustomBg && backgroundWidth === 'contained') {
+  if (typeof ws?.paddingX === 'number') {
+    if (ws.paddingX > 0) {
+      outerStyle.paddingLeft = `${ws.paddingX}px`;
+      outerStyle.paddingRight = `${ws.paddingX}px`;
+    }
+  } else if (
+    hasCustomBg &&
+    backgroundWidth === 'contained' &&
+    !isBannerBlock
+  ) {
     outerStyle.paddingLeft = '24px';
     outerStyle.paddingRight = '24px';
   }
 
   const innerMax = getMaxWidthClass(ws?.maxWidth);
   const innerContainerClass =
-    backgroundWidth === 'full-bleed'
+    backgroundWidth === 'full-line'
+      ? 'w-full'
+      : backgroundWidth === 'full-bleed'
       ? `w-full max-w-[1400px] mx-auto px-6 sm:px-8 ${
           ws?.maxWidth && ws.maxWidth !== 'full' ? innerMax : ''
         }`.trim()
@@ -207,6 +232,7 @@ export function buildSectionStyleDescriptor(
     hasCustomBg,
     backgroundType,
     backgroundWidth,
+    isEdgeToEdge,
     resolvedTone,
     outerStyle,
     innerContainerClass,
