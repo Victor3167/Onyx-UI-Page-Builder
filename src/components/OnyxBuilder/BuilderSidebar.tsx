@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  Globe,
   LayoutTemplate,
   Link2,
   Paintbrush,
@@ -15,7 +16,11 @@ import type {
   BuilderBlock,
   InspectorTab,
 } from './store/types';
-import { getBlockSchema } from './registry/blockRegistry';
+import {
+  getBlockSchema,
+  GLOBAL_FOOTER_SCHEMA,
+  GLOBAL_HEADER_SCHEMA,
+} from './registry/blockRegistry';
 import type { SchemaField } from './registry/schemaTypes';
 import { SchemaFieldRenderer } from './inspector/SchemaFieldRenderer';
 
@@ -127,7 +132,143 @@ export const BuilderSidebar = ({
 
   const activeTab = ctx ? ctx.inspectorTab : fallbackTab;
   const setActiveTab = ctx ? ctx.setInspectorTab : setFallbackTab;
-  const onClose = propOnClose ?? (() => ctx?.setActiveBlockId(null));
+  const onClose =
+    propOnClose ??
+    (() => {
+      ctx?.setActiveBlockId(null);
+      ctx?.setActiveGlobalSlot(null);
+    });
+
+  // Global Header / Footer Slot Inspector Mode
+  if (ctx?.activeGlobalSlot) {
+    const isHeader = ctx.activeGlobalSlot === 'header';
+    const slotObj = isHeader ? ctx.globalHeader : ctx.globalFooter;
+    const globalSchema = isHeader ? GLOBAL_HEADER_SCHEMA : GLOBAL_FOOTER_SCHEMA;
+    const slotFields = globalSchema.filter((f) => f.tab === activeTab);
+
+    return (
+      <aside
+        className="w-[332px] h-full border-l flex flex-col"
+        style={{
+          backgroundColor: 'var(--studio-surface)',
+          borderColor: 'var(--studio-border)',
+          color: 'var(--studio-text-primary)',
+        }}
+      >
+        <div
+          className="flex flex-col border-b"
+          style={{ borderColor: 'var(--studio-border)' }}
+        >
+          <div className="flex items-center justify-between px-4 pt-3.5 pb-2.5">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <Globe className="w-3.5 h-3.5" style={{ color: 'var(--studio-accent)' }} />
+                <h3 className="text-sm font-semibold truncate">
+                  {isHeader ? 'Header Global' : 'Footer Global'}
+                </h3>
+              </div>
+              <p
+                className="text-[11px] font-medium"
+                style={{ color: 'var(--studio-accent-text)' }}
+              >
+                {isHeader ? 'OnyxNavbar' : 'OnyxFooter'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-1.5 rounded-lg hover:bg-black/5 transition-colors cursor-pointer"
+              style={{ color: 'var(--studio-text-secondary)' }}
+              title="Fechar inspetor"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div
+            className="mx-3 mb-2.5 px-3 py-2 rounded-xl border text-[11px]"
+            style={{
+              backgroundColor: 'var(--studio-accent-soft)',
+              borderColor: 'var(--studio-accent)',
+              color: 'var(--studio-accent-text)',
+            }}
+          >
+            Layout Global · Alterações sincronizam em todas as páginas do site.
+          </div>
+
+          <div className="grid grid-cols-3 px-3 gap-1">
+            {INSPECTOR_TABS.map((tab) => {
+              const Icon = tab.icon;
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className="flex items-center justify-center gap-1.5 text-xs font-medium py-2 border-b-2 transition-colors cursor-pointer"
+                  style={
+                    active
+                      ? {
+                          borderColor: 'var(--studio-accent)',
+                          color: 'var(--studio-accent-text)',
+                        }
+                      : {
+                          borderColor: 'transparent',
+                          color: 'var(--studio-text-secondary)',
+                        }
+                  }
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-4 studio-scrollbar flex flex-col gap-4">
+          {activeTab === 'advanced' && (
+            <SchemaFieldRenderer
+              field={{
+                key: 'enabled',
+                label: `Ativar ${isHeader ? 'Header' : 'Footer'} Global no Projeto`,
+                type: 'boolean',
+                tab: 'advanced',
+              }}
+              value={slotObj.enabled}
+              onChange={(val) =>
+                ctx.updateGlobalSlot(ctx.activeGlobalSlot!, {
+                  enabled: Boolean(val),
+                })
+              }
+            />
+          )}
+
+          {slotFields.length === 0 && activeTab !== 'advanced' ? (
+            <p
+              className="text-xs text-center py-8"
+              style={{ color: 'var(--studio-text-muted)' }}
+            >
+              Nenhum ajuste nesta aba para este layout global.
+            </p>
+          ) : (
+            slotFields.map((field) => (
+              <SchemaFieldRenderer
+                key={field.key}
+                field={field}
+                value={slotObj.props[field.key]}
+                onChange={(val) =>
+                  ctx.updateGlobalSlot(ctx.activeGlobalSlot!, {
+                    props: { ...slotObj.props, [field.key]: val },
+                  })
+                }
+              />
+            ))
+          )}
+        </div>
+      </aside>
+    );
+  }
 
   if (!selectedBlock) {
     return (

@@ -14,7 +14,7 @@ import {
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 import type { DragControls } from 'framer-motion';
-import type { BlockData } from 'onyx-ui-components';
+import type { BuilderBlockType } from './store/types';
 import { getBlockSchema } from './registry/blockRegistry';
 import {
   InlineTextEditor,
@@ -72,7 +72,7 @@ export const EditableBlockWrapper = ({
   const [isSymbolPopoverOpen, setIsSymbolPopoverOpen] = useState(false);
   const [symbolNameDraft, setSymbolNameDraft] = useState('');
 
-  const schema = getBlockSchema(type as BlockData['type']);
+  const schema = getBlockSchema(type as BuilderBlockType);
   const displayName = label || schema?.label || type;
 
   const handleDoubleClickCapture = (e: React.MouseEvent<HTMLDivElement>) => {

@@ -1,13 +1,14 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
+  Database,
   LayoutGrid,
   MessageSquare,
   ShoppingBag,
   Sparkles,
   X,
 } from 'lucide-react';
-import type { BlockData } from 'onyx-ui-components';
+import type { BuilderBlockType } from './store/types';
 import {
   BLOCK_CATEGORIES,
   BLOCK_REGISTRY_LIST,
@@ -25,6 +26,7 @@ const CATEGORY_ICONS: Record<
   'Layout & Hero': LayoutGrid,
   'Social Proof': MessageSquare,
   Conversion: Sparkles,
+  'CMS & Dinâmico': Database,
 };
 
 const BLOCK_GROUPS = BLOCK_CATEGORIES.map((category) => ({
@@ -36,7 +38,7 @@ const BLOCK_GROUPS = BLOCK_CATEGORIES.map((category) => ({
 export interface BlockSelectorMenuProps {
   isOpen: boolean;
   onClose: () => void;
-  onSelectBlock: (type: BlockData['type']) => void;
+  onSelectBlock: (type: BuilderBlockType) => void;
 }
 
 export const BlockSelectorMenu = ({
@@ -78,7 +80,7 @@ export const BlockSelectorMenu = ({
                   className="text-xs"
                   style={{ color: 'var(--studio-text-secondary)' }}
                 >
-                  Escolha um componente Onyx UI para inserir na página
+                  Escolha um componente Onyx UI ou bloco CMS para inserir na página
                 </p>
               </div>
               <button
@@ -120,12 +122,14 @@ export const BlockSelectorMenu = ({
                               borderColor: 'var(--studio-border)',
                             }}
                             onMouseEnter={(e) => {
-                              e.currentTarget.style.borderColor = 'var(--studio-accent)';
+                              e.currentTarget.style.borderColor =
+                                'var(--studio-accent)';
                               e.currentTarget.style.backgroundColor =
                                 'var(--studio-accent-soft)';
                             }}
                             onMouseLeave={(e) => {
-                              e.currentTarget.style.borderColor = 'var(--studio-border)';
+                              e.currentTarget.style.borderColor =
+                                'var(--studio-border)';
                               e.currentTarget.style.backgroundColor =
                                 'var(--studio-surface-subtle)';
                             }}

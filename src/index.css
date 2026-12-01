@@ -233,6 +233,42 @@
   color: var(--site-primary-contrast, #ffffff);
 }
 
+/* Global Header (OnyxNavbar) & Footer (OnyxFooter) inside Isolated Canvas */
+.onyx-page-canvas .onyx-global-header header {
+  position: relative !important;
+  top: auto !important;
+  left: auto !important;
+  right: auto !important;
+  z-index: 10 !important;
+}
+
+.onyx-page-canvas[data-site-theme="light"] .onyx-global-header header {
+  background-color: rgba(255, 255, 255, 0.96) !important;
+  border-bottom: 1px solid #E5E7EB !important;
+}
+
+.onyx-page-canvas[data-site-theme="dark"] .onyx-global-header header {
+  background-color: rgba(9, 9, 11, 0.9) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+}
+
+.onyx-page-canvas[data-site-theme="light"] .onyx-global-header .text-white {
+  color: #111827;
+}
+
+.onyx-page-canvas[data-site-theme="light"] .onyx-global-footer footer {
+  background-color: #F9FAFB;
+  border-color: #E5E7EB;
+}
+
+.onyx-page-canvas[data-site-theme="light"] .onyx-global-footer .text-white {
+  color: #111827;
+}
+
+.onyx-page-canvas[data-site-theme="light"] .onyx-global-footer .via-white\/10 {
+  --tw-gradient-via: #E5E7EB;
+}
+
 /* ============================================================================
    CONTAINER QUERIES FOR RESPONSIVE BUILDER VIEWPORT (Desktop / Tablet / Mobile)
    ============================================================================ */

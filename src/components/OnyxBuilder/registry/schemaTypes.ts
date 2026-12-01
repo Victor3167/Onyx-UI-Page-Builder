@@ -1,5 +1,4 @@
-import type { BlockData } from 'onyx-ui-components';
-import type { InspectorTab } from '../store/types';
+import type { BuilderBlockType, InspectorTab } from '../store/types';
 
 export type SchemaFieldType =
   | 'text'
@@ -29,6 +28,7 @@ export interface BaseSchemaField {
 
 export interface TextSchemaField extends BaseSchemaField {
   type: 'text' | 'textarea' | 'image';
+  allowPagePicker?: boolean;
 }
 
 export interface ColorSchemaField extends BaseSchemaField {
@@ -40,6 +40,7 @@ export interface SelectSchemaField extends BaseSchemaField {
   type: 'select';
   options: readonly SelectOption[];
   valueType?: 'string' | 'number';
+  dynamicOptions?: 'collections' | 'pages';
 }
 
 export interface BooleanSchemaField extends BaseSchemaField {
@@ -79,7 +80,8 @@ export type BlockCategory =
   | 'E-commerce'
   | 'Layout & Hero'
   | 'Social Proof'
-  | 'Conversion';
+  | 'Conversion'
+  | 'CMS & Dinâmico';
 
 export interface BlockChildrenConfig {
   propKey: string;
@@ -88,7 +90,7 @@ export interface BlockChildrenConfig {
 }
 
 export interface BlockSchemaDefinition {
-  type: BlockData['type'];
+  type: BuilderBlockType;
   label: string;
   description: string;
   category: BlockCategory;
@@ -124,7 +126,9 @@ function fieldToJsonSchema(field: SchemaField): Record<string, unknown> {
       return {
         ...base,
         type: field.valueType === 'number' ? 'number' : 'string',
-        enum: field.options.map((opt) => opt.value),
+        ...(field.options.length > 0
+          ? { enum: field.options.map((opt) => opt.value) }
+          : {}),
       };
     case 'array': {
       if (Array.isArray(field.itemSchema)) {

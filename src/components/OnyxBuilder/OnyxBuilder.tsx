@@ -8,12 +8,17 @@ import {
   type SiteThemeTokens,
   type StudioTheme,
 } from './store/types';
+import type { CmsPage } from './cms/types';
+import type { CmsRepository } from './cms/repository';
 import { BuilderTopbar } from './BuilderTopbar';
 import { BlockPaletteSidebar } from './BlockPaletteSidebar';
 import { BuilderCanvas } from './BuilderCanvas';
 import { BuilderSidebar } from './BuilderSidebar';
 import { BlockSelectorMenu } from './BlockSelectorMenu';
 import { JsonPreviewModal } from './JsonPreviewModal';
+import { PagesManagerModal } from './cms/PagesManagerModal';
+import { CollectionsModal } from './cms/CollectionsModal';
+import { MediaLibraryModal } from './cms/MediaLibraryModal';
 
 export interface OnyxBuilderProps {
   initialBlocks?: BlockData[];
@@ -21,6 +26,8 @@ export interface OnyxBuilderProps {
   initialTheme?: Partial<SiteThemeTokens>;
   onThemeChange?: (theme: SiteThemeTokens) => void;
   defaultStudioTheme?: StudioTheme;
+  repository?: CmsRepository;
+  onPublishPage?: (page: CmsPage) => void;
 }
 
 const OnyxBuilderShell = ({
@@ -33,24 +40,34 @@ const OnyxBuilderShell = ({
     studioTheme,
     isPreviewMode,
     activeBlockId,
+    activeGlobalSlot,
     isSelectorOpen,
     setIsSelectorOpen,
     addBlock,
+    publishActivePage,
   } = useBuilder();
 
   const [fitScalePercent, setFitScalePercent] = useState<number>(100);
   const [publishNotice, setPublishNotice] = useState<string | null>(null);
 
-  const handleExport = () => {
+  const handlePublishAndExport = () => {
+    const published = publishActivePage();
     const exported = toExportableBlocks(blocks);
     if (onExport) {
       onExport(exported);
     } else {
-      console.log('Exported Blocks JSON:', JSON.stringify(exported, null, 2));
+      console.log('Published CMS Page:', JSON.stringify(published, null, 2));
     }
-    setPublishNotice(`${exported.length} seção(ões) exportada(s) com sucesso!`);
-    window.setTimeout(() => setPublishNotice(null), 2600);
+    setPublishNotice(
+      published
+        ? `Página "${published.title}" (${published.slug}) publicada!`
+        : `${exported.length} seção(ões) publicada(s)!`
+    );
+    window.setTimeout(() => setPublishNotice(null), 2800);
   };
+
+  const showRightInspector =
+    !isPreviewMode && (Boolean(activeBlockId) || Boolean(activeGlobalSlot));
 
   return (
     <div
@@ -58,7 +75,7 @@ const OnyxBuilderShell = ({
       className="onyx-studio-root flex flex-col w-full h-screen font-sans overflow-hidden relative"
     >
       <BuilderTopbar
-        onExport={handleExport}
+        onExport={handlePublishAndExport}
         fitScalePercent={fitScalePercent}
       />
 
@@ -68,7 +85,7 @@ const OnyxBuilderShell = ({
         <BuilderCanvas onFitScaleChange={setFitScalePercent} />
 
         <AnimatePresence>
-          {!isPreviewMode && activeBlockId && (
+          {showRightInspector && (
             <motion.div
               initial={{ width: 0, opacity: 0 }}
               animate={{ width: 332, opacity: 1 }}
@@ -89,7 +106,7 @@ const OnyxBuilderShell = ({
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 16 }}
-            className="fixed bottom-5 right-5 z-[110] flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold text-white shadow-xl"
+            className="fixed bottom-5 right-5 z-[130] flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold text-white shadow-xl"
             style={{ backgroundColor: 'var(--studio-primary)' }}
           >
             <CheckCircle2 className="w-4 h-4" />
@@ -106,16 +123,21 @@ const OnyxBuilderShell = ({
       />
 
       <JsonPreviewModal />
+      <PagesManagerModal />
+      <CollectionsModal />
+      <MediaLibraryModal />
     </div>
   );
 };
 
 export const OnyxBuilder = ({
-  initialBlocks = [],
+  initialBlocks,
   onExport,
   initialTheme,
   onThemeChange,
   defaultStudioTheme = 'light',
+  repository,
+  onPublishPage,
 }: OnyxBuilderProps) => {
   return (
     <BuilderProvider
@@ -123,6 +145,8 @@ export const OnyxBuilder = ({
       initialTheme={initialTheme}
       onThemeChange={onThemeChange}
       defaultStudioTheme={defaultStudioTheme}
+      repository={repository}
+      onPublishPage={onPublishPage}
     >
       <OnyxBuilderShell onExport={onExport} />
     </BuilderProvider>

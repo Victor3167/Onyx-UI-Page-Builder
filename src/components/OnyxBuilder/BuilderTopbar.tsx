@@ -1,13 +1,18 @@
 import React, { useState, useEffect } from 'react';
 import {
+  Check,
   Code,
+  Database,
   Eye,
   EyeOff,
+  FileText,
+  Image as ImageIcon,
   Laptop,
   Moon,
   PanelLeftOpen,
   Redo2,
   Rocket,
+  Settings2,
   SlidersHorizontal,
   Smartphone,
   Sun,
@@ -32,6 +37,14 @@ export const BuilderTopbar = ({
   fitScalePercent,
 }: BuilderTopbarProps) => {
   const {
+    pages,
+    activePage,
+    selectPage,
+    setIsPagesModalOpen,
+    setIsCollectionsModalOpen,
+    openMediaManager,
+    collectionItems,
+    previewItemId,
     viewMode,
     setViewMode,
     customViewportWidth,
@@ -46,9 +59,12 @@ export const BuilderTopbar = ({
     toggleStudioTheme,
     isPreviewMode,
     setIsPreviewMode,
+    previewSource,
+    setPreviewSource,
     isLeftPanelOpen,
     setIsLeftPanelOpen,
     setIsJsonModalOpen,
+    isSaving,
   } = useBuilder();
 
   const [widthDraft, setWidthDraft] = useState(String(customViewportWidth));
@@ -68,29 +84,94 @@ export const BuilderTopbar = ({
   };
 
   if (isPreviewMode) {
+    const activePreviewItem =
+      activePage.kind === 'collection-template'
+        ? collectionItems.find((i) => i.id === previewItemId)
+        : null;
+    const simulatedRoute = activePreviewItem
+      ? activePage.slug.replace('[slug]', activePreviewItem.slug)
+      : activePage.slug;
+    const hasPublished = activePage.publishedContent !== null;
+
     return (
       <header
-        className="flex-none h-14 px-4 flex items-center justify-between border-b z-30 transition-colors"
+        className="flex-none h-14 px-4 flex items-center justify-between gap-2 border-b z-30 transition-colors"
         style={{
           backgroundColor: 'var(--studio-surface)',
           borderColor: 'var(--studio-border)',
           color: 'var(--studio-text-primary)',
         }}
       >
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2.5 min-w-0">
           <span
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold shrink-0"
             style={{
               backgroundColor: 'var(--studio-accent-soft)',
               color: 'var(--studio-accent-text)',
             }}
           >
             <Eye className="w-3.5 h-3.5" />
-            Modo Preview
+            Preview
           </span>
-          <span className="text-xs hidden sm:inline" style={{ color: 'var(--studio-text-secondary)' }}>
-            Visualização interativa sem controles de edição (Esc para sair)
+
+          <span
+            className="text-xs font-mono px-2 py-1 rounded-md border truncate max-w-[220px]"
+            style={{
+              backgroundColor: 'var(--studio-surface-subtle)',
+              borderColor: 'var(--studio-border)',
+              color: 'var(--studio-text-secondary)',
+            }}
+          >
+            {simulatedRoute}
           </span>
+
+          {/* Draft vs Published Source Switcher */}
+          <div
+            className="hidden sm:flex items-center gap-0.5 p-0.5 rounded-lg border"
+            style={{
+              backgroundColor: 'var(--studio-surface-subtle)',
+              borderColor: 'var(--studio-border)',
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => setPreviewSource('draft')}
+              className="px-2 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer"
+              style={
+                previewSource === 'draft'
+                  ? {
+                      backgroundColor: 'var(--studio-surface)',
+                      color: 'var(--studio-accent-text)',
+                      boxShadow: 'var(--studio-shadow-sm)',
+                    }
+                  : { color: 'var(--studio-text-secondary)' }
+              }
+            >
+              Rascunho
+            </button>
+            <button
+              type="button"
+              disabled={!hasPublished}
+              onClick={() => setPreviewSource('published')}
+              className="px-2 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+              style={
+                previewSource === 'published'
+                  ? {
+                      backgroundColor: 'var(--studio-surface)',
+                      color: 'var(--studio-accent-text)',
+                      boxShadow: 'var(--studio-shadow-sm)',
+                    }
+                  : { color: 'var(--studio-text-secondary)' }
+              }
+              title={
+                hasPublished
+                  ? 'Visualizar última versão publicada'
+                  : 'Esta página ainda não foi publicada'
+              }
+            >
+              Publicado
+            </button>
+          </div>
         </div>
 
         <div
@@ -109,7 +190,10 @@ export const BuilderTopbar = ({
             )}
             style={
               viewMode === 'desktop'
-                ? { backgroundColor: 'var(--studio-accent-soft)', color: 'var(--studio-accent-text)' }
+                ? {
+                    backgroundColor: 'var(--studio-accent-soft)',
+                    color: 'var(--studio-accent-text)',
+                  }
                 : { color: 'var(--studio-text-secondary)' }
             }
             title="Desktop"
@@ -125,7 +209,10 @@ export const BuilderTopbar = ({
             )}
             style={
               viewMode === 'tablet'
-                ? { backgroundColor: 'var(--studio-accent-soft)', color: 'var(--studio-accent-text)' }
+                ? {
+                    backgroundColor: 'var(--studio-accent-soft)',
+                    color: 'var(--studio-accent-text)',
+                  }
                 : { color: 'var(--studio-text-secondary)' }
             }
             title="Tablet (768px)"
@@ -141,7 +228,10 @@ export const BuilderTopbar = ({
             )}
             style={
               viewMode === 'mobile'
-                ? { backgroundColor: 'var(--studio-accent-soft)', color: 'var(--studio-accent-text)' }
+                ? {
+                    backgroundColor: 'var(--studio-accent-soft)',
+                    color: 'var(--studio-accent-text)',
+                  }
                 : { color: 'var(--studio-text-secondary)' }
             }
             title="Mobile (375px)"
@@ -153,14 +243,8 @@ export const BuilderTopbar = ({
         <button
           type="button"
           onClick={() => setIsPreviewMode(false)}
-          className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold text-white transition-colors cursor-pointer"
+          className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold text-white transition-colors cursor-pointer shrink-0"
           style={{ backgroundColor: 'var(--studio-primary)' }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.backgroundColor = 'var(--studio-primary-hover)';
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.backgroundColor = 'var(--studio-primary)';
-          }}
         >
           <EyeOff className="w-3.5 h-3.5" />
           <span>Voltar ao Editor</span>
@@ -168,6 +252,9 @@ export const BuilderTopbar = ({
       </header>
     );
   }
+
+  const isPublishedClean =
+    activePage.status === 'published' && !activePage.hasUnpublishedChanges;
 
   return (
     <header
@@ -178,13 +265,13 @@ export const BuilderTopbar = ({
         color: 'var(--studio-text-primary)',
       }}
     >
-      {/* Left: Brand & Sidebar Toggle */}
-      <div className="flex items-center gap-2.5 min-w-0">
+      {/* Left: Brand, Page Switcher & Undo/Redo */}
+      <div className="flex items-center gap-2 min-w-0">
         {!isLeftPanelOpen && (
           <button
             type="button"
             onClick={() => setIsLeftPanelOpen(true)}
-            className="p-2 rounded-lg border transition-colors cursor-pointer"
+            className="p-2 rounded-lg border transition-colors cursor-pointer shrink-0"
             style={{
               backgroundColor: 'var(--studio-surface-subtle)',
               borderColor: 'var(--studio-border)',
@@ -196,34 +283,129 @@ export const BuilderTopbar = ({
           </button>
         )}
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2 shrink-0">
           <div
-            className="w-8 h-8 rounded-lg flex items-center justify-center text-white font-bold text-sm shadow-xs shrink-0"
+            className="w-8 h-8 rounded-lg flex items-center justify-center text-white font-bold text-sm shadow-xs"
             style={{
               background: 'linear-gradient(135deg, #065F46 0%, #16A34A 100%)',
             }}
           >
             O
           </div>
-          <div className="hidden md:flex flex-col leading-tight">
-            <div className="flex items-center gap-1.5">
-              <span className="font-semibold text-sm tracking-tight">Onyx Studio</span>
-              <span
-                className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full"
-                style={{
-                  backgroundColor: 'var(--studio-accent-soft)',
-                  color: 'var(--studio-accent-text)',
-                }}
-              >
-                v2.0
-              </span>
-            </div>
+          <span className="hidden xl:inline font-semibold text-sm tracking-tight">
+            Onyx CMS
+          </span>
+        </div>
+
+        {/* Active Page Selector + Pages Manager */}
+        <div
+          className="flex items-center rounded-lg border p-0.5 ml-1"
+          style={{
+            backgroundColor: 'var(--studio-surface-subtle)',
+            borderColor: 'var(--studio-border)',
+          }}
+        >
+          <div className="flex items-center gap-1.5 pl-2">
+            <FileText
+              className="w-3.5 h-3.5 shrink-0"
+              style={{ color: 'var(--studio-accent)' }}
+            />
+            <select
+              value={activePage.id}
+              onChange={(e) => selectPage(e.target.value)}
+              className="bg-transparent text-xs font-medium py-1 pr-1 focus:outline-none cursor-pointer max-w-[130px] sm:max-w-[170px]"
+              style={{ color: 'var(--studio-text-primary)' }}
+              title="Trocar página ativa"
+            >
+              {pages.map((p) => (
+                <option
+                  key={p.id}
+                  value={p.id}
+                  style={{
+                    backgroundColor: 'var(--studio-surface)',
+                    color: 'var(--studio-text-primary)',
+                  }}
+                >
+                  {p.title} ({p.slug})
+                </option>
+              ))}
+            </select>
           </div>
+
+          <span
+            className="hidden md:inline-flex items-center gap-1 px-1.5 py-0.5 mx-1 rounded text-[10px] font-semibold"
+            style={
+              isPublishedClean
+                ? { backgroundColor: '#DCFCE7', color: '#065F46' }
+                : {
+                    backgroundColor: 'var(--studio-surface)',
+                    color: activePage.hasUnpublishedChanges
+                      ? '#D97706'
+                      : 'var(--studio-text-secondary)',
+                  }
+            }
+            title={
+              isPublishedClean
+                ? 'Versão atual publicada'
+                : activePage.hasUnpublishedChanges
+                ? 'Possui alterações não publicadas'
+                : 'Rascunho'
+            }
+          >
+            {isPublishedClean
+              ? 'Publicado'
+              : activePage.hasUnpublishedChanges
+              ? '● Rascunho'
+              : 'Rascunho'}
+          </span>
+
+          <button
+            type="button"
+            onClick={() => setIsPagesModalOpen(true)}
+            className="p-1.5 rounded-md hover:bg-black/5 transition-colors cursor-pointer"
+            style={{ color: 'var(--studio-text-secondary)' }}
+            title="Gerenciar Páginas"
+          >
+            <Settings2 className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        {/* CMS Modules: Collections & Media */}
+        <div className="hidden md:flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => setIsCollectionsModalOpen(true)}
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer"
+            style={{
+              backgroundColor: 'var(--studio-surface)',
+              borderColor: 'var(--studio-border)',
+              color: 'var(--studio-text-primary)',
+            }}
+            title="Gerenciar Coleções Dinâmicas"
+          >
+            <Database className="w-3.5 h-3.5" style={{ color: 'var(--studio-accent)' }} />
+            <span>Coleções</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={openMediaManager}
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer"
+            style={{
+              backgroundColor: 'var(--studio-surface)',
+              borderColor: 'var(--studio-border)',
+              color: 'var(--studio-text-primary)',
+            }}
+            title="Abrir Biblioteca de Mídia"
+          >
+            <ImageIcon className="w-3.5 h-3.5" style={{ color: 'var(--studio-accent)' }} />
+            <span className="hidden lg:inline">Mídia</span>
+          </button>
         </div>
 
         {/* Undo / Redo */}
         <div
-          className="flex items-center gap-0.5 ml-1 sm:ml-2 p-1 rounded-lg border"
+          className="hidden sm:flex items-center gap-0.5 p-1 rounded-lg border"
           style={{
             backgroundColor: 'var(--studio-surface-subtle)',
             borderColor: 'var(--studio-border)',
@@ -235,12 +417,14 @@ export const BuilderTopbar = ({
             disabled={!canUndo}
             className={cn(
               'p-1.5 rounded-md transition-colors',
-              canUndo ? 'cursor-pointer hover:bg-black/5 dark:hover:bg-white/5' : 'opacity-35 cursor-not-allowed'
+              canUndo
+                ? 'cursor-pointer hover:bg-black/5'
+                : 'opacity-35 cursor-not-allowed'
             )}
             style={{ color: 'var(--studio-text-primary)' }}
             title="Desfazer (Ctrl+Z)"
           >
-            <Undo2 className="w-4 h-4" />
+            <Undo2 className="w-3.5 h-3.5" />
           </button>
           <button
             type="button"
@@ -248,18 +432,20 @@ export const BuilderTopbar = ({
             disabled={!canRedo}
             className={cn(
               'p-1.5 rounded-md transition-colors',
-              canRedo ? 'cursor-pointer hover:bg-black/5 dark:hover:bg-white/5' : 'opacity-35 cursor-not-allowed'
+              canRedo
+                ? 'cursor-pointer hover:bg-black/5'
+                : 'opacity-35 cursor-not-allowed'
             )}
             style={{ color: 'var(--studio-text-primary)' }}
             title="Refazer (Ctrl+Shift+Z)"
           >
-            <Redo2 className="w-4 h-4" />
+            <Redo2 className="w-3.5 h-3.5" />
           </button>
         </div>
       </div>
 
       {/* Center: Responsive Viewport + Custom Width + Zoom */}
-      <div className="flex items-center gap-2 overflow-x-auto">
+      <div className="flex items-center gap-1.5">
         <div
           className="flex items-center gap-0.5 p-1 rounded-lg border"
           style={{
@@ -273,12 +459,15 @@ export const BuilderTopbar = ({
             className="p-1.5 rounded-md transition-colors cursor-pointer"
             style={
               viewMode === 'desktop'
-                ? { backgroundColor: 'var(--studio-accent-soft)', color: 'var(--studio-accent-text)' }
+                ? {
+                    backgroundColor: 'var(--studio-accent-soft)',
+                    color: 'var(--studio-accent-text)',
+                  }
                 : { color: 'var(--studio-text-secondary)' }
             }
             title="Desktop (100%)"
           >
-            <Laptop className="w-4 h-4" />
+            <Laptop className="w-3.5 h-3.5" />
           </button>
           <button
             type="button"
@@ -286,12 +475,15 @@ export const BuilderTopbar = ({
             className="p-1.5 rounded-md transition-colors cursor-pointer"
             style={
               viewMode === 'tablet'
-                ? { backgroundColor: 'var(--studio-accent-soft)', color: 'var(--studio-accent-text)' }
+                ? {
+                    backgroundColor: 'var(--studio-accent-soft)',
+                    color: 'var(--studio-accent-text)',
+                  }
                 : { color: 'var(--studio-text-secondary)' }
             }
             title="Tablet (768px)"
           >
-            <Tablet className="w-4 h-4" />
+            <Tablet className="w-3.5 h-3.5" />
           </button>
           <button
             type="button"
@@ -299,16 +491,19 @@ export const BuilderTopbar = ({
             className="p-1.5 rounded-md transition-colors cursor-pointer"
             style={
               viewMode === 'mobile'
-                ? { backgroundColor: 'var(--studio-accent-soft)', color: 'var(--studio-accent-text)' }
+                ? {
+                    backgroundColor: 'var(--studio-accent-soft)',
+                    color: 'var(--studio-accent-text)',
+                  }
                 : { color: 'var(--studio-text-secondary)' }
             }
             title="Mobile (375px)"
           >
-            <Smartphone className="w-4 h-4" />
+            <Smartphone className="w-3.5 h-3.5" />
           </button>
 
           <div
-            className="hidden sm:flex items-center gap-1 pl-1.5 ml-1 border-l"
+            className="hidden 2xl:flex items-center gap-1 pl-1.5 ml-1 border-l"
             style={{ borderColor: 'var(--studio-border)' }}
           >
             <button
@@ -317,7 +512,10 @@ export const BuilderTopbar = ({
               className="p-1 rounded transition-colors cursor-pointer"
               style={
                 viewMode === 'custom'
-                  ? { backgroundColor: 'var(--studio-accent-soft)', color: 'var(--studio-accent-text)' }
+                  ? {
+                      backgroundColor: 'var(--studio-accent-soft)',
+                      color: 'var(--studio-accent-text)',
+                    }
                   : { color: 'var(--studio-text-secondary)' }
               }
               title="Largura customizada"
@@ -340,7 +538,12 @@ export const BuilderTopbar = ({
               placeholder="Auto"
               onFocus={() => {
                 if (viewMode !== 'custom') {
-                  const base = viewMode === 'tablet' ? 768 : viewMode === 'mobile' ? 375 : 1280;
+                  const base =
+                    viewMode === 'tablet'
+                      ? 768
+                      : viewMode === 'mobile'
+                      ? 375
+                      : 1280;
                   setWidthDraft(String(base));
                   setCustomViewportWidth(base);
                   setViewMode('custom');
@@ -354,23 +557,22 @@ export const BuilderTopbar = ({
                   e.currentTarget.blur();
                 }
               }}
-              className="w-14 px-1.5 py-0.5 text-xs font-mono rounded border focus:outline-none"
+              className="w-12 px-1 py-0.5 text-[11px] font-mono rounded border focus:outline-none"
               style={{
                 backgroundColor: 'var(--studio-surface)',
-                borderColor: viewMode === 'custom' ? 'var(--studio-accent)' : 'var(--studio-border)',
+                borderColor:
+                  viewMode === 'custom'
+                    ? 'var(--studio-accent)'
+                    : 'var(--studio-border)',
                 color: 'var(--studio-text-primary)',
               }}
-              title="Largura do viewport em px (320 - 1920)"
             />
-            <span className="text-[11px] pr-1" style={{ color: 'var(--studio-text-muted)' }}>
-              px
-            </span>
           </div>
         </div>
 
         {/* Zoom Controls */}
         <div
-          className="hidden lg:flex items-center gap-0.5 p-1 rounded-lg border"
+          className="hidden xl:flex items-center gap-0.5 p-1 rounded-lg border"
           style={{
             backgroundColor: 'var(--studio-surface-subtle)',
             borderColor: 'var(--studio-border)',
@@ -389,10 +591,13 @@ export const BuilderTopbar = ({
                 key={String(z)}
                 type="button"
                 onClick={() => setZoom(z)}
-                className="px-2 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer"
+                className="px-2 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer"
                 style={
                   isActive
-                    ? { backgroundColor: 'var(--studio-accent-soft)', color: 'var(--studio-accent-text)' }
+                    ? {
+                        backgroundColor: 'var(--studio-accent-soft)',
+                        color: 'var(--studio-accent-text)',
+                      }
                     : { color: 'var(--studio-text-secondary)' }
                 }
                 title={`Zoom ${label}`}
@@ -404,8 +609,15 @@ export const BuilderTopbar = ({
         </div>
       </div>
 
-      {/* Right: Studio Theme, Preview, JSON, Publish */}
-      <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+      {/* Right: Saving Indicator, Theme, Preview, JSON, Publish */}
+      <div className="flex items-center gap-1.5 shrink-0">
+        <span
+          className="hidden xl:inline text-[10px] mr-1"
+          style={{ color: 'var(--studio-text-muted)' }}
+        >
+          {isSaving ? 'Salvando...' : 'Salvo'}
+        </span>
+
         <button
           type="button"
           onClick={toggleStudioTheme}
@@ -422,16 +634,16 @@ export const BuilderTopbar = ({
           }
         >
           {studioTheme === 'light' ? (
-            <Moon className="w-4 h-4" />
+            <Moon className="w-3.5 h-3.5" />
           ) : (
-            <Sun className="w-4 h-4" />
+            <Sun className="w-3.5 h-3.5" />
           )}
         </button>
 
         <button
           type="button"
           onClick={() => setIsPreviewMode(true)}
-          className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer"
+          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer"
           style={{
             backgroundColor: 'var(--studio-surface)',
             borderColor: 'var(--studio-border)',
@@ -440,13 +652,13 @@ export const BuilderTopbar = ({
           title="Visualizar página (Preview)"
         >
           <Eye className="w-3.5 h-3.5" style={{ color: 'var(--studio-accent)' }} />
-          <span className="hidden sm:inline">Preview</span>
+          <span className="hidden lg:inline">Preview</span>
         </button>
 
         <button
           type="button"
           onClick={() => setIsJsonModalOpen(true)}
-          className="hidden md:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer"
+          className="hidden lg:flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer"
           style={{
             backgroundColor: 'var(--studio-surface)',
             borderColor: 'var(--studio-border)',
@@ -455,7 +667,6 @@ export const BuilderTopbar = ({
           title="Inspecionar JSON e Schema"
         >
           <Code className="w-3.5 h-3.5" />
-          <span>JSON</span>
         </button>
 
         <button
@@ -470,8 +681,12 @@ export const BuilderTopbar = ({
             e.currentTarget.style.backgroundColor = 'var(--studio-primary)';
           }}
         >
-          <Rocket className="w-3.5 h-3.5" />
-          <span>Publicar</span>
+          {isPublishedClean ? (
+            <Check className="w-3.5 h-3.5" />
+          ) : (
+            <Rocket className="w-3.5 h-3.5" />
+          )}
+          <span>{isPublishedClean ? 'Publicado' : 'Publicar'}</span>
         </button>
       </div>
     </header>

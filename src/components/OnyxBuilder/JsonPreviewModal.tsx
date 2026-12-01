@@ -10,17 +10,34 @@ export const JsonPreviewModal = () => {
   const {
     isJsonModalOpen,
     setIsJsonModalOpen,
+    activePage,
     blocks,
     siteTheme,
     selectedBlock,
+    globalHeader,
+    globalFooter,
   } = useBuilder();
 
-  const [tab, setTab] = useState<'page' | 'schema'>('page');
+  const [tab, setTab] = useState<'page' | 'cms' | 'schema'>('page');
   const [copied, setCopied] = useState(false);
 
   const exportPayload = {
+    page: {
+      id: activePage.id,
+      title: activePage.title,
+      slug: activePage.slug,
+      status: activePage.status,
+      seo: activePage.seo,
+    },
     theme: siteTheme,
     blocks: toExportableBlocks(blocks),
+  };
+
+  const fullCmsPayload = {
+    page: activePage,
+    globalHeader,
+    globalFooter,
+    theme: siteTheme,
   };
 
   const selectedSchemaPayload = selectedBlock
@@ -30,6 +47,8 @@ export const JsonPreviewModal = () => {
   const displayedJson = JSON.stringify(
     tab === 'schema' && selectedSchemaPayload
       ? selectedSchemaPayload
+      : tab === 'cms'
+      ? fullCmsPayload
       : exportPayload,
     null,
     2
@@ -84,8 +103,11 @@ export const JsonPreviewModal = () => {
                 </div>
                 <div>
                   <h2 className="text-sm font-semibold">Estrutura JSON</h2>
-                  <p className="text-xs" style={{ color: 'var(--studio-text-secondary)' }}>
-                    {blocks.length} seção(ões) · Compatível com OnyxPageBuilder
+                  <p
+                    className="text-xs"
+                    style={{ color: 'var(--studio-text-secondary)' }}
+                  >
+                    {activePage.title} ({activePage.slug}) · {blocks.length} bloco(s)
                   </p>
                 </div>
               </div>
@@ -99,8 +121,12 @@ export const JsonPreviewModal = () => {
                     backgroundColor: copied
                       ? 'var(--studio-accent-soft)'
                       : 'var(--studio-surface-subtle)',
-                    borderColor: copied ? 'var(--studio-accent)' : 'var(--studio-border)',
-                    color: copied ? 'var(--studio-accent-text)' : 'var(--studio-text-primary)',
+                    borderColor: copied
+                      ? 'var(--studio-accent)'
+                      : 'var(--studio-border)',
+                    color: copied
+                      ? 'var(--studio-accent-text)'
+                      : 'var(--studio-text-primary)',
                   }}
                 >
                   {copied ? (
@@ -126,32 +152,50 @@ export const JsonPreviewModal = () => {
               </div>
             </div>
 
-            {selectedBlock && (
-              <div
-                className="flex items-center gap-2 px-5 pt-2.5 border-b"
-                style={{
-                  borderColor: 'var(--studio-border)',
-                  backgroundColor: 'var(--studio-surface-subtle)',
-                }}
+            <div
+              className="flex items-center gap-4 px-5 pt-2.5 border-b"
+              style={{
+                borderColor: 'var(--studio-border)',
+                backgroundColor: 'var(--studio-surface-subtle)',
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => setTab('page')}
+                className="text-xs font-medium pb-2 px-1 border-b-2 transition-colors cursor-pointer"
+                style={
+                  tab === 'page'
+                    ? {
+                        borderColor: 'var(--studio-accent)',
+                        color: 'var(--studio-accent-text)',
+                      }
+                    : {
+                        borderColor: 'transparent',
+                        color: 'var(--studio-text-secondary)',
+                      }
+                }
               >
-                <button
-                  type="button"
-                  onClick={() => setTab('page')}
-                  className="text-xs font-medium pb-2 px-1 border-b-2 transition-colors cursor-pointer"
-                  style={
-                    tab === 'page'
-                      ? {
-                          borderColor: 'var(--studio-accent)',
-                          color: 'var(--studio-accent-text)',
-                        }
-                      : {
-                          borderColor: 'transparent',
-                          color: 'var(--studio-text-secondary)',
-                        }
-                  }
-                >
-                  JSON da Página
-                </button>
+                Export OnyxPageBuilder
+              </button>
+              <button
+                type="button"
+                onClick={() => setTab('cms')}
+                className="text-xs font-medium pb-2 px-1 border-b-2 transition-colors cursor-pointer"
+                style={
+                  tab === 'cms'
+                    ? {
+                        borderColor: 'var(--studio-accent)',
+                        color: 'var(--studio-accent-text)',
+                      }
+                    : {
+                        borderColor: 'transparent',
+                        color: 'var(--studio-text-secondary)',
+                      }
+                }
+              >
+                CMS Completo (Draft / Published)
+              </button>
+              {selectedBlock && (
                 <button
                   type="button"
                   onClick={() => setTab('schema')}
@@ -171,8 +215,8 @@ export const JsonPreviewModal = () => {
                   <FileCode2 className="w-3.5 h-3.5" />
                   <span>JSON Schema ({selectedBlock.type})</span>
                 </button>
-              </div>
-            )}
+              )}
+            </div>
 
             <div className="flex-1 overflow-auto p-4 studio-scrollbar">
               <pre

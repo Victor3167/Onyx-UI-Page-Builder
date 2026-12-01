@@ -4,6 +4,8 @@ import {
   Bookmark,
   Boxes,
   ChevronLeft,
+  Database,
+  Globe,
   GripVertical,
   Layers,
   LayoutGrid,
@@ -14,20 +16,24 @@ import {
   ShoppingBag,
   Sparkles,
 } from 'lucide-react';
-import type { BlockData } from 'onyx-ui-components';
 import { useOptionalBuilder } from './store/BuilderContext';
-import type { LeftPanelTab } from './store/types';
+import type { BuilderBlockType, LeftPanelTab } from './store/types';
 import { BLOCK_CATEGORIES, BLOCK_REGISTRY_LIST } from './registry/blockRegistry';
 import type { BlockCategory } from './registry/schemaTypes';
 import { LayerNavigator } from './panels/LayerNavigator';
 import { SymbolsPanel } from './panels/SymbolsPanel';
 import { SiteThemePanel } from './panels/SiteThemePanel';
+import { PageSeoPanel } from './panels/PageSeoPanel';
 
-const CATEGORY_ICONS: Record<BlockCategory, React.ComponentType<{ className?: string }>> = {
+const CATEGORY_ICONS: Record<
+  BlockCategory,
+  React.ComponentType<{ className?: string }>
+> = {
   'E-commerce': ShoppingBag,
   'Layout & Hero': LayoutGrid,
   'Social Proof': MessageSquare,
   Conversion: Sparkles,
+  'CMS & Dinâmico': Database,
 };
 
 export const BLOCK_PALETTE = BLOCK_CATEGORIES.map((category) => ({
@@ -43,18 +49,20 @@ export const BLOCK_PALETTE = BLOCK_CATEGORIES.map((category) => ({
 export interface BlockPaletteSidebarProps {
   isOpen?: boolean;
   onToggle?: () => void;
-  onAddBlock?: (type: BlockData['type']) => void;
+  onAddBlock?: (type: BuilderBlockType) => void;
 }
 
 const LEFT_TABS: readonly {
   id: LeftPanelTab;
   label: string;
+  shortLabel: string;
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
-  { id: 'blocks', label: 'Blocos', icon: Boxes },
-  { id: 'layers', label: 'Camadas', icon: Layers },
-  { id: 'symbols', label: 'Símbolos', icon: Bookmark },
-  { id: 'theme', label: 'Tema do Site', icon: Palette },
+  { id: 'blocks', label: 'Blocos', shortLabel: 'Blocos', icon: Boxes },
+  { id: 'layers', label: 'Camadas', shortLabel: 'Camadas', icon: Layers },
+  { id: 'symbols', label: 'Símbolos', shortLabel: 'Símbolos', icon: Bookmark },
+  { id: 'seo', label: 'SEO & Metadados', shortLabel: 'SEO', icon: Globe },
+  { id: 'theme', label: 'Tema do Site', shortLabel: 'Tema', icon: Palette },
 ];
 
 export const BlockPaletteSidebar = ({
@@ -69,11 +77,12 @@ export const BlockPaletteSidebar = ({
   const isOpen = propIsOpen ?? ctx?.isLeftPanelOpen ?? true;
   const onToggle =
     propOnToggle ?? (() => ctx?.setIsLeftPanelOpen(!ctx.isLeftPanelOpen));
-  const onAddBlock = propOnAddBlock ?? ((type: BlockData['type']) => ctx?.addBlock(type));
+  const onAddBlock =
+    propOnAddBlock ?? ((type: BuilderBlockType) => ctx?.addBlock(type));
   const activeTab = ctx?.leftPanelTab ?? fallbackTab;
   const setActiveTab = ctx?.setLeftPanelTab ?? setFallbackTab;
 
-  const handleDragStart = (e: React.DragEvent, type: BlockData['type']) => {
+  const handleDragStart = (e: React.DragEvent, type: BuilderBlockType) => {
     e.dataTransfer.setData('text/plain', type);
     e.dataTransfer.setData('application/x-onyx-block', type);
     e.dataTransfer.effectAllowed = 'copy';
@@ -93,7 +102,7 @@ export const BlockPaletteSidebar = ({
       {isOpen && (
         <motion.aside
           initial={{ width: 0, opacity: 0 }}
-          animate={{ width: 312, opacity: 1 }}
+          animate={{ width: 320, opacity: 1 }}
           exit={{ width: 0, opacity: 0 }}
           transition={{ type: 'spring', damping: 28, stiffness: 320 }}
           className="border-r flex flex-col shrink-0 overflow-hidden select-none z-20"
@@ -102,7 +111,7 @@ export const BlockPaletteSidebar = ({
             borderColor: 'var(--studio-border)',
           }}
         >
-          <div className="w-[312px] h-full flex flex-col">
+          <div className="w-[320px] h-full flex flex-col">
             {/* Header + Close */}
             <div
               className="px-3.5 py-2.5 border-b flex items-center justify-between"
@@ -127,7 +136,7 @@ export const BlockPaletteSidebar = ({
 
             {/* Navigation Tabs */}
             <div
-              className="grid grid-cols-4 gap-1 p-1.5 border-b"
+              className="grid grid-cols-5 gap-1 p-1.5 border-b"
               style={{
                 borderColor: 'var(--studio-border)',
                 backgroundColor: 'var(--studio-surface-subtle)',
@@ -157,9 +166,7 @@ export const BlockPaletteSidebar = ({
                     title={tab.label}
                   >
                     <Icon className="w-3.5 h-3.5" />
-                    <span className="truncate max-w-full">
-                      {tab.id === 'theme' ? 'Tema' : tab.label}
-                    </span>
+                    <span className="truncate max-w-full">{tab.shortLabel}</span>
                   </button>
                 );
               })}
@@ -222,23 +229,23 @@ export const BlockPaletteSidebar = ({
                                 key={block.type}
                                 draggable
                                 onDragStart={(e) =>
-                                  handleDragStart(e, block.type as BlockData['type'])
+                                  handleDragStart(e, block.type)
                                 }
-                                onClick={() =>
-                                  onAddBlock(block.type as BlockData['type'])
-                                }
+                                onClick={() => onAddBlock(block.type)}
                                 className="group flex items-center justify-between p-2.5 rounded-xl border cursor-grab active:cursor-grabbing transition-all hover:shadow-xs"
                                 style={{
                                   backgroundColor: 'var(--studio-surface)',
                                   borderColor: 'var(--studio-border)',
                                 }}
                                 onMouseEnter={(e) => {
-                                  e.currentTarget.style.borderColor = 'var(--studio-accent)';
+                                  e.currentTarget.style.borderColor =
+                                    'var(--studio-accent)';
                                   e.currentTarget.style.backgroundColor =
                                     'var(--studio-surface-subtle)';
                                 }}
                                 onMouseLeave={(e) => {
-                                  e.currentTarget.style.borderColor = 'var(--studio-border)';
+                                  e.currentTarget.style.borderColor =
+                                    'var(--studio-border)';
                                   e.currentTarget.style.backgroundColor =
                                     'var(--studio-surface)';
                                 }}
@@ -247,7 +254,8 @@ export const BlockPaletteSidebar = ({
                                   <div
                                     className="p-1.5 rounded-lg shrink-0 transition-colors"
                                     style={{
-                                      backgroundColor: 'var(--studio-surface-subtle)',
+                                      backgroundColor:
+                                        'var(--studio-surface-subtle)',
                                       color: 'var(--studio-text-secondary)',
                                     }}
                                   >
@@ -262,7 +270,9 @@ export const BlockPaletteSidebar = ({
                                     </span>
                                     <span
                                       className="text-[11px] line-clamp-1"
-                                      style={{ color: 'var(--studio-text-secondary)' }}
+                                      style={{
+                                        color: 'var(--studio-text-secondary)',
+                                      }}
                                     >
                                       {block.desc}
                                     </span>
@@ -273,7 +283,7 @@ export const BlockPaletteSidebar = ({
                                   type="button"
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    onAddBlock(block.type as BlockData['type']);
+                                    onAddBlock(block.type);
                                   }}
                                   className="p-1 rounded-md opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer shrink-0"
                                   style={{
@@ -296,6 +306,7 @@ export const BlockPaletteSidebar = ({
 
               {activeTab === 'layers' && ctx && <LayerNavigator />}
               {activeTab === 'symbols' && ctx && <SymbolsPanel />}
+              {activeTab === 'seo' && ctx && <PageSeoPanel />}
               {activeTab === 'theme' && ctx && <SiteThemePanel />}
             </div>
 
@@ -310,8 +321,9 @@ export const BlockPaletteSidebar = ({
             >
               {activeTab === 'blocks' && 'Arraste um bloco para o canvas ou clique'}
               {activeTab === 'layers' && 'Arraste seções para reordenar ou oculte'}
-              {activeTab === 'symbols' && 'Edições em símbolos propagam para instâncias'}
-              {activeTab === 'theme' && 'Tema isolado aplicado apenas à página'}
+              {activeTab === 'symbols' && 'Edições em símbolos propagam entre páginas'}
+              {activeTab === 'seo' && 'Metadados e Open Graph salvos por página'}
+              {activeTab === 'theme' && 'Tema isolado aplicado apenas ao site'}
             </div>
           </div>
         </motion.aside>

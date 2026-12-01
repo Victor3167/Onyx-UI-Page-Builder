@@ -1,4 +1,4 @@
-import type { BlockData } from 'onyx-ui-components';
+import type { BuilderBlockType } from '../store/types';
 import type { BlockCategory, BlockSchemaDefinition, SchemaField } from './schemaTypes';
 
 export const FEATURE_ICON_OPTIONS = [
@@ -746,6 +746,250 @@ export const BLOCK_REGISTRY_LIST: readonly BlockSchemaDefinition[] = [
       CLASS_NAME_FIELD,
     ],
   },
+  {
+    type: 'CollectionList',
+    label: 'Listagem de Coleção',
+    description: 'Exibe um grid dinâmico conectado a qualquer coleção do CMS',
+    category: 'CMS & Dinâmico',
+    defaultProps: () => ({
+      title: 'Últimas Publicações',
+      subtitle: 'Conteúdo atualizado dinamicamente pelo CMS',
+      collectionId: 'col_blog',
+      columns: 3,
+      limit: 6,
+      statusFilter: 'published',
+      showCategory: true,
+      showDateOrPrice: true,
+      emptyMessage: 'Nenhum item encontrado nesta coleção.',
+    }),
+    fields: [
+      {
+        key: 'title',
+        label: 'Título da Seção',
+        type: 'text',
+        tab: 'content',
+        inlineEditable: true,
+      },
+      {
+        key: 'subtitle',
+        label: 'Subtítulo',
+        type: 'text',
+        tab: 'content',
+        inlineEditable: true,
+      },
+      {
+        key: 'collectionId',
+        label: 'Coleção Vinculada',
+        type: 'select',
+        tab: 'content',
+        dynamicOptions: 'collections',
+        options: [],
+        description: 'Escolha qual coleção do CMS alimentará esta listagem.',
+      },
+      {
+        key: 'limit',
+        label: 'Quantidade Máxima de Itens',
+        type: 'number',
+        tab: 'content',
+        min: 1,
+        max: 24,
+        step: 1,
+      },
+      {
+        key: 'statusFilter',
+        label: 'Filtro de Publicação',
+        type: 'select',
+        tab: 'content',
+        options: [
+          { label: 'Somente Publicados', value: 'published' },
+          { label: 'Todos (incl. Rascunhos)', value: 'all' },
+        ],
+      },
+      {
+        key: 'emptyMessage',
+        label: 'Mensagem se Vazio',
+        type: 'text',
+        tab: 'content',
+      },
+      {
+        key: 'columns',
+        label: 'Colunas (Desktop)',
+        type: 'select',
+        tab: 'style',
+        valueType: 'number',
+        options: [
+          { label: '2 Colunas', value: 2 },
+          { label: '3 Colunas', value: 3 },
+          { label: '4 Colunas', value: 4 },
+        ],
+      },
+      {
+        key: 'showCategory',
+        label: 'Exibir Badge / Categoria',
+        type: 'boolean',
+        tab: 'style',
+      },
+      {
+        key: 'showDateOrPrice',
+        label: 'Exibir Data ou Preço',
+        type: 'boolean',
+        tab: 'style',
+      },
+      CLASS_NAME_FIELD,
+    ],
+  },
+  {
+    type: 'CollectionItemDetail',
+    label: 'Detalhe do Item (Template)',
+    description: 'Renderiza o item dinâmico completo em páginas /colecao/[slug]',
+    category: 'CMS & Dinâmico',
+    defaultProps: () => ({
+      showCoverImage: true,
+      showMetaBadge: true,
+      backButtonLabel: 'Voltar para listagem',
+      backButtonHref: '/blog',
+    }),
+    fields: [
+      {
+        key: 'backButtonLabel',
+        label: 'Texto do Botão Voltar',
+        type: 'text',
+        tab: 'content',
+        inlineEditable: true,
+      },
+      {
+        key: 'backButtonHref',
+        label: 'Rota do Botão Voltar',
+        type: 'text',
+        tab: 'content',
+        allowPagePicker: true,
+        placeholder: '/blog',
+      },
+      {
+        key: 'showCoverImage',
+        label: 'Exibir Imagem de Capa',
+        type: 'boolean',
+        tab: 'style',
+      },
+      {
+        key: 'showMetaBadge',
+        label: 'Exibir Metadados / Badge',
+        type: 'boolean',
+        tab: 'style',
+      },
+      CLASS_NAME_FIELD,
+    ],
+  },
+];
+
+export const GLOBAL_HEADER_SCHEMA: readonly SchemaField[] = [
+  {
+    key: 'logoText',
+    label: 'Texto da Marca',
+    type: 'text',
+    tab: 'content',
+    placeholder: 'ONYX',
+  },
+  {
+    key: 'logoAccent',
+    label: 'Detalhe em Destaque',
+    type: 'text',
+    tab: 'content',
+    placeholder: '.',
+  },
+  {
+    key: 'links',
+    label: 'Links do Menu Principal',
+    type: 'array',
+    tab: 'content',
+    itemLabelKey: 'label',
+    defaultItem: { label: 'Nova Página', href: '/' },
+    itemSchema: [
+      { key: 'label', label: 'Rótulo', type: 'text', tab: 'content' },
+      {
+        key: 'href',
+        label: 'Destino (Página CMS ou URL)',
+        type: 'text',
+        tab: 'content',
+        allowPagePicker: true,
+        placeholder: '/blog ou https://...',
+      },
+    ],
+  },
+  {
+    key: 'cartCount',
+    label: 'Badge Carrinho',
+    type: 'number',
+    tab: 'style',
+    min: 0,
+    max: 99,
+    step: 1,
+  },
+  {
+    key: 'wishlistCount',
+    label: 'Badge Favoritos',
+    type: 'number',
+    tab: 'style',
+    min: 0,
+    max: 99,
+    step: 1,
+  },
+];
+
+export const GLOBAL_FOOTER_SCHEMA: readonly SchemaField[] = [
+  {
+    key: 'logoText',
+    label: 'Texto da Marca',
+    type: 'text',
+    tab: 'content',
+    placeholder: 'ONYX',
+  },
+  {
+    key: 'logoAccent',
+    label: 'Detalhe em Destaque',
+    type: 'text',
+    tab: 'content',
+    placeholder: '.',
+  },
+  {
+    key: 'description',
+    label: 'Descrição Institucional',
+    type: 'textarea',
+    tab: 'content',
+  },
+  {
+    key: 'columns',
+    label: 'Colunas de Links',
+    type: 'array',
+    tab: 'content',
+    itemLabelKey: 'title',
+    defaultItem: {
+      title: 'Nova Coluna',
+      links: [{ label: 'Home', href: '/' }],
+    },
+    itemSchema: [
+      { key: 'title', label: 'Título da Coluna', type: 'text', tab: 'content' },
+      {
+        key: 'links',
+        label: 'Links',
+        type: 'array',
+        tab: 'content',
+        itemLabelKey: 'label',
+        defaultItem: { label: 'Novo Link', href: '/' },
+        itemSchema: [
+          { key: 'label', label: 'Rótulo', type: 'text', tab: 'content' },
+          {
+            key: 'href',
+            label: 'Destino (Página CMS ou URL)',
+            type: 'text',
+            tab: 'content',
+            allowPagePicker: true,
+            placeholder: '/ ou https://...',
+          },
+        ],
+      },
+    ],
+  },
 ];
 
 export const BLOCK_CATEGORIES: readonly BlockCategory[] = [
@@ -753,23 +997,24 @@ export const BLOCK_CATEGORIES: readonly BlockCategory[] = [
   'Layout & Hero',
   'Social Proof',
   'Conversion',
+  'CMS & Dinâmico',
 ];
 
-export const BLOCK_REGISTRY_MAP: Record<BlockData['type'], BlockSchemaDefinition> =
+export const BLOCK_REGISTRY_MAP: Record<BuilderBlockType, BlockSchemaDefinition> =
   BLOCK_REGISTRY_LIST.reduce(
     (acc, def) => {
       acc[def.type] = def;
       return acc;
     },
-    {} as Record<BlockData['type'], BlockSchemaDefinition>
+    {} as Record<BuilderBlockType, BlockSchemaDefinition>
   );
 
-export function getBlockSchema(type: BlockData['type']): BlockSchemaDefinition {
+export function getBlockSchema(type: BuilderBlockType): BlockSchemaDefinition {
   return BLOCK_REGISTRY_MAP[type];
 }
 
 export function getDefaultPropsForBlock(
-  type: BlockData['type']
+  type: BuilderBlockType
 ): Record<string, unknown> {
   const schema = BLOCK_REGISTRY_MAP[type];
   return schema ? schema.defaultProps() : {};

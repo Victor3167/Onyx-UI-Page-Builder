@@ -4,8 +4,11 @@ export type StudioTheme = 'light' | 'dark';
 export type SiteThemeMode = 'light' | 'dark';
 export type ViewportMode = 'desktop' | 'tablet' | 'mobile' | 'custom';
 export type ZoomMode = 75 | 100 | 'fit';
-export type LeftPanelTab = 'blocks' | 'layers' | 'symbols' | 'theme';
+export type LeftPanelTab = 'blocks' | 'layers' | 'symbols' | 'seo' | 'theme';
 export type InspectorTab = 'content' | 'style' | 'advanced';
+
+export type CmsBlockType = 'CollectionList' | 'CollectionItemDetail';
+export type BuilderBlockType = BlockData['type'] | CmsBlockType;
 
 export interface SiteThemeTokens {
   mode: SiteThemeMode;
@@ -34,7 +37,7 @@ export interface BlockWrapperStyle {
 
 export interface BuilderBlock {
   id: string;
-  type: BlockData['type'];
+  type: BuilderBlockType;
   props: Record<string, unknown>;
   hidden?: boolean;
   customLabel?: string;
@@ -46,7 +49,7 @@ export interface ReusableSymbol {
   id: string;
   name: string;
   createdAt: string;
-  type: BlockData['type'];
+  type: BuilderBlockType;
   props: Record<string, unknown>;
   wrapperStyle?: BlockWrapperStyle;
 }
@@ -90,12 +93,31 @@ export function fromInitialBlocks(blocks: BlockData[]): BuilderBlock[] {
   }));
 }
 
+const ONYX_CORE_BLOCK_TYPES = new Set<string>([
+  'HeroBanner',
+  'ProductShowcase',
+  'CategoryGrid',
+  'PromoBanner',
+  'TestimonialCarousel',
+  'NewsletterBlock',
+  'FeatureGrid',
+  'CountdownTimer',
+  'MarqueeBanner',
+  'BrandSlider',
+]);
+
+export function isOnyxCoreBlockType(
+  type: BuilderBlockType
+): type is BlockData['type'] {
+  return ONYX_CORE_BLOCK_TYPES.has(type);
+}
+
 export function toExportableBlocks(blocks: BuilderBlock[]): BlockData[] {
   return blocks
-    .filter((block) => !block.hidden)
+    .filter((block) => !block.hidden && isOnyxCoreBlockType(block.type))
     .map((block) => ({
       id: block.id,
-      type: block.type,
+      type: block.type as BlockData['type'],
       props: deepClone(block.props),
     }));
 }

@@ -4,7 +4,9 @@ import {
   Award,
   CheckCircle2,
   Clock,
+  Database,
   Eye,
+  Globe,
   Headphones,
   Move,
   Palette,
@@ -28,16 +30,30 @@ import {
   OnyxCountdownTimer,
   OnyxMarqueeBanner,
   OnyxBrandSlider,
+  OnyxNavbar,
+  OnyxFooter,
 } from 'onyx-ui-components';
 import { EditableBlockWrapper } from './EditableBlockWrapper';
 import { useOptionalBuilder } from './store/BuilderContext';
 import {
   DEFAULT_SITE_THEME,
   type BuilderBlock,
+  type BuilderBlockType,
   type SiteThemeTokens,
   type ViewportMode,
   type ZoomMode,
 } from './store/types';
+import {
+  OnyxCollectionItemDetailBlock,
+  OnyxCollectionListBlock,
+} from './cms/CollectionBlocks';
+import { interpolateTemplateProps } from './cms/templateInterpolation';
+import type {
+  CmsCollection,
+  CmsCollectionItem,
+  CmsPage,
+  GlobalSlotKey,
+} from './cms/types';
 
 const FEATURE_ICON_MAP: Record<string, LucideIcon> = {
   Zap,
@@ -70,7 +86,7 @@ function getContrastTextColor(hex: string): string {
   return luminance > 0.62 ? '#09090b' : '#ffffff';
 }
 
-function getBlockSemanticClass(type: BlockData['type']): string {
+function getBlockSemanticClass(type: BuilderBlockType): string {
   switch (type) {
     case 'HeroBanner':
       return 'onyx-block-hero';
@@ -85,8 +101,23 @@ function getBlockSemanticClass(type: BlockData['type']): string {
   }
 }
 
-function renderOnyxBlockComponent(block: BuilderBlock): React.ReactNode {
-  const props = block.props;
+interface RenderBlockContext {
+  collections: CmsCollection[];
+  collectionItems: CmsCollectionItem[];
+  pages: CmsPage[];
+  activeTemplateItem: CmsCollectionItem | null;
+  isPreviewMode: boolean;
+  onNavigatePreview: (href: string, itemId?: string) => void;
+}
+
+function renderOnyxBlockComponent(
+  block: BuilderBlock,
+  cmsCtx?: RenderBlockContext
+): React.ReactNode {
+  const props = cmsCtx?.activeTemplateItem
+    ? interpolateTemplateProps(block.props, cmsCtx.activeTemplateItem)
+    : block.props;
+
   switch (block.type) {
     case 'HeroBanner':
       return (
@@ -95,7 +126,9 @@ function renderOnyxBlockComponent(block: BuilderBlock): React.ReactNode {
           description={String(props.description ?? '')}
           buttonText={String(props.buttonText ?? 'Explore')}
           imageUrl={String(props.imageUrl ?? '')}
-          className={typeof props.className === 'string' ? props.className : undefined}
+          className={
+            typeof props.className === 'string' ? props.className : undefined
+          }
         />
       );
 
@@ -103,22 +136,31 @@ function renderOnyxBlockComponent(block: BuilderBlock): React.ReactNode {
       return (
         <OnyxProductShowcase
           title={String(props.title ?? '')}
-          subtitle={typeof props.subtitle === 'string' ? props.subtitle : undefined}
+          subtitle={
+            typeof props.subtitle === 'string' ? props.subtitle : undefined
+          }
           products={Array.isArray(props.products) ? props.products : []}
-          className={typeof props.className === 'string' ? props.className : undefined}
+          className={
+            typeof props.className === 'string' ? props.className : undefined
+          }
         />
       );
 
     case 'CategoryGrid': {
       const cols = props.columns;
-      const validCols = cols === 3 || cols === 4 || cols === 5 || cols === 6 ? cols : 4;
+      const validCols =
+        cols === 3 || cols === 4 || cols === 5 || cols === 6 ? cols : 4;
       return (
         <OnyxCategoryGrid
           title={String(props.title ?? '')}
-          subtitle={typeof props.subtitle === 'string' ? props.subtitle : undefined}
+          subtitle={
+            typeof props.subtitle === 'string' ? props.subtitle : undefined
+          }
           categories={Array.isArray(props.categories) ? props.categories : []}
           columns={validCols}
-          className={typeof props.className === 'string' ? props.className : undefined}
+          className={
+            typeof props.className === 'string' ? props.className : undefined
+          }
         />
       );
     }
@@ -134,12 +176,20 @@ function renderOnyxBlockComponent(block: BuilderBlock): React.ReactNode {
       return (
         <OnyxPromoBanner
           headline={String(props.headline ?? '')}
-          description={typeof props.description === 'string' ? props.description : undefined}
+          description={
+            typeof props.description === 'string'
+              ? props.description
+              : undefined
+          }
           buttonText={String(props.buttonText ?? 'Shop Now')}
           badge={typeof props.badge === 'string' ? props.badge : undefined}
-          imageUrl={typeof props.imageUrl === 'string' ? props.imageUrl : undefined}
+          imageUrl={
+            typeof props.imageUrl === 'string' ? props.imageUrl : undefined
+          }
           variant={variant}
-          className={typeof props.className === 'string' ? props.className : undefined}
+          className={
+            typeof props.className === 'string' ? props.className : undefined
+          }
         />
       );
     }
@@ -148,12 +198,20 @@ function renderOnyxBlockComponent(block: BuilderBlock): React.ReactNode {
       return (
         <OnyxTestimonialCarousel
           title={String(props.title ?? '')}
-          subtitle={typeof props.subtitle === 'string' ? props.subtitle : undefined}
-          testimonials={Array.isArray(props.testimonials) ? props.testimonials : []}
-          autoPlayInterval={
-            typeof props.autoPlayInterval === 'number' ? props.autoPlayInterval : 5000
+          subtitle={
+            typeof props.subtitle === 'string' ? props.subtitle : undefined
           }
-          className={typeof props.className === 'string' ? props.className : undefined}
+          testimonials={
+            Array.isArray(props.testimonials) ? props.testimonials : []
+          }
+          autoPlayInterval={
+            typeof props.autoPlayInterval === 'number'
+              ? props.autoPlayInterval
+              : 5000
+          }
+          className={
+            typeof props.className === 'string' ? props.className : undefined
+          }
         />
       );
 
@@ -169,25 +227,30 @@ function renderOnyxBlockComponent(block: BuilderBlock): React.ReactNode {
               : undefined
           }
           placeholder={
-            typeof props.placeholder === 'string' ? props.placeholder : undefined
+            typeof props.placeholder === 'string'
+              ? props.placeholder
+              : undefined
           }
           buttonText={
             typeof props.buttonText === 'string' ? props.buttonText : undefined
           }
           successMessage={
-            typeof props.successMessage === 'string' ? props.successMessage : undefined
+            typeof props.successMessage === 'string'
+              ? props.successMessage
+              : undefined
           }
-          className={typeof props.className === 'string' ? props.className : undefined}
+          className={
+            typeof props.className === 'string' ? props.className : undefined
+          }
         />
       );
 
     case 'FeatureGrid': {
       const rawFeatures = Array.isArray(props.features) ? props.features : [];
       const resolvedFeatures = rawFeatures.map((item, idx) => {
-        const rec = (typeof item === 'object' && item !== null ? item : {}) as Record<
-          string,
-          unknown
-        >;
+        const rec = (
+          typeof item === 'object' && item !== null ? item : {}
+        ) as Record<string, unknown>;
         const rawIcon = rec.icon;
         const resolvedIcon: LucideIcon =
           typeof rawIcon === 'function'
@@ -206,10 +269,14 @@ function renderOnyxBlockComponent(block: BuilderBlock): React.ReactNode {
       return (
         <OnyxFeatureGrid
           title={typeof props.title === 'string' ? props.title : undefined}
-          subtitle={typeof props.subtitle === 'string' ? props.subtitle : undefined}
+          subtitle={
+            typeof props.subtitle === 'string' ? props.subtitle : undefined
+          }
           features={resolvedFeatures}
           variant={variant}
-          className={typeof props.className === 'string' ? props.className : undefined}
+          className={
+            typeof props.className === 'string' ? props.className : undefined
+          }
         />
       );
     }
@@ -222,7 +289,8 @@ function renderOnyxBlockComponent(block: BuilderBlock): React.ReactNode {
       return (
         <OnyxCountdownTimer
           targetDate={
-            typeof props.targetDate === 'string' || props.targetDate instanceof Date
+            typeof props.targetDate === 'string' ||
+            props.targetDate instanceof Date
               ? props.targetDate
               : new Date(Date.now() + 86400000).toISOString()
           }
@@ -234,7 +302,9 @@ function renderOnyxBlockComponent(block: BuilderBlock): React.ReactNode {
               : undefined
           }
           size={size}
-          className={typeof props.className === 'string' ? props.className : undefined}
+          className={
+            typeof props.className === 'string' ? props.className : undefined
+          }
         />
       );
     }
@@ -251,11 +321,15 @@ function renderOnyxBlockComponent(block: BuilderBlock): React.ReactNode {
       return (
         <OnyxMarqueeBanner
           items={Array.isArray(props.items) ? props.items.map(String) : []}
-          separator={typeof props.separator === 'string' ? props.separator : '•'}
+          separator={
+            typeof props.separator === 'string' ? props.separator : '•'
+          }
           speed={typeof props.speed === 'number' ? props.speed : 20}
           direction={direction}
           variant={variant}
-          className={typeof props.className === 'string' ? props.className : undefined}
+          className={
+            typeof props.className === 'string' ? props.className : undefined
+          }
         />
       );
     }
@@ -263,10 +337,9 @@ function renderOnyxBlockComponent(block: BuilderBlock): React.ReactNode {
     case 'BrandSlider': {
       const rawBrands = Array.isArray(props.brands) ? props.brands : [];
       const resolvedBrands = rawBrands.map((b, idx) => {
-        const rec = (typeof b === 'object' && b !== null ? b : {}) as Record<
-          string,
-          unknown
-        >;
+        const rec = (
+          typeof b === 'object' && b !== null ? b : {}
+        ) as Record<string, unknown>;
         const name = String(rec.name ?? `Brand ${idx + 1}`);
         const logoUrl =
           typeof rec.logoUrl === 'string' && rec.logoUrl
@@ -283,11 +356,116 @@ function renderOnyxBlockComponent(block: BuilderBlock): React.ReactNode {
       return (
         <OnyxBrandSlider
           title={typeof props.title === 'string' ? props.title : undefined}
-          subtitle={typeof props.subtitle === 'string' ? props.subtitle : undefined}
+          subtitle={
+            typeof props.subtitle === 'string' ? props.subtitle : undefined
+          }
           brands={resolvedBrands}
           speed={typeof props.speed === 'number' ? props.speed : 30}
-          logoHeight={typeof props.logoHeight === 'number' ? props.logoHeight : 40}
-          className={typeof props.className === 'string' ? props.className : undefined}
+          logoHeight={
+            typeof props.logoHeight === 'number' ? props.logoHeight : 40
+          }
+          className={
+            typeof props.className === 'string' ? props.className : undefined
+          }
+        />
+      );
+    }
+
+    case 'CollectionList': {
+      const collectionId = String(props.collectionId ?? '');
+      const collection = cmsCtx?.collections.find((c) => c.id === collectionId);
+      const items = (cmsCtx?.collectionItems ?? []).filter(
+        (i) => i.collectionId === collectionId
+      );
+      const templatePage = cmsCtx?.pages.find(
+        (p) =>
+          p.kind === 'collection-template' &&
+          p.boundCollectionId === collectionId
+      );
+
+      return (
+        <OnyxCollectionListBlock
+          title={typeof props.title === 'string' ? props.title : undefined}
+          subtitle={
+            typeof props.subtitle === 'string' ? props.subtitle : undefined
+          }
+          collection={collection}
+          items={items}
+          columns={typeof props.columns === 'number' ? props.columns : 3}
+          limit={typeof props.limit === 'number' ? props.limit : 6}
+          statusFilter={
+            typeof props.statusFilter === 'string'
+              ? props.statusFilter
+              : 'published'
+          }
+          showCategory={
+            typeof props.showCategory === 'boolean' ? props.showCategory : true
+          }
+          showDateOrPrice={
+            typeof props.showDateOrPrice === 'boolean'
+              ? props.showDateOrPrice
+              : true
+          }
+          emptyMessage={
+            typeof props.emptyMessage === 'string'
+              ? props.emptyMessage
+              : undefined
+          }
+          className={
+            typeof props.className === 'string' ? props.className : undefined
+          }
+          hasTemplatePage={Boolean(templatePage)}
+          onItemClick={(item) => {
+            if (cmsCtx?.isPreviewMode && templatePage) {
+              const targetRoute = templatePage.slug.replace(
+                '[slug]',
+                item.slug
+              );
+              cmsCtx.onNavigatePreview(targetRoute, item.id);
+            }
+          }}
+        />
+      );
+    }
+
+    case 'CollectionItemDetail': {
+      const collection = cmsCtx?.activeTemplateItem
+        ? cmsCtx.collections.find(
+            (c) => c.id === cmsCtx.activeTemplateItem?.collectionId
+          )
+        : undefined;
+      return (
+        <OnyxCollectionItemDetailBlock
+          collection={collection}
+          item={cmsCtx?.activeTemplateItem ?? null}
+          showCoverImage={
+            typeof props.showCoverImage === 'boolean'
+              ? props.showCoverImage
+              : true
+          }
+          showMetaBadge={
+            typeof props.showMetaBadge === 'boolean'
+              ? props.showMetaBadge
+              : true
+          }
+          backButtonLabel={
+            typeof props.backButtonLabel === 'string'
+              ? props.backButtonLabel
+              : 'Voltar'
+          }
+          backButtonHref={
+            typeof props.backButtonHref === 'string'
+              ? props.backButtonHref
+              : '/blog'
+          }
+          className={
+            typeof props.className === 'string' ? props.className : undefined
+          }
+          onBackClick={
+            cmsCtx?.isPreviewMode
+              ? (href) => cmsCtx.onNavigatePreview(href)
+              : undefined
+          }
         />
       );
     }
@@ -332,7 +510,7 @@ function getMaxWidthClass(maxWidth?: string): string {
 interface DropZoneProps {
   index: number;
   position: 'top' | 'bottom';
-  onDropBlock: (type: BlockData['type'], index: number) => void;
+  onDropBlock: (type: BuilderBlockType, index: number) => void;
   onDropSymbol: (symbolId: string, index: number) => void;
 }
 
@@ -369,7 +547,7 @@ const BlockDropZone = ({
           return;
         }
         const blockType = (e.dataTransfer.getData('application/x-onyx-block') ||
-          e.dataTransfer.getData('text/plain')) as BlockData['type'];
+          e.dataTransfer.getData('text/plain')) as BuilderBlockType;
         if (blockType) {
           onDropBlock(blockType, index);
         }
@@ -396,13 +574,14 @@ interface ReorderableBlockProps {
   index: number;
   activeBlockId: string | null;
   canvasScale: number;
+  cmsRenderCtx?: RenderBlockContext;
   onSelectBlock: (id: string) => void;
   onMoveUp: (id: string) => void;
   onMoveDown: (id: string) => void;
   onDelete: (id: string) => void;
   onDuplicate: (id: string) => void;
   onShowBlock: (id: string) => void;
-  onAddBlockType: (type: BlockData['type'], index?: number) => void;
+  onAddBlockType: (type: BuilderBlockType, index?: number) => void;
   onInsertSymbol?: (symbolId: string, index?: number) => void;
   onSaveAsSymbol?: (id: string, name: string) => void;
   onDetachSymbol?: (id: string) => void;
@@ -415,6 +594,7 @@ const ReorderableBlock = ({
   index,
   activeBlockId,
   canvasScale,
+  cmsRenderCtx,
   onSelectBlock,
   onMoveUp,
   onMoveDown,
@@ -456,7 +636,9 @@ const ReorderableBlock = ({
           style={{
             backgroundColor: 'var(--studio-surface-subtle)',
             borderColor:
-              activeBlockId === block.id ? '#16A34A' : 'var(--studio-border-strong)',
+              activeBlockId === block.id
+                ? '#16A34A'
+                : 'var(--studio-border-strong)',
             color: 'var(--studio-text-secondary)',
           }}
         >
@@ -504,7 +686,9 @@ const ReorderableBlock = ({
             className={`w-full rounded-xl transition-colors ${semanticClass}`}
             style={wrapperStyles}
           >
-            <div className={maxWidthClass}>{renderOnyxBlockComponent(block)}</div>
+            <div className={maxWidthClass}>
+              {renderOnyxBlockComponent(block, cmsRenderCtx)}
+            </div>
           </div>
         </EditableBlockWrapper>
       )}
@@ -519,6 +703,83 @@ const ReorderableBlock = ({
   );
 };
 
+interface GlobalSlotWrapperProps {
+  slot: GlobalSlotKey;
+  isActive: boolean;
+  isPreviewMode: boolean;
+  onSelect: () => void;
+  onPreviewLinkClick: (href: string) => void;
+  children: React.ReactNode;
+}
+
+const GlobalSlotCanvasWrapper = ({
+  slot,
+  isActive,
+  isPreviewMode,
+  onSelect,
+  onPreviewLinkClick,
+  children,
+}: GlobalSlotWrapperProps) => {
+  const semanticClass =
+    slot === 'header' ? 'onyx-global-header' : 'onyx-global-footer';
+
+  const handlePreviewClickCapture = (e: React.MouseEvent<HTMLDivElement>) => {
+    const target = e.target as HTMLElement | null;
+    const anchor = target?.closest('a');
+    if (anchor) {
+      const href = anchor.getAttribute('href');
+      if (href) {
+        e.preventDefault();
+        onPreviewLinkClick(href);
+      }
+    }
+  };
+
+  if (isPreviewMode) {
+    return (
+      <div
+        className={`w-full ${semanticClass}`}
+        onClickCapture={handlePreviewClickCapture}
+      >
+        {children}
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className={`group relative w-full ${semanticClass} transition-all ${
+        isActive
+          ? 'ring-2 ring-[#16A34A]'
+          : 'hover:ring-2 hover:ring-[#16A34A]/60'
+      }`}
+      onClickCapture={(e) => {
+        const target = e.target as HTMLElement | null;
+        if (target?.closest('a, button, form')) {
+          e.preventDefault();
+        }
+        e.stopPropagation();
+        onSelect();
+      }}
+    >
+      <div
+        className={`absolute top-2 left-3 z-30 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold shadow-sm transition-opacity cursor-pointer ${
+          isActive
+            ? 'opacity-100'
+            : 'opacity-0 group-hover:opacity-100'
+        }`}
+        style={{ backgroundColor: '#DCFCE7', color: '#065F46' }}
+      >
+        <Globe className="w-3 h-3" />
+        <span>
+          {slot === 'header' ? 'Header Global' : 'Footer Global'} · Clique para editar
+        </span>
+      </div>
+      {children}
+    </div>
+  );
+};
+
 export interface BuilderCanvasProps {
   blocks?: BlockData[];
   activeBlockId?: string | null;
@@ -529,7 +790,7 @@ export interface BuilderCanvasProps {
   onDelete?: (id: string) => void;
   onDuplicate?: (id: string) => void;
   onAddBlockClick?: () => void;
-  onAddBlockType?: (type: BlockData['type'], index?: number) => void;
+  onAddBlockType?: (type: BuilderBlockType, index?: number) => void;
   onFitScaleChange?: (percent: number) => void;
 }
 
@@ -572,22 +833,69 @@ export const BuilderCanvas = ({
   const [sheetHeight, setSheetHeight] = useState<number>(0);
   const [isDragOver, setIsDragOver] = useState(false);
 
-  const blocks: BuilderBlock[] = ctx
-    ? ctx.blocks
-    : (propBlocks ?? []).map((b) => ({
-        id: b.id,
-        type: b.type,
-        props: (b.props as Record<string, unknown>) ?? {},
-      }));
+  const activePage = ctx?.activePage;
+  const isPreviewMode = ctx ? ctx.isPreviewMode : false;
+  const previewSource = ctx ? ctx.previewSource : 'draft';
+
+  const blocks: BuilderBlock[] = useMemo(() => {
+    if (ctx) {
+      if (
+        isPreviewMode &&
+        previewSource === 'published' &&
+        activePage?.publishedContent
+      ) {
+        return activePage.publishedContent;
+      }
+      return ctx.blocks;
+    }
+    return (propBlocks ?? []).map((b) => ({
+      id: b.id,
+      type: b.type,
+      props: (b.props as Record<string, unknown>) ?? {},
+    }));
+  }, [ctx, isPreviewMode, previewSource, activePage, propBlocks]);
 
   const activeBlockId = ctx ? ctx.activeBlockId : (propActiveId ?? null);
   const viewMode: ViewportMode = ctx ? ctx.viewMode : 'desktop';
   const customViewportWidth = ctx ? ctx.customViewportWidth : 1024;
   const zoom: ZoomMode = ctx ? ctx.zoom : 100;
-  const isPreviewMode = ctx ? ctx.isPreviewMode : false;
   const siteTheme: SiteThemeTokens = ctx ? ctx.siteTheme : DEFAULT_SITE_THEME;
 
-  // Measure available canvas area for Fit zoom & desktop width
+  // Resolve active item for collection-template pages
+  const templateItems = useMemo(() => {
+    if (
+      !ctx ||
+      !activePage ||
+      activePage.kind !== 'collection-template' ||
+      !activePage.boundCollectionId
+    ) {
+      return [];
+    }
+    return ctx.collectionItems.filter(
+      (i) => i.collectionId === activePage.boundCollectionId
+    );
+  }, [ctx, activePage]);
+
+  const activeTemplateItem = useMemo(() => {
+    if (templateItems.length === 0) return null;
+    return (
+      templateItems.find((i) => i.id === ctx?.previewItemId) ??
+      templateItems[0] ??
+      null
+    );
+  }, [templateItems, ctx?.previewItemId]);
+
+  const cmsRenderCtx: RenderBlockContext | undefined = ctx
+    ? {
+        collections: ctx.collections,
+        collectionItems: ctx.collectionItems,
+        pages: ctx.pages,
+        activeTemplateItem,
+        isPreviewMode,
+        onNavigatePreview: ctx.navigatePreviewToSlug,
+      }
+    : undefined;
+
   useEffect(() => {
     const el = outerRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
@@ -600,7 +908,6 @@ export const BuilderCanvas = ({
     return () => observer.disconnect();
   }, []);
 
-  // Measure sheet content height so scaled container has exact scroll height
   useEffect(() => {
     const el = sheetRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
@@ -611,7 +918,7 @@ export const BuilderCanvas = ({
     });
     observer.observe(el);
     return () => observer.disconnect();
-  }, [blocks.length, isPreviewMode, viewMode]);
+  }, [blocks.length, isPreviewMode, viewMode, activePage?.id]);
 
   const targetWidthPx = getTargetViewportWidthPx(
     viewMode,
@@ -643,7 +950,11 @@ export const BuilderCanvas = ({
       ctx.reorderBlocks(newOrder.map((b) => b.id));
     } else {
       propReorder?.(
-        newOrder.map((b) => ({ id: b.id, type: b.type, props: b.props }))
+        newOrder.map((b) => ({
+          id: b.id,
+          type: b.type as BlockData['type'],
+          props: b.props,
+        }))
       );
     }
   };
@@ -673,7 +984,7 @@ export const BuilderCanvas = ({
     else propAddBlockClick?.();
   };
 
-  const handleAddBlockType = (type: BlockData['type'], index?: number) => {
+  const handleAddBlockType = (type: BuilderBlockType, index?: number) => {
     if (ctx) ctx.addBlock(type, index);
     else propAddBlockType?.(type, index);
   };
@@ -700,7 +1011,7 @@ export const BuilderCanvas = ({
       return;
     }
     const blockType = (e.dataTransfer.getData('application/x-onyx-block') ||
-      e.dataTransfer.getData('text/plain')) as BlockData['type'];
+      e.dataTransfer.getData('text/plain')) as BuilderBlockType;
     if (blockType) {
       handleAddBlockType(blockType);
     }
@@ -717,22 +1028,98 @@ export const BuilderCanvas = ({
   const isDesktopFull = viewMode === 'desktop' && scale === 1;
   const visiblePreviewBlocks = blocks.filter((b) => !b.hidden);
 
+  const showHeader = Boolean(
+    ctx && activePage?.layout.showGlobalHeader && ctx.globalHeader.enabled
+  );
+  const showFooter = Boolean(
+    ctx && activePage?.layout.showGlobalFooter && ctx.globalFooter.enabled
+  );
+
+  const renderGlobalLogo = (props: Record<string, unknown>) => (
+    <span className="text-2xl font-black tracking-tighter text-white">
+      {String(props.logoText ?? 'ONYX')}
+      <span className="text-emerald-400">
+        {String(props.logoAccent ?? '.')}
+      </span>
+    </span>
+  );
+
+  const headerProps = ctx?.globalHeader.props ?? {};
+  const footerProps = ctx?.globalFooter.props ?? {};
+
   return (
     <div
       ref={outerRef}
-      className="flex-1 overflow-auto onyx-studio-canvas-bg studio-scrollbar p-4 sm:p-6 flex justify-center items-start relative"
+      className="flex-1 overflow-auto onyx-studio-canvas-bg studio-scrollbar p-4 sm:p-6 flex flex-col items-center relative"
       onClick={() => {
-        if (!isPreviewMode && ctx) ctx.setActiveBlockId(null);
+        if (!isPreviewMode && ctx) {
+          ctx.setActiveBlockId(null);
+          ctx.setActiveGlobalSlot(null);
+        }
       }}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
     >
+      {/* Dynamic Collection Template Item Selector Bar */}
+      {ctx && activePage?.kind === 'collection-template' && (
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="mb-3 w-full max-w-4xl px-3.5 py-2 rounded-xl border flex flex-wrap items-center justify-between gap-2 text-xs shadow-xs"
+          style={{
+            backgroundColor: 'var(--studio-surface)',
+            borderColor: 'var(--studio-border)',
+            color: 'var(--studio-text-primary)',
+          }}
+        >
+          <div className="flex items-center gap-2">
+            <Database
+              className="w-3.5 h-3.5"
+              style={{ color: 'var(--studio-accent)' }}
+            />
+            <span className="font-semibold">Página Template Dinâmica:</span>
+            <span
+              className="font-mono text-[11px]"
+              style={{ color: 'var(--studio-text-secondary)' }}
+            >
+              {activePage.slug}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span style={{ color: 'var(--studio-text-secondary)' }}>
+              Item em visualização:
+            </span>
+            <select
+              value={activeTemplateItem?.id ?? ''}
+              onChange={(e) => ctx.setPreviewItemId(e.target.value)}
+              className="px-2.5 py-1 rounded-lg border text-xs font-medium cursor-pointer"
+              style={{
+                backgroundColor: 'var(--studio-surface-subtle)',
+                borderColor: 'var(--studio-border)',
+              }}
+            >
+              {templateItems.length === 0 ? (
+                <option value="">Sem itens na coleção</option>
+              ) : (
+                templateItems.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.title} ({item.slug})
+                  </option>
+                ))
+              )}
+            </select>
+          </div>
+        </div>
+      )}
+
       {/* Scaled Container Wrapper */}
       <div
         className="relative transition-all duration-200 shrink-0"
         style={{
-          width: isDesktopFull ? '100%' : `${Math.round(targetWidthPx * scale)}px`,
+          width: isDesktopFull
+            ? '100%'
+            : `${Math.round(targetWidthPx * scale)}px`,
           minHeight:
             scale !== 1 && sheetHeight > 0
               ? `${Math.round(sheetHeight * scale)}px`
@@ -744,7 +1131,7 @@ export const BuilderCanvas = ({
           ref={sheetRef}
           data-site-theme={siteTheme.mode}
           onClick={(e) => e.stopPropagation()}
-          className="onyx-page-canvas builder-viewport-container rounded-2xl border shadow-lg transition-colors duration-200 min-h-[calc(100vh-8rem)]"
+          className="onyx-page-canvas builder-viewport-container rounded-2xl border shadow-lg transition-colors duration-200 min-h-[calc(100vh-8rem)] overflow-hidden flex flex-col"
           style={{
             ...siteCssVars,
             width: isDesktopFull ? '100%' : `${targetWidthPx}px`,
@@ -754,8 +1141,39 @@ export const BuilderCanvas = ({
               siteTheme.mode === 'light' ? '#E5E7EB' : 'rgba(255,255,255,0.08)',
           }}
         >
-          <div className="w-full max-w-[1400px] mx-auto p-6 sm:p-8 flex flex-col gap-10">
-            {/* Drop banner when dragging over empty/outer area */}
+          {/* Global Header Slot */}
+          {showHeader && ctx && (
+            <GlobalSlotCanvasWrapper
+              slot="header"
+              isActive={ctx.activeGlobalSlot === 'header'}
+              isPreviewMode={isPreviewMode}
+              onSelect={() => ctx.setActiveGlobalSlot('header')}
+              onPreviewLinkClick={(href) => ctx.navigatePreviewToSlug(href)}
+            >
+              <OnyxNavbar
+                logo={renderGlobalLogo(headerProps)}
+                links={
+                  Array.isArray(headerProps.links)
+                    ? (headerProps.links as { label: string; href: string }[])
+                    : []
+                }
+                cartCount={
+                  typeof headerProps.cartCount === 'number'
+                    ? headerProps.cartCount
+                    : 0
+                }
+                wishlistCount={
+                  typeof headerProps.wishlistCount === 'number'
+                    ? headerProps.wishlistCount
+                    : 0
+                }
+                className="relative"
+              />
+            </GlobalSlotCanvasWrapper>
+          )}
+
+          {/* Main Page Blocks */}
+          <div className="w-full max-w-[1400px] mx-auto p-6 sm:p-8 flex flex-col gap-10 flex-1">
             {!isPreviewMode && isDragOver && (
               <div
                 className="w-full py-3.5 border-2 border-dashed rounded-xl flex items-center justify-center gap-2 text-xs font-semibold animate-pulse"
@@ -781,11 +1199,17 @@ export const BuilderCanvas = ({
                     <div
                       key={block.id}
                       id={block.wrapperStyle?.anchorId || undefined}
-                      className={`w-full rounded-xl ${getBlockSemanticClass(block.type)}`}
+                      className={`w-full rounded-xl ${getBlockSemanticClass(
+                        block.type
+                      )}`}
                       style={getSectionWrapperStyles(block)}
                     >
-                      <div className={getMaxWidthClass(block.wrapperStyle?.maxWidth)}>
-                        {renderOnyxBlockComponent(block)}
+                      <div
+                        className={getMaxWidthClass(
+                          block.wrapperStyle?.maxWidth
+                        )}
+                      >
+                        {renderOnyxBlockComponent(block, cmsRenderCtx)}
                       </div>
                     </div>
                   ))}
@@ -847,15 +1271,22 @@ export const BuilderCanvas = ({
                       index={index}
                       activeBlockId={activeBlockId}
                       canvasScale={scale}
+                      cmsRenderCtx={cmsRenderCtx}
                       onSelectBlock={handleSelectBlock}
                       onMoveUp={handleMoveUp}
                       onMoveDown={handleMoveDown}
                       onDelete={handleDelete}
                       onDuplicate={handleDuplicate}
-                      onShowBlock={(id) => ctx?.updateBlockMeta(id, { hidden: false })}
+                      onShowBlock={(id) =>
+                        ctx?.updateBlockMeta(id, { hidden: false })
+                      }
                       onAddBlockType={handleAddBlockType}
-                      onInsertSymbol={(symId, idx) => ctx?.insertSymbol(symId, idx)}
-                      onSaveAsSymbol={(id, name) => ctx?.saveAsSymbol(id, name)}
+                      onInsertSymbol={(symId, idx) =>
+                        ctx?.insertSymbol(symId, idx)
+                      }
+                      onSaveAsSymbol={(id, name) =>
+                        ctx?.saveAsSymbol(id, name)
+                      }
                       onDetachSymbol={(id) => ctx?.detachSymbol(id)}
                       onInlineUpdateProps={(id, nextProps) =>
                         ctx?.updateBlockProps(id, nextProps, `inline:${id}`)
@@ -874,9 +1305,13 @@ export const BuilderCanvas = ({
                     className="flex items-center gap-2 px-5 py-2.5 rounded-full border text-xs font-semibold transition-all cursor-pointer shadow-xs"
                     style={{
                       backgroundColor:
-                        siteTheme.mode === 'light' ? '#F9FAFB' : 'rgba(255,255,255,0.05)',
+                        siteTheme.mode === 'light'
+                          ? '#F9FAFB'
+                          : 'rgba(255,255,255,0.05)',
                       borderColor:
-                        siteTheme.mode === 'light' ? '#E5E7EB' : 'rgba(255,255,255,0.12)',
+                        siteTheme.mode === 'light'
+                          ? '#E5E7EB'
+                          : 'rgba(255,255,255,0.12)',
                     }}
                   >
                     <Plus className="w-4 h-4" style={{ color: '#16A34A' }} />
@@ -886,6 +1321,34 @@ export const BuilderCanvas = ({
               </>
             )}
           </div>
+
+          {/* Global Footer Slot */}
+          {showFooter && ctx && (
+            <GlobalSlotCanvasWrapper
+              slot="footer"
+              isActive={ctx.activeGlobalSlot === 'footer'}
+              isPreviewMode={isPreviewMode}
+              onSelect={() => ctx.setActiveGlobalSlot('footer')}
+              onPreviewLinkClick={(href) => ctx.navigatePreviewToSlug(href)}
+            >
+              <OnyxFooter
+                logo={renderGlobalLogo(footerProps)}
+                description={
+                  typeof footerProps.description === 'string'
+                    ? footerProps.description
+                    : undefined
+                }
+                columns={
+                  Array.isArray(footerProps.columns)
+                    ? (footerProps.columns as {
+                        title: string;
+                        links: { label: string; href: string }[];
+                      }[])
+                    : []
+                }
+              />
+            </GlobalSlotCanvasWrapper>
+          )}
         </div>
       </div>
     </div>

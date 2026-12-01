@@ -4,6 +4,7 @@ import {
   ArrowUp,
   ChevronDown,
   ChevronRight,
+  FolderOpen,
   Image as ImageIcon,
   Plus,
   Trash2,
@@ -11,6 +12,7 @@ import {
 } from 'lucide-react';
 import type { ArraySchemaField, SchemaField } from '../registry/schemaTypes';
 import { deepClone, generateBuilderId } from '../store/types';
+import { useOptionalBuilder } from '../store/BuilderContext';
 
 const DEFAULT_COLOR_SWATCHES = [
   '#16A34A',
@@ -286,6 +288,7 @@ export const SchemaFieldRenderer = ({
   focusNonce,
   level = 0,
 }: SchemaFieldRendererProps) => {
+  const ctx = useOptionalBuilder();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [isHighlighted, setIsHighlighted] = useState(false);
 
@@ -348,6 +351,29 @@ export const SchemaFieldRenderer = ({
               color: 'var(--studio-text-primary)',
             }}
           />
+          {field.allowPagePicker && ctx && ctx.pages.length > 0 && (
+            <select
+              value={ctx.pages.some((p) => p.slug === strVal) ? strVal : ''}
+              onChange={(e) => {
+                if (e.target.value) onChange(e.target.value);
+              }}
+              className="w-full px-2.5 py-1.5 rounded-lg border text-[11px] focus:outline-none cursor-pointer"
+              style={{
+                backgroundColor: 'var(--studio-surface-subtle)',
+                borderColor: 'var(--studio-border)',
+                color: 'var(--studio-text-secondary)',
+              }}
+            >
+              <option value="">↳ Vincular a uma página do CMS...</option>
+              {ctx.pages
+                .filter((p) => p.kind === 'static')
+                .map((page) => (
+                  <option key={page.id} value={page.slug}>
+                    {page.title} ({page.slug})
+                  </option>
+                ))}
+            </select>
+          )}
           {renderDescription()}
         </div>
       );
@@ -379,7 +405,28 @@ export const SchemaFieldRenderer = ({
       const strVal = getSafeString(value);
       return (
         <div ref={containerRef} data-schema-field={field.key} className={wrapperClass}>
-          {renderLabel()}
+          <div className="flex items-center justify-between gap-2">
+            <label
+              className="text-xs font-medium"
+              style={{ color: 'var(--studio-text-secondary)' }}
+            >
+              {field.label}
+            </label>
+            {ctx && (
+              <button
+                type="button"
+                onClick={() => ctx.openMediaPicker((asset) => onChange(asset.url))}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold cursor-pointer transition-colors"
+                style={{
+                  backgroundColor: 'var(--studio-accent-soft)',
+                  color: 'var(--studio-accent-text)',
+                }}
+              >
+                <FolderOpen className="w-3 h-3" />
+                <span>Biblioteca</span>
+              </button>
+            )}
+          </div>
           <div
             className="rounded-xl border p-2 flex flex-col gap-2"
             style={{
@@ -505,11 +552,20 @@ export const SchemaFieldRenderer = ({
     }
 
     case 'select': {
+      const resolvedOptions =
+        field.dynamicOptions === 'collections' && ctx
+          ? ctx.collections.map((c) => ({ label: c.name, value: c.id }))
+          : field.dynamicOptions === 'pages' && ctx
+          ? ctx.pages
+              .filter((p) => p.kind === 'static')
+              .map((p) => ({ label: `${p.title} (${p.slug})`, value: p.slug }))
+          : field.options;
+
       // Handle non-string function icons passed via legacy initialBlocks safely
       const rawStr =
         typeof value === 'string' || typeof value === 'number'
           ? String(value)
-          : String(field.options[0]?.value ?? '');
+          : String(resolvedOptions[0]?.value ?? '');
       return (
         <div ref={containerRef} data-schema-field={field.key} className={wrapperClass}>
           {renderLabel()}
@@ -526,7 +582,7 @@ export const SchemaFieldRenderer = ({
               color: 'var(--studio-text-primary)',
             }}
           >
-            {field.options.map((opt) => (
+            {resolvedOptions.map((opt) => (
               <option key={String(opt.value)} value={String(opt.value)}>
                 {opt.label}
               </option>
