@@ -1,71 +1,81 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
+  Bookmark,
+  Boxes,
+  ChevronLeft,
   GripVertical,
+  Layers,
+  LayoutGrid,
+  MessageSquare,
+  Palette,
   Plus,
   Search,
   ShoppingBag,
-  LayoutGrid,
-  MessageSquare,
-  Layers,
-  ChevronLeft,
-  ChevronRight,
-  Boxes,
+  Sparkles,
 } from 'lucide-react';
 import type { BlockData } from 'onyx-ui-components';
+import { useOptionalBuilder } from './store/BuilderContext';
+import type { LeftPanelTab } from './store/types';
+import { BLOCK_CATEGORIES, BLOCK_REGISTRY_LIST } from './registry/blockRegistry';
+import type { BlockCategory } from './registry/schemaTypes';
+import { LayerNavigator } from './panels/LayerNavigator';
+import { SymbolsPanel } from './panels/SymbolsPanel';
+import { SiteThemePanel } from './panels/SiteThemePanel';
 
-export const BLOCK_PALETTE = [
-  {
-    category: 'E-commerce',
-    icon: ShoppingBag,
-    blocks: [
-      { type: 'ProductShowcase', label: 'Product Showcase', desc: 'Exibe produto principal em destaque' },
-      { type: 'CategoryGrid', label: 'Category Grid', desc: 'Grade de categorias de produtos' },
-      { type: 'PromoBanner', label: 'Promo Banner', desc: 'Banner de promoção com contador' },
-    ],
-  },
-  {
-    category: 'Layout & Hero',
-    icon: LayoutGrid,
-    blocks: [
-      { type: 'HeroBanner', label: 'Hero Banner', desc: 'Banner principal com chamada para ação' },
-      { type: 'FeatureGrid', label: 'Feature Grid', desc: 'Grade de diferenciais/recursos' },
-      { type: 'MarqueeBanner', label: 'Marquee Banner', desc: 'Texto rolante de destaques' },
-    ],
-  },
-  {
-    category: 'Social Proof',
-    icon: MessageSquare,
-    blocks: [
-      { type: 'TestimonialCarousel', label: 'Testimonials', desc: 'Carrossel de avaliações' },
-      { type: 'BrandSlider', label: 'Brand Slider', desc: 'Carrossel de logotipos de parceiros' },
-    ],
-  },
-  {
-    category: 'Conversion',
-    icon: Layers,
-    blocks: [
-      { type: 'NewsletterBlock', label: 'Newsletter', desc: 'Formulário de captura de e-mails' },
-      { type: 'CountdownTimer', label: 'Countdown', desc: 'Cronômetro de urgência para vendas' },
-    ],
-  },
-];
+const CATEGORY_ICONS: Record<BlockCategory, React.ComponentType<{ className?: string }>> = {
+  'E-commerce': ShoppingBag,
+  'Layout & Hero': LayoutGrid,
+  'Social Proof': MessageSquare,
+  Conversion: Sparkles,
+};
 
-interface BlockPaletteSidebarProps {
-  isOpen: boolean;
-  onToggle: () => void;
-  onAddBlock: (type: BlockData['type']) => void;
+export const BLOCK_PALETTE = BLOCK_CATEGORIES.map((category) => ({
+  category,
+  icon: CATEGORY_ICONS[category],
+  blocks: BLOCK_REGISTRY_LIST.filter((b) => b.category === category).map((b) => ({
+    type: b.type,
+    label: b.label,
+    desc: b.description,
+  })),
+}));
+
+export interface BlockPaletteSidebarProps {
+  isOpen?: boolean;
+  onToggle?: () => void;
+  onAddBlock?: (type: BlockData['type']) => void;
 }
 
+const LEFT_TABS: readonly {
+  id: LeftPanelTab;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+}[] = [
+  { id: 'blocks', label: 'Blocos', icon: Boxes },
+  { id: 'layers', label: 'Camadas', icon: Layers },
+  { id: 'symbols', label: 'Símbolos', icon: Bookmark },
+  { id: 'theme', label: 'Tema do Site', icon: Palette },
+];
+
 export const BlockPaletteSidebar = ({
-  isOpen,
-  onToggle,
-  onAddBlock,
+  isOpen: propIsOpen,
+  onToggle: propOnToggle,
+  onAddBlock: propOnAddBlock,
 }: BlockPaletteSidebarProps) => {
+  const ctx = useOptionalBuilder();
   const [searchTerm, setSearchTerm] = useState('');
+  const [fallbackTab, setFallbackTab] = useState<LeftPanelTab>('blocks');
+
+  const isOpen = propIsOpen ?? ctx?.isLeftPanelOpen ?? true;
+  const onToggle =
+    propOnToggle ?? (() => ctx?.setIsLeftPanelOpen(!ctx.isLeftPanelOpen));
+  const onAddBlock = propOnAddBlock ?? ((type: BlockData['type']) => ctx?.addBlock(type));
+  const activeTab = ctx?.leftPanelTab ?? fallbackTab;
+  const setActiveTab = ctx?.setLeftPanelTab ?? setFallbackTab;
 
   const handleDragStart = (e: React.DragEvent, type: BlockData['type']) => {
     e.dataTransfer.setData('text/plain', type);
+    e.dataTransfer.setData('application/x-onyx-block', type);
     e.dataTransfer.effectAllowed = 'copy';
   };
 
@@ -80,126 +90,231 @@ export const BlockPaletteSidebar = ({
 
   return (
     <AnimatePresence initial={false}>
-      {isOpen ? (
+      {isOpen && (
         <motion.aside
           initial={{ width: 0, opacity: 0 }}
-          animate={{ width: 300, opacity: 1 }}
+          animate={{ width: 312, opacity: 1 }}
           exit={{ width: 0, opacity: 0 }}
-          transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-          className="border-r border-white/10 bg-zinc-950 flex flex-col shrink-0 overflow-hidden select-none z-20"
+          transition={{ type: 'spring', damping: 28, stiffness: 320 }}
+          className="border-r flex flex-col shrink-0 overflow-hidden select-none z-20"
+          style={{
+            backgroundColor: 'var(--studio-surface)',
+            borderColor: 'var(--studio-border)',
+          }}
         >
-          <div className="w-[300px] h-full flex flex-col">
-            {/* Header */}
-            <div className="p-4 border-b border-white/10 flex items-center justify-between">
-              <div className="flex items-center gap-2 text-emerald-400">
-                <Boxes className="w-5 h-5" />
-                <h2 className="text-sm font-semibold text-white">Blocos</h2>
-              </div>
+          <div className="w-[312px] h-full flex flex-col">
+            {/* Header + Close */}
+            <div
+              className="px-3.5 py-2.5 border-b flex items-center justify-between"
+              style={{ borderColor: 'var(--studio-border)' }}
+            >
+              <span
+                className="text-xs font-semibold uppercase tracking-wider"
+                style={{ color: 'var(--studio-text-secondary)' }}
+              >
+                {LEFT_TABS.find((t) => t.id === activeTab)?.label}
+              </span>
               <button
+                type="button"
                 onClick={onToggle}
-                className="p-1.5 text-zinc-400 hover:text-white hover:bg-white/10 rounded-md transition-colors"
+                className="p-1.5 rounded-md transition-colors cursor-pointer hover:bg-black/5"
+                style={{ color: 'var(--studio-text-secondary)' }}
                 title="Recolher painel"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
             </div>
 
-            {/* Search */}
-            <div className="p-3 border-b border-white/5">
-              <div className="relative">
-                <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" />
-                <input
-                  type="text"
-                  placeholder="Buscar bloco..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="w-full bg-zinc-900 border border-white/10 rounded-lg pl-9 pr-3 py-1.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all"
-                />
-              </div>
+            {/* Navigation Tabs */}
+            <div
+              className="grid grid-cols-4 gap-1 p-1.5 border-b"
+              style={{
+                borderColor: 'var(--studio-border)',
+                backgroundColor: 'var(--studio-surface-subtle)',
+              }}
+            >
+              {LEFT_TABS.map((tab) => {
+                const Icon = tab.icon;
+                const active = activeTab === tab.id;
+                const disabled = !ctx && tab.id !== 'blocks';
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => setActiveTab(tab.id)}
+                    className="flex flex-col items-center justify-center gap-1 py-1.5 px-1 rounded-lg text-[10px] font-medium transition-colors cursor-pointer disabled:opacity-40"
+                    style={
+                      active
+                        ? {
+                            backgroundColor: 'var(--studio-accent-soft)',
+                            color: 'var(--studio-accent-text)',
+                          }
+                        : {
+                            color: 'var(--studio-text-secondary)',
+                          }
+                    }
+                    title={tab.label}
+                  >
+                    <Icon className="w-3.5 h-3.5" />
+                    <span className="truncate max-w-full">
+                      {tab.id === 'theme' ? 'Tema' : tab.label}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
 
-            {/* Blocks List */}
-            <div className="flex-1 overflow-y-auto p-3 custom-scrollbar flex flex-col gap-6">
-              {filteredPalette.length === 0 ? (
-                <div className="text-center text-xs text-zinc-500 py-8">
-                  Nenhum bloco encontrado
+            {/* Search (only on Blocks tab) */}
+            {activeTab === 'blocks' && (
+              <div
+                className="p-3 border-b"
+                style={{ borderColor: 'var(--studio-border)' }}
+              >
+                <div className="relative">
+                  <Search
+                    className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2"
+                    style={{ color: 'var(--studio-text-muted)' }}
+                  />
+                  <input
+                    type="text"
+                    placeholder="Buscar bloco..."
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    className="w-full rounded-lg pl-8 pr-3 py-1.5 text-xs border focus:outline-none transition-all"
+                    style={{
+                      backgroundColor: 'var(--studio-surface-subtle)',
+                      borderColor: 'var(--studio-border)',
+                      color: 'var(--studio-text-primary)',
+                    }}
+                  />
                 </div>
-              ) : (
-                filteredPalette.map((category) => (
-                  <div key={category.category} className="flex flex-col gap-2">
-                    <div className="flex items-center gap-2 text-xs font-semibold text-emerald-400 uppercase tracking-wider px-1">
-                      <category.icon className="w-3.5 h-3.5" />
-                      <span>{category.category}</span>
-                    </div>
+              </div>
+            )}
 
-                    <div className="flex flex-col gap-2">
-                      {category.blocks.map((block) => (
-                        <div
-                          key={block.type}
-                          draggable
-                          onDragStart={(e) =>
-                            handleDragStart(e, block.type as BlockData['type'])
-                          }
-                          onClick={() =>
-                            onAddBlock(block.type as BlockData['type'])
-                          }
-                          className="group relative flex items-center justify-between p-3 bg-zinc-900/80 hover:bg-zinc-800 border border-white/5 hover:border-emerald-500/40 rounded-xl cursor-grab active:cursor-grabbing transition-all shadow-sm hover:shadow-emerald-500/10"
-                        >
-                          <div className="flex items-center gap-3">
-                            <div className="p-1.5 bg-white/5 group-hover:bg-emerald-500/20 text-zinc-400 group-hover:text-emerald-400 rounded-lg transition-colors">
-                              <GripVertical className="w-4 h-4" />
-                            </div>
-                            <div className="flex flex-col">
-                              <span className="text-xs font-medium text-white group-hover:text-emerald-300 transition-colors">
-                                {block.label}
-                              </span>
-                              <span className="text-[10px] text-zinc-500 line-clamp-1">
-                                {block.desc}
-                              </span>
-                            </div>
+            {/* Tab Content */}
+            <div className="flex-1 overflow-y-auto p-3 studio-scrollbar">
+              {activeTab === 'blocks' && (
+                <div className="flex flex-col gap-5">
+                  {filteredPalette.length === 0 ? (
+                    <div
+                      className="text-center text-xs py-8"
+                      style={{ color: 'var(--studio-text-muted)' }}
+                    >
+                      Nenhum bloco encontrado
+                    </div>
+                  ) : (
+                    filteredPalette.map((category) => {
+                      const CatIcon = category.icon;
+                      return (
+                        <div key={category.category} className="flex flex-col gap-2">
+                          <div
+                            className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider px-1"
+                            style={{ color: 'var(--studio-accent-text)' }}
+                          >
+                            <CatIcon className="w-3.5 h-3.5" />
+                            <span>{category.category}</span>
                           </div>
 
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onAddBlock(block.type as BlockData['type']);
-                            }}
-                            className="p-1 text-zinc-500 hover:text-white hover:bg-emerald-500/20 rounded-md transition-colors opacity-0 group-hover:opacity-100"
-                            title="Adicionar ao canvas"
-                          >
-                            <Plus className="w-3.5 h-3.5" />
-                          </button>
+                          <div className="flex flex-col gap-1.5">
+                            {category.blocks.map((block) => (
+                              <div
+                                key={block.type}
+                                draggable
+                                onDragStart={(e) =>
+                                  handleDragStart(e, block.type as BlockData['type'])
+                                }
+                                onClick={() =>
+                                  onAddBlock(block.type as BlockData['type'])
+                                }
+                                className="group flex items-center justify-between p-2.5 rounded-xl border cursor-grab active:cursor-grabbing transition-all hover:shadow-xs"
+                                style={{
+                                  backgroundColor: 'var(--studio-surface)',
+                                  borderColor: 'var(--studio-border)',
+                                }}
+                                onMouseEnter={(e) => {
+                                  e.currentTarget.style.borderColor = 'var(--studio-accent)';
+                                  e.currentTarget.style.backgroundColor =
+                                    'var(--studio-surface-subtle)';
+                                }}
+                                onMouseLeave={(e) => {
+                                  e.currentTarget.style.borderColor = 'var(--studio-border)';
+                                  e.currentTarget.style.backgroundColor =
+                                    'var(--studio-surface)';
+                                }}
+                              >
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <div
+                                    className="p-1.5 rounded-lg shrink-0 transition-colors"
+                                    style={{
+                                      backgroundColor: 'var(--studio-surface-subtle)',
+                                      color: 'var(--studio-text-secondary)',
+                                    }}
+                                  >
+                                    <GripVertical className="w-3.5 h-3.5" />
+                                  </div>
+                                  <div className="flex flex-col min-w-0">
+                                    <span
+                                      className="text-xs font-semibold truncate"
+                                      style={{ color: 'var(--studio-text-primary)' }}
+                                    >
+                                      {block.label}
+                                    </span>
+                                    <span
+                                      className="text-[11px] line-clamp-1"
+                                      style={{ color: 'var(--studio-text-secondary)' }}
+                                    >
+                                      {block.desc}
+                                    </span>
+                                  </div>
+                                </div>
+
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onAddBlock(block.type as BlockData['type']);
+                                  }}
+                                  className="p-1 rounded-md opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer shrink-0"
+                                  style={{
+                                    backgroundColor: 'var(--studio-accent-soft)',
+                                    color: 'var(--studio-accent-text)',
+                                  }}
+                                  title="Adicionar ao canvas"
+                                >
+                                  <Plus className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            ))}
+                          </div>
                         </div>
-                      ))}
-                    </div>
-                  </div>
-                ))
+                      );
+                    })
+                  )}
+                </div>
               )}
+
+              {activeTab === 'layers' && ctx && <LayerNavigator />}
+              {activeTab === 'symbols' && ctx && <SymbolsPanel />}
+              {activeTab === 'theme' && ctx && <SiteThemePanel />}
             </div>
 
-            {/* Drag helper footer hint */}
-            <div className="p-3 border-t border-white/10 bg-zinc-900/40 text-[11px] text-zinc-500 flex items-center justify-center gap-1.5">
-              <span>💡 Arraste o bloco e solte no canvas</span>
+            {/* Footer Tip */}
+            <div
+              className="px-3 py-2 border-t text-[11px] flex items-center justify-center"
+              style={{
+                borderColor: 'var(--studio-border)',
+                backgroundColor: 'var(--studio-surface-subtle)',
+                color: 'var(--studio-text-secondary)',
+              }}
+            >
+              {activeTab === 'blocks' && 'Arraste um bloco para o canvas ou clique'}
+              {activeTab === 'layers' && 'Arraste seções para reordenar ou oculte'}
+              {activeTab === 'symbols' && 'Edições em símbolos propagam para instâncias'}
+              {activeTab === 'theme' && 'Tema isolado aplicado apenas à página'}
             </div>
           </div>
-
-          <style>{`
-            .custom-scrollbar::-webkit-scrollbar { width: 6px; }
-            .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
-            .custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.1); border-radius: 10px; }
-            .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.2); }
-          `}</style>
         </motion.aside>
-      ) : (
-        <button
-          onClick={onToggle}
-          className="absolute left-4 top-20 z-30 p-2.5 bg-zinc-900 hover:bg-zinc-800 border border-white/10 hover:border-emerald-500/50 rounded-xl text-zinc-400 hover:text-white transition-all shadow-xl flex items-center gap-2 group"
-          title="Expandir biblioteca de blocos"
-        >
-          <Boxes className="w-4 h-4 text-emerald-400" />
-          <span className="text-xs font-medium pr-1 hidden group-hover:inline">Blocos</span>
-          <ChevronRight className="w-4 h-4 text-zinc-500 group-hover:text-white" />
-        </button>
       )}
     </AnimatePresence>
   );

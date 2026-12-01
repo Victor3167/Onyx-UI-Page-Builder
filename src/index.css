@@ -1,66 +1,251 @@
 @import "tailwindcss";
 @import "onyx-ui-components/style.css";
 
-@theme {
-  --color-onyx-bg: #0a0a0a;
-  --color-onyx-accent: #10b981;
-  
-  --color-onyx-text-main: var(--color-zinc-200);
-  --color-onyx-text-muted: var(--color-zinc-500);
-
-  --color-onyx-glass: rgba(255, 255, 255, 0.02);
-  --color-onyx-glass-hover: rgba(255, 255, 255, 0.05);
-  --color-onyx-border: rgba(255, 255, 255, 0.05);
-  
-  --color-onyx-glass-alt: rgba(24, 24, 27, 0.5); /* zinc-900/50 */
-}
-
 @layer base {
+  /* Reset global body override from onyx-ui-components so host apps and light studio are not forced dark */
   body {
-    background-color: var(--color-onyx-bg);
-    color: var(--color-onyx-text-main);
-  }
-
-  /* Scrollbar - Premium Dark Mode */
-  ::-webkit-scrollbar {
-    width: 12px;
-    height: 12px;
-  }
-
-  ::-webkit-scrollbar-track {
-    background: transparent;
-  }
-
-  ::-webkit-scrollbar-thumb {
-    background-color: #27272a; /* zinc-800 */
-    border-radius: 9999px;
-    border: 3px solid #0a0a0a; /* Combina com o background-color principal */
-  }
-
-  ::-webkit-scrollbar-thumb:hover {
-    background-color: #3f3f46; /* zinc-700 */
-  }
-
-  /* Firefox Support */
-  * {
-    scrollbar-width: thin;
-    scrollbar-color: #27272a transparent;
+    background-color: transparent;
+    color: inherit;
+    margin: 0;
   }
 }
 
-/* Container Queries for Responsive Builder Viewport (Desktop / Tablet / Mobile) */
+/* ============================================================================
+   ONYX STUDIO THEME TOKENS (Light Mode Default + Dark Mode Toggle)
+   ============================================================================ */
+.onyx-studio-root,
+.onyx-studio-root[data-studio-theme="light"] {
+  color-scheme: light;
+  --studio-canvas-outer: #F6F8F7;
+  --studio-canvas-dot: #D1D5DB;
+  --studio-surface: #FFFFFF;
+  --studio-surface-subtle: #F9FAFB;
+  --studio-surface-hover: #F3F4F6;
+  --studio-border: #E5E7EB;
+  --studio-border-strong: #D1D5DB;
+  --studio-text-primary: #111827;
+  --studio-text-secondary: #6B7280;
+  --studio-text-muted: #9CA3AF;
+  --studio-primary: #065F46;
+  --studio-primary-hover: #047857;
+  --studio-primary-text: #FFFFFF;
+  --studio-accent: #16A34A;
+  --studio-accent-soft: #DCFCE7;
+  --studio-accent-text: #15803D;
+  --studio-danger: #DC2626;
+  --studio-danger-soft: #FEE2E2;
+  --studio-shadow-sm: 0 1px 2px rgba(17, 24, 39, 0.05);
+  --studio-shadow-md: 0 8px 24px -4px rgba(17, 24, 39, 0.08), 0 2px 6px -1px rgba(17, 24, 39, 0.04);
+  --studio-scrollbar-thumb: #D1D5DB;
+  --studio-scrollbar-thumb-hover: #9CA3AF;
+}
+
+.onyx-studio-root[data-studio-theme="dark"] {
+  color-scheme: dark;
+  --studio-canvas-outer: #090C0B;
+  --studio-canvas-dot: #1F2925;
+  --studio-surface: #111614;
+  --studio-surface-subtle: #161C19;
+  --studio-surface-hover: #1D2521;
+  --studio-border: #242E29;
+  --studio-border-strong: #324039;
+  --studio-text-primary: #F3F4F6;
+  --studio-text-secondary: #9CA3AF;
+  --studio-text-muted: #6B7280;
+  --studio-primary: #065F46;
+  --studio-primary-hover: #047857;
+  --studio-primary-text: #FFFFFF;
+  --studio-accent: #16A34A;
+  --studio-accent-soft: rgba(22, 163, 74, 0.16);
+  --studio-accent-text: #4ADE80;
+  --studio-danger: #F87171;
+  --studio-danger-soft: rgba(239, 68, 68, 0.15);
+  --studio-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --studio-shadow-md: 0 12px 32px -4px rgba(0, 0, 0, 0.45);
+  --studio-scrollbar-thumb: #2A3530;
+  --studio-scrollbar-thumb-hover: #3B4A43;
+}
+
+.onyx-studio-root {
+  background-color: var(--studio-canvas-outer);
+  color: var(--studio-text-primary);
+}
+
+/* Dotted Canvas Workspace Background */
+.onyx-studio-canvas-bg {
+  background-color: var(--studio-canvas-outer);
+  background-image: radial-gradient(var(--studio-canvas-dot) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+/* Scoped Studio Scrollbar */
+.studio-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.studio-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.studio-scrollbar::-webkit-scrollbar-thumb {
+  background-color: var(--studio-scrollbar-thumb);
+  border-radius: 9999px;
+}
+
+.studio-scrollbar::-webkit-scrollbar-thumb:hover {
+  background-color: var(--studio-scrollbar-thumb-hover);
+}
+
+.studio-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: var(--studio-scrollbar-thumb) transparent;
+}
+
+/* ============================================================================
+   ISOLATED SITE PAGE CANVAS (.onyx-page-canvas)
+   Studio theme styles never leak inside; Site Theme tokens apply cleanly.
+   ============================================================================ */
+.onyx-page-canvas {
+  isolation: isolate;
+  font-family: var(--site-font-family, Inter, system-ui, -apple-system, sans-serif);
+  --color-onyx-accent: var(--site-primary, #16A34A);
+  --color-emerald-500: var(--site-primary, #16A34A);
+  --color-emerald-400: var(--site-primary-light, #34d399);
+  --color-emerald-600: var(--site-secondary, #065F46);
+  --color-emerald-700: var(--site-secondary, #047857);
+  --radius-md: calc(var(--site-radius, 12px) * 0.5);
+  --radius-lg: calc(var(--site-radius, 12px) * 0.75);
+  --radius-xl: var(--site-radius, 12px);
+  --radius-2xl: calc(var(--site-radius, 12px) * 1.35);
+  --radius-3xl: calc(var(--site-radius, 12px) * 1.75);
+}
+
+.onyx-page-canvas[data-site-theme="dark"] {
+  color-scheme: dark;
+  background-color: #09090b;
+  color: #f4f4f5;
+  --site-primary-light: color-mix(in oklab, var(--site-primary, #16A34A) 78%, white);
+}
+
+.onyx-page-canvas[data-site-theme="light"] {
+  color-scheme: light;
+  background-color: #FFFFFF;
+  color: #111827;
+  --site-primary-light: color-mix(in oklab, var(--site-primary, #16A34A) 88%, black);
+}
+
+/* Smart contrast for primary CTA buttons inside Onyx components */
+.onyx-page-canvas .bg-emerald-500 {
+  color: var(--site-primary-contrast, #ffffff);
+}
+
+/* Light-site contrast adaptation for dark-first onyx-ui-components */
+.onyx-page-canvas[data-site-theme="light"] .text-zinc-100,
+.onyx-page-canvas[data-site-theme="light"] .text-zinc-200 {
+  color: #111827;
+}
+
+.onyx-page-canvas[data-site-theme="light"] .text-zinc-300 {
+  color: #374151;
+}
+
+.onyx-page-canvas[data-site-theme="light"] .text-zinc-400 {
+  color: #4B5563;
+}
+
+.onyx-page-canvas[data-site-theme="light"] .text-zinc-500,
+.onyx-page-canvas[data-site-theme="light"] .text-zinc-600 {
+  color: #6B7280;
+}
+
+/* Card & container surfaces in Light site theme */
+.onyx-page-canvas[data-site-theme="light"] .bg-zinc-900\/30,
+.onyx-page-canvas[data-site-theme="light"] .bg-zinc-900\/40,
+.onyx-page-canvas[data-site-theme="light"] .bg-zinc-900\/50,
+.onyx-page-canvas[data-site-theme="light"] .bg-zinc-900\/60 {
+  background-color: #F9FAFB;
+  box-shadow: 0 1px 3px rgba(17, 24, 39, 0.06);
+}
+
+.onyx-page-canvas[data-site-theme="light"] .bg-zinc-950\/50 {
+  background-color: #F3F4F6;
+}
+
+.onyx-page-canvas[data-site-theme="light"] .border-white\/5,
+.onyx-page-canvas[data-site-theme="light"] .border-white\/10 {
+  border-color: #E5E7EB;
+}
+
+.onyx-page-canvas[data-site-theme="light"] .ring-white\/10 {
+  --tw-ring-color: #E5E7EB;
+}
+
+.onyx-page-canvas[data-site-theme="light"] .to-zinc-900\/80 {
+  --tw-gradient-to: rgba(243, 244, 246, 0.45);
+}
+
+/* Secondary buttons, carousel arrows & inputs inside Light site theme */
+.onyx-page-canvas[data-site-theme="light"] button.bg-white\/5 {
+  background-color: #F3F4F6;
+  color: #111827;
+  border: 1px solid #E5E7EB;
+}
+
+.onyx-page-canvas[data-site-theme="light"] button.bg-white\/5:hover {
+  background-color: var(--site-primary, #16A34A);
+  color: var(--site-primary-contrast, #ffffff);
+  border-color: var(--site-primary, #16A34A);
+}
+
+.onyx-page-canvas[data-site-theme="light"] input.bg-white\/5 {
+  background-color: #FFFFFF;
+  color: #111827;
+  border: 1px solid #D1D5DB;
+}
+
+/* BrandSlider edge fade in Light site theme */
+.onyx-page-canvas[data-site-theme="light"] .onyx-block-brand-slider .from-zinc-950 {
+  --tw-gradient-from: #FFFFFF;
+}
+
+/* Preserve readable white text over dark media scrims in HeroBanner, PromoBanner & CategoryCards with images */
+.onyx-page-canvas[data-site-theme="light"] .onyx-block-hero .text-white,
+.onyx-page-canvas[data-site-theme="light"] .onyx-block-promo .text-white {
+  color: #FFFFFF;
+}
+
+.onyx-page-canvas[data-site-theme="light"] .onyx-block-hero .text-zinc-400,
+.onyx-page-canvas[data-site-theme="light"] .onyx-block-promo .text-zinc-400 {
+  color: #E5E7EB;
+}
+
+.onyx-page-canvas[data-site-theme="light"] .onyx-block-category .group:has(img) .text-zinc-100 {
+  color: #FFFFFF;
+}
+
+.onyx-page-canvas[data-site-theme="light"] .onyx-block-category .group:has(img) .text-zinc-500 {
+  color: #D1D5DB;
+}
+
+.onyx-page-canvas[data-site-theme="light"] .onyx-block-promo .text-zinc-950,
+.onyx-page-canvas[data-site-theme="light"] .onyx-block-hero .text-zinc-950 {
+  color: var(--site-primary-contrast, #ffffff);
+}
+
+/* ============================================================================
+   CONTAINER QUERIES FOR RESPONSIVE BUILDER VIEWPORT (Desktop / Tablet / Mobile)
+   ============================================================================ */
 .builder-viewport-container {
   container-type: inline-size;
   container-name: builder-canvas;
 }
 
 @container builder-canvas (max-width: 640px) {
-  /* Auto-adjust grids to 1 single column on mobile */
   .grid {
     grid-template-columns: repeat(1, minmax(0, 1fr)) !important;
   }
 
-  /* Responsive spacing & typography adjustments for mobile preview */
   .p-12, .p-10, .p-8 {
     padding: 1.25rem !important;
   }
@@ -82,7 +267,6 @@
 }
 
 @container builder-canvas (min-width: 641px) and (max-width: 900px) {
-  /* Auto-adjust grids to 2 columns on tablet */
   .lg\:grid-cols-3,
   .lg\:grid-cols-4,
   .lg\:grid-cols-5,

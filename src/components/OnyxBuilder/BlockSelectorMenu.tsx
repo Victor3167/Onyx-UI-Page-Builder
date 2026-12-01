@@ -1,155 +1,49 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Search, Layers, Type, Image, ShoppingBag, MessageSquare, LayoutGrid } from 'lucide-react';
+import {
+  LayoutGrid,
+  MessageSquare,
+  ShoppingBag,
+  Sparkles,
+  X,
+} from 'lucide-react';
 import type { BlockData } from 'onyx-ui-components';
-import { clsx, type ClassValue } from 'clsx';
-import { twMerge } from 'tailwind-merge';
+import {
+  BLOCK_CATEGORIES,
+  BLOCK_REGISTRY_LIST,
+  getDefaultPropsForBlock,
+} from './registry/blockRegistry';
+import type { BlockCategory } from './registry/schemaTypes';
 
-function cn(...inputs: ClassValue[]) {
-  return twMerge(clsx(inputs));
-}
+export { getDefaultPropsForBlock };
 
-// Categories to organize our blocks visually
-const BLOCK_REGISTRY = [
-  {
-    category: 'E-commerce',
-    icon: ShoppingBag,
-    blocks: [
-      { type: 'ProductShowcase', label: 'Product Showcase', desc: 'Displays a main product with features' },
-      { type: 'CategoryGrid', label: 'Category Grid', desc: 'Grid of product categories' },
-      { type: 'PromoBanner', label: 'Promo Banner', desc: 'Banner with timer and CTA' },
-    ]
-  },
-  {
-    category: 'Layout & Hero',
-    icon: LayoutGrid,
-    blocks: [
-      { type: 'HeroBanner', label: 'Hero Banner', desc: 'Large banner with main CTA' },
-      { type: 'FeatureGrid', label: 'Feature Grid', desc: 'Grid of icon features' },
-      { type: 'MarqueeBanner', label: 'Marquee Banner', desc: 'Scrolling text/icons' },
-    ]
-  },
-  {
-    category: 'Social Proof',
-    icon: MessageSquare,
-    blocks: [
-      { type: 'TestimonialCarousel', label: 'Testimonials', desc: 'Carousel of customer reviews' },
-      { type: 'BrandSlider', label: 'Brand Slider', desc: 'Scrolling list of logos' },
-    ]
-  },
-  {
-    category: 'Conversion',
-    icon: Layers,
-    blocks: [
-      { type: 'NewsletterBlock', label: 'Newsletter', desc: 'Email subscription form' },
-      { type: 'CountdownTimer', label: 'Countdown', desc: 'Urgency timer block' },
-    ]
-  }
-];
-
-// Provide default dummy props for each block type so they render correctly when added
-export const getDefaultPropsForBlock = (type: BlockData['type']) => {
-  switch (type) {
-    case 'HeroBanner':
-      return {
-        title: 'Design Without Limits',
-        description: 'Build stunning, performant digital experiences faster than ever with Onyx UI.',
-        buttonText: 'Start Shopping',
-        imageUrl: 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?q=80&w=2564&auto=format&fit=crop',
-      };
-    case 'ProductShowcase':
-      return {
-        title: 'Trending Products',
-        subtitle: 'Our top picks for this season',
-        products: [
-          { id: 'p1', name: 'Minimalist Watch', price: 299, imageUrl: 'https://images.unsplash.com/photo-1523275335684-37898b6baf30', badge: 'Best Seller' },
-          { id: 'p2', name: 'Wireless Headphones', price: 199, imageUrl: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e', badge: 'New' },
-          { id: 'p3', name: 'Leather Sneakers', price: 149, imageUrl: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff' }
-        ]
-      };
-    case 'CategoryGrid':
-      return {
-        title: 'Shop by Category',
-        subtitle: 'Explore our curated collections',
-        columns: 4,
-        categories: [
-          { id: 'c1', name: 'Men', subtitle: '120 products', imageUrl: 'https://images.unsplash.com/photo-1516257984-b1b4d707412e' },
-          { id: 'c2', name: 'Women', subtitle: '85 products', imageUrl: 'https://images.unsplash.com/photo-1503342217505-b0a15ec3261c' },
-          { id: 'c3', name: 'Accessories', subtitle: '42 products', imageUrl: 'https://images.unsplash.com/photo-1523275335684-37898b6baf30' },
-          { id: 'c4', name: 'Footwear', subtitle: '64 products', imageUrl: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff' }
-        ]
-      };
-    case 'PromoBanner':
-      return {
-        headline: 'Summer Special Sale',
-        description: 'Get exclusive discounts up to 50% off on all new arrivals.',
-        buttonText: 'Claim Offer',
-        badge: '50% OFF',
-        imageUrl: 'https://images.unsplash.com/photo-1441986300917-64674bd600d8',
-        variant: 'emerald'
-      };
-    case 'TestimonialCarousel':
-      return {
-        title: 'What Customers Say',
-        subtitle: 'Real reviews from verified buyers',
-        testimonials: [
-          { id: 't1', name: 'Sarah Jenkins', text: 'Absolute perfection. The build quality and design exceeded all my expectations.', rating: 5, role: 'Verified Buyer' },
-          { id: 't2', name: 'Marcus Vance', text: 'Fast delivery and outstanding customer support. Will definitely buy again!', rating: 5, role: 'Design Lead' },
-          { id: 't3', name: 'Elena Rostova', text: 'Clean aesthetic and super intuitive to use. Highly recommended!', rating: 5, role: 'Creative Director' }
-        ]
-      };
-    case 'NewsletterBlock':
-      return {
-        title: 'Subscribe to Our Newsletter',
-        subtitle: 'Get 10% off your first order plus exclusive weekly offers.',
-        buttonText: 'Subscribe',
-        placeholder: 'Enter your email address'
-      };
-    case 'FeatureGrid':
-      return {
-        title: 'Why Choose Onyx',
-        subtitle: 'Built for speed, beauty, and performance',
-        features: [
-          { title: 'Free Express Shipping', description: 'On all orders over $100 worldwide' },
-          { title: '24/7 Priority Support', description: 'Dedicated support team ready to help' },
-          { title: '30-Day Guarantee', description: 'No questions asked return policy' }
-        ]
-      };
-    case 'CountdownTimer':
-      return {
-        title: 'Flash Sale Ends In',
-        subtitle: 'Don\'t miss out on these limited-time deals',
-        targetDate: new Date(Date.now() + 86400000 * 2).toISOString(),
-        buttonText: 'Shop Deals'
-      };
-    case 'MarqueeBanner':
-      return {
-        items: ['FREE SHIPPING WORLDWIDE', '30-DAY RETURNS', '24/7 CUSTOMER SUPPORT', 'PREMIUM QUALITY GUARANTEED']
-      };
-    case 'BrandSlider':
-      return {
-        brands: [
-          { id: 'b1', name: 'Nike' },
-          { id: 'b2', name: 'Adidas' },
-          { id: 'b3', name: 'Puma' },
-          { id: 'b4', name: 'Under Armour' },
-          { id: 'b5', name: 'Reebok' }
-        ]
-      };
-    default:
-      return {};
-  }
+const CATEGORY_ICONS: Record<
+  BlockCategory,
+  React.ComponentType<{ className?: string }>
+> = {
+  'E-commerce': ShoppingBag,
+  'Layout & Hero': LayoutGrid,
+  'Social Proof': MessageSquare,
+  Conversion: Sparkles,
 };
 
+const BLOCK_GROUPS = BLOCK_CATEGORIES.map((category) => ({
+  category,
+  icon: CATEGORY_ICONS[category],
+  blocks: BLOCK_REGISTRY_LIST.filter((b) => b.category === category),
+}));
 
-
-interface BlockSelectorMenuProps {
+export interface BlockSelectorMenuProps {
   isOpen: boolean;
   onClose: () => void;
   onSelectBlock: (type: BlockData['type']) => void;
 }
 
-export const BlockSelectorMenu = ({ isOpen, onClose, onSelectBlock }: BlockSelectorMenuProps) => {
+export const BlockSelectorMenu = ({
+  isOpen,
+  onClose,
+  onSelectBlock,
+}: BlockSelectorMenuProps) => {
   return (
     <AnimatePresence>
       {isOpen && (
@@ -158,66 +52,104 @@ export const BlockSelectorMenu = ({ isOpen, onClose, onSelectBlock }: BlockSelec
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[100]"
+            className="fixed inset-0 bg-black/40 backdrop-blur-xs z-[100]"
             onClick={onClose}
           />
           <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: 20 }}
+            initial={{ opacity: 0, scale: 0.96, y: 16 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 20 }}
-            transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-            className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-3xl bg-zinc-950 border border-white/10 rounded-2xl shadow-2xl z-[101] overflow-hidden flex flex-col max-h-[80vh]"
+            exit={{ opacity: 0, scale: 0.96, y: 16 }}
+            transition={{ type: 'spring', damping: 26, stiffness: 320 }}
+            className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[92vw] max-w-3xl rounded-2xl border shadow-2xl z-[101] overflow-hidden flex flex-col max-h-[82vh]"
+            style={{
+              backgroundColor: 'var(--studio-surface)',
+              borderColor: 'var(--studio-border)',
+              color: 'var(--studio-text-primary)',
+            }}
           >
             {/* Header */}
-            <div className="flex items-center justify-between p-4 border-b border-white/10">
-              <h2 className="text-lg font-semibold text-white">Add Block</h2>
+            <div
+              className="flex items-center justify-between px-5 py-3.5 border-b"
+              style={{ borderColor: 'var(--studio-border)' }}
+            >
+              <div>
+                <h2 className="text-sm font-semibold">Adicionar Bloco</h2>
+                <p
+                  className="text-xs"
+                  style={{ color: 'var(--studio-text-secondary)' }}
+                >
+                  Escolha um componente Onyx UI para inserir na página
+                </p>
+              </div>
               <button
+                type="button"
                 onClick={onClose}
-                className="p-2 hover:bg-white/10 rounded-full text-zinc-400 hover:text-white transition-colors"
+                className="p-1.5 rounded-lg hover:bg-black/5 transition-colors cursor-pointer"
+                style={{ color: 'var(--studio-text-secondary)' }}
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
 
             {/* Content */}
-            <div className="p-6 overflow-y-auto custom-scrollbar flex-1">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                {BLOCK_REGISTRY.map((category) => (
-                  <div key={category.category}>
-                    <div className="flex items-center gap-2 mb-4 text-emerald-400">
-                      <category.icon className="w-5 h-5" />
-                      <h3 className="font-medium">{category.category}</h3>
+            <div className="p-5 overflow-y-auto studio-scrollbar flex-1">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                {BLOCK_GROUPS.map((group) => {
+                  const Icon = group.icon;
+                  return (
+                    <div key={group.category} className="flex flex-col gap-3">
+                      <div
+                        className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider"
+                        style={{ color: 'var(--studio-accent-text)' }}
+                      >
+                        <Icon className="w-4 h-4" />
+                        <h3>{group.category}</h3>
+                      </div>
+                      <div className="grid grid-cols-1 gap-2">
+                        {group.blocks.map((block) => (
+                          <button
+                            key={block.type}
+                            type="button"
+                            onClick={() => {
+                              onSelectBlock(block.type);
+                              onClose();
+                            }}
+                            className="flex flex-col items-start p-3.5 rounded-xl border text-left transition-all cursor-pointer group"
+                            style={{
+                              backgroundColor: 'var(--studio-surface-subtle)',
+                              borderColor: 'var(--studio-border)',
+                            }}
+                            onMouseEnter={(e) => {
+                              e.currentTarget.style.borderColor = 'var(--studio-accent)';
+                              e.currentTarget.style.backgroundColor =
+                                'var(--studio-accent-soft)';
+                            }}
+                            onMouseLeave={(e) => {
+                              e.currentTarget.style.borderColor = 'var(--studio-border)';
+                              e.currentTarget.style.backgroundColor =
+                                'var(--studio-surface-subtle)';
+                            }}
+                          >
+                            <span
+                              className="text-xs font-semibold"
+                              style={{ color: 'var(--studio-text-primary)' }}
+                            >
+                              {block.label}
+                            </span>
+                            <span
+                              className="text-[11px] mt-0.5"
+                              style={{ color: 'var(--studio-text-secondary)' }}
+                            >
+                              {block.description}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
                     </div>
-                    <div className="grid grid-cols-1 gap-3">
-                      {category.blocks.map((block) => (
-                        <button
-                          key={block.type}
-                          onClick={() => {
-                            onSelectBlock(block.type as BlockData['type']);
-                            onClose();
-                          }}
-                          className="flex flex-col items-start p-4 bg-zinc-900 border border-white/5 rounded-xl hover:bg-zinc-800 hover:border-emerald-500/50 transition-all group text-left"
-                        >
-                          <span className="font-medium text-white group-hover:text-emerald-400 transition-colors">
-                            {block.label}
-                          </span>
-                          <span className="text-xs text-zinc-400 mt-1">
-                            {block.desc}
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
-            
-            <style>{`
-              .custom-scrollbar::-webkit-scrollbar { width: 6px; }
-              .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
-              .custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.1); border-radius: 10px; }
-              .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.2); }
-            `}</style>
           </motion.div>
         </>
       )}

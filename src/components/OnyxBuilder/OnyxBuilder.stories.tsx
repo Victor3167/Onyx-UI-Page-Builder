@@ -10,41 +10,13 @@ const meta = {
     docs: {
       description: {
         component: `
-# OnyxBuilder (Gutenberg-style Editor)
+# OnyxBuilder Studio (Light + Green Rebrand)
 
-A fully visual, drag-and-drop page builder designed for Onyx UI components.
-
-## Features
-- **Visual Editing**: Real-time preview of all blocks in a canvas.
-- **Interactive Wrappers**: Hover and select blocks to reveal toolbars (Move Up/Down, Duplicate, Delete).
-- **Property Inspector**: A side panel that dynamically generates a form/JSON editor based on the selected block's \`props\`.
-- **Responsive Viewport**: Toggle between Desktop, Tablet, and Mobile views instantly.
-- **Export**: Get the final JSON tree to save to your database.
-
-## Installation
-
-\`\`\`bash
-npm install onyx-ui-page-builder onyx-ui-components
-\`\`\`
-
-## Usage
-
-\`\`\`tsx
-import { OnyxBuilder } from 'onyx-ui-page-builder';
-import 'onyx-ui-page-builder/style.css';
-import 'onyx-ui-components/style.css';
-
-function App() {
-  return (
-    <OnyxBuilder
-      onExport={(blocks) => {
-        // Save blocks JSON to your backend
-        console.log(blocks);
-      }}
-    />
-  );
-}
-\`\`\`
+Visual page builder for Onyx UI components featuring:
+- Light & Dark studio theme with isolated site canvas
+- Layers navigator, Reusable linked symbols, and Global site design tokens
+- Schema-driven dynamic property inspector (Content, Style, Advanced)
+- Immutable Undo/Redo history and inline double-click text editing
         `,
       },
     },
@@ -54,16 +26,15 @@ function App() {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-// Example initial state
 const initialBlocks: BlockData[] = [
   {
     id: 'hero-1',
     type: 'HeroBanner',
     props: {
       title: 'Design Without Limits',
-      subtitle: 'Build stunning, performant digital experiences faster than ever with OnyxBuilder.',
+      description: 'Build stunning, performant digital experiences faster than ever with OnyxBuilder.',
       buttonText: 'Start Building',
-      image: 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?q=80&w=2564&auto=format&fit=crop',
+      imageUrl: 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?q=80&w=2564&auto=format&fit=crop',
     },
   },
   {
@@ -71,6 +42,10 @@ const initialBlocks: BlockData[] = [
     type: 'MarqueeBanner',
     props: {
       items: ['React 19', 'Tailwind v4', 'Framer Motion', 'TypeScript', 'Premium UI'],
+      separator: '•',
+      speed: 20,
+      direction: 'left',
+      variant: 'emerald',
     },
   },
   {
@@ -79,21 +54,25 @@ const initialBlocks: BlockData[] = [
     props: {
       title: 'Why choose Onyx?',
       subtitle: 'Everything you need to build next-generation applications.',
+      variant: 'cards',
       features: [
         {
+          id: 'f-1',
           title: 'Lightning Fast',
           description: 'Optimized for performance with modern React patterns.',
           icon: 'Zap',
         },
         {
+          id: 'f-2',
           title: 'Beautifully Designed',
-          description: 'Premium aesthetics out of the box with dark mode first.',
+          description: 'Premium aesthetics out of the box with light & dark site themes.',
           icon: 'Palette',
         },
         {
+          id: 'f-3',
           title: 'Fully Accessible',
           description: 'Built with accessibility in mind for all users.',
-          icon: 'Accessibility',
+          icon: 'ShieldCheck',
         },
       ],
     },

@@ -1,22 +1,48 @@
-import React from 'react';
-import { ArrowUp, ArrowDown, Trash2, Copy, GripVertical } from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import {
+  ArrowDown,
+  ArrowUp,
+  BookmarkPlus,
+  Check,
+  Copy,
+  GripVertical,
+  Link2,
+  Trash2,
+  Unlink,
+  X,
+} from 'lucide-react';
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
-import { DragControls } from 'framer-motion';
+import type { DragControls } from 'framer-motion';
+import type { BlockData } from 'onyx-ui-components';
+import { getBlockSchema } from './registry/blockRegistry';
+import {
+  InlineTextEditor,
+  resolveInlineEditOrFallback,
+  type InlineEditSession,
+} from './InlineTextEditor';
 
 function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
-interface EditableBlockWrapperProps {
+export interface EditableBlockWrapperProps {
   id: string;
   type: string;
+  label?: string;
+  symbolId?: string;
+  props?: Record<string, unknown>;
+  canvasScale?: number;
   isActive: boolean;
   onClick: (id: string) => void;
   onMoveUp: (id: string) => void;
   onMoveDown: (id: string) => void;
   onDelete: (id: string) => void;
   onDuplicate: (id: string) => void;
+  onSaveAsSymbol?: (id: string, name: string) => void;
+  onDetachSymbol?: (id: string) => void;
+  onInlineUpdateProps?: (id: string, nextProps: Record<string, unknown>) => void;
+  onInlineFallback?: (id: string, fieldKey: string) => void;
   dragControls?: DragControls;
   children: React.ReactNode;
 }
@@ -24,87 +50,314 @@ interface EditableBlockWrapperProps {
 export const EditableBlockWrapper = ({
   id,
   type,
+  label,
+  symbolId,
+  props,
+  canvasScale = 1,
   isActive,
   onClick,
   onMoveUp,
   onMoveDown,
   onDelete,
   onDuplicate,
+  onSaveAsSymbol,
+  onDetachSymbol,
+  onInlineUpdateProps,
+  onInlineFallback,
   dragControls,
   children,
 }: EditableBlockWrapperProps) => {
+  const wrapperRef = useRef<HTMLDivElement | null>(null);
+  const [inlineSession, setInlineSession] = useState<InlineEditSession | null>(null);
+  const [isSymbolPopoverOpen, setIsSymbolPopoverOpen] = useState(false);
+  const [symbolNameDraft, setSymbolNameDraft] = useState('');
+
+  const schema = getBlockSchema(type as BlockData['type']);
+  const displayName = label || schema?.label || type;
+
+  const handleDoubleClickCapture = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!wrapperRef.current || !schema || !props) return;
+    const targetEl = e.target as HTMLElement | null;
+    if (targetEl?.closest('[data-inline-ignore="true"]')) return;
+
+    e.preventDefault();
+    e.stopPropagation();
+
+    const resolution = resolveInlineEditOrFallback(
+      e,
+      wrapperRef.current,
+      schema,
+      props,
+      canvasScale
+    );
+
+    if (resolution.kind === 'inline') {
+      onClick(id);
+      setInlineSession(resolution.session);
+    } else {
+      onClick(id);
+      onInlineFallback?.(id, resolution.fieldKey);
+    }
+  };
+
+  const handleCommitInline = (nextValue: string) => {
+    if (!inlineSession || !props || !onInlineUpdateProps) {
+      setInlineSession(null);
+      return;
+    }
+
+    if (
+      inlineSession.arrayPropKey !== undefined &&
+      inlineSession.arrayIndex !== undefined
+    ) {
+      const currentArr = props[inlineSession.arrayPropKey];
+      if (Array.isArray(currentArr)) {
+        const nextArr = [...currentArr];
+        const targetItem = nextArr[inlineSession.arrayIndex];
+        if (inlineSession.arraySubKey && typeof targetItem === 'object' && targetItem !== null) {
+          nextArr[inlineSession.arrayIndex] = {
+            ...(targetItem as Record<string, unknown>),
+            [inlineSession.arraySubKey]: nextValue,
+          };
+        } else {
+          nextArr[inlineSession.arrayIndex] = nextValue;
+        }
+        onInlineUpdateProps(id, {
+          ...props,
+          [inlineSession.arrayPropKey]: nextArr,
+        });
+      }
+    } else {
+      onInlineUpdateProps(id, {
+        ...props,
+        [inlineSession.fieldKey]: nextValue,
+      });
+    }
+
+    setInlineSession(null);
+  };
+
+  const handleConfirmSaveSymbol = () => {
+    if (!onSaveAsSymbol) return;
+    const cleanName = symbolNameDraft.trim() || `${displayName} Símbolo`;
+    onSaveAsSymbol(id, cleanName);
+    setIsSymbolPopoverOpen(false);
+    setSymbolNameDraft('');
+  };
+
   return (
     <div
+      ref={wrapperRef}
+      data-block-id={id}
       className={cn(
-        'group relative w-full transition-all duration-300 ease-in-out cursor-pointer',
-        isActive ? 'ring-2 ring-emerald-500 rounded-xl' : 'hover:ring-1 hover:ring-white/20 rounded-xl'
+        'group relative w-full transition-all duration-200 rounded-xl',
+        isActive
+          ? 'ring-2 ring-[#16A34A] shadow-[0_0_0_4px_rgba(22,163,74,0.12)]'
+          : 'hover:ring-2 hover:ring-[#16A34A]/70'
       )}
-      onClick={(e) => {
+      onClickCapture={(e) => {
+        const targetEl = e.target as HTMLElement | null;
+        if (targetEl?.closest('[data-inline-ignore="true"]')) return;
+        // Prevent accidental form submits/links inside rendered components while editing
+        if (targetEl?.closest('a, button, form')) {
+          e.preventDefault();
+        }
         e.stopPropagation();
         onClick(id);
       }}
+      onDoubleClickCapture={handleDoubleClickCapture}
     >
-      {/* Label & Actions Toolbar */}
+      {/* Floating Green Toolbar & Component Badge */}
       <div
+        data-inline-ignore="true"
         className={cn(
-          'absolute -top-4 left-4 z-50 flex items-center gap-1 bg-zinc-900 border border-white/10 rounded-lg px-2 py-1 shadow-xl transition-opacity duration-200',
-          isActive ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto'
+          'absolute -top-4 left-3 z-50 flex items-center gap-1 rounded-lg px-2 py-1 border shadow-lg transition-all duration-150',
+          isActive || isSymbolPopoverOpen
+            ? 'opacity-100 pointer-events-auto'
+            : 'opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto'
         )}
+        style={{
+          backgroundColor: 'var(--studio-surface)',
+          borderColor: '#16A34A',
+          color: 'var(--studio-text-primary)',
+        }}
       >
-        {/* Drag Handle */}
         {dragControls && (
-          <div
+          <button
+            type="button"
             onPointerDown={(e) => dragControls.start(e)}
-            className="p-1 cursor-grab active:cursor-grabbing hover:bg-white/10 rounded text-zinc-400 hover:text-emerald-400 transition-colors"
+            className="p-1 rounded cursor-grab active:cursor-grabbing hover:bg-black/5 transition-colors"
+            style={{ color: 'var(--studio-text-secondary)' }}
             title="Arrastar para reordenar"
           >
-            <GripVertical className="w-4 h-4" />
-          </div>
+            <GripVertical className="w-3.5 h-3.5" />
+          </button>
         )}
 
-        <span className="text-xs font-medium text-emerald-400 mr-2 uppercase tracking-wider">{type}</span>
-        
-        <button
-          onClick={(e) => { e.stopPropagation(); onMoveUp(id); }}
-          className="p-1 hover:bg-white/10 rounded text-zinc-400 hover:text-white transition-colors"
-          title="Move Up"
+        <span
+          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold tracking-tight mr-1"
+          style={{
+            backgroundColor: '#DCFCE7',
+            color: '#065F46',
+          }}
         >
-          <ArrowUp className="w-4 h-4" />
+          {symbolId && <Link2 className="w-3 h-3" />}
+          <span>{displayName}</span>
+        </span>
+
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onMoveUp(id);
+          }}
+          className="p-1 rounded hover:bg-black/5 transition-colors cursor-pointer"
+          style={{ color: 'var(--studio-text-secondary)' }}
+          title="Mover para cima"
+        >
+          <ArrowUp className="w-3.5 h-3.5" />
         </button>
+
         <button
-          onClick={(e) => { e.stopPropagation(); onMoveDown(id); }}
-          className="p-1 hover:bg-white/10 rounded text-zinc-400 hover:text-white transition-colors"
-          title="Move Down"
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onMoveDown(id);
+          }}
+          className="p-1 rounded hover:bg-black/5 transition-colors cursor-pointer"
+          style={{ color: 'var(--studio-text-secondary)' }}
+          title="Mover para baixo"
         >
-          <ArrowDown className="w-4 h-4" />
+          <ArrowDown className="w-3.5 h-3.5" />
         </button>
+
         <button
-          onClick={(e) => { e.stopPropagation(); onDuplicate(id); }}
-          className="p-1 hover:bg-white/10 rounded text-zinc-400 hover:text-white transition-colors"
-          title="Duplicate"
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onDuplicate(id);
+          }}
+          className="p-1 rounded hover:bg-black/5 transition-colors cursor-pointer"
+          style={{ color: 'var(--studio-text-secondary)' }}
+          title="Duplicar bloco"
         >
-          <Copy className="w-4 h-4" />
+          <Copy className="w-3.5 h-3.5" />
         </button>
-        <div className="w-[1px] h-4 bg-white/10 mx-1" />
+
+        {symbolId && onDetachSymbol ? (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onDetachSymbol(id);
+            }}
+            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium hover:bg-black/5 transition-colors cursor-pointer"
+            style={{ color: '#065F46', backgroundColor: '#DCFCE7' }}
+            title="Desvincular instância deste símbolo"
+          >
+            <Unlink className="w-3 h-3" />
+            <span className="hidden sm:inline">Desvincular</span>
+          </button>
+        ) : (
+          onSaveAsSymbol && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setSymbolNameDraft(`${displayName}`);
+                setIsSymbolPopoverOpen((prev) => !prev);
+              }}
+              className="p-1 rounded hover:bg-black/5 transition-colors cursor-pointer"
+              style={{ color: '#16A34A' }}
+              title="Salvar como Símbolo Reutilizável"
+            >
+              <BookmarkPlus className="w-3.5 h-3.5" />
+            </button>
+          )
+        )}
+
+        <div
+          className="w-px h-3.5 mx-0.5"
+          style={{ backgroundColor: 'var(--studio-border)' }}
+        />
+
         <button
-          onClick={(e) => { e.stopPropagation(); onDelete(id); }}
-          className="p-1 hover:bg-red-500/20 rounded text-zinc-400 hover:text-red-400 transition-colors"
-          title="Delete"
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onDelete(id);
+          }}
+          className="p-1 rounded hover:bg-red-500/10 transition-colors cursor-pointer"
+          style={{ color: 'var(--studio-danger)' }}
+          title="Excluir bloco"
         >
-          <Trash2 className="w-4 h-4" />
+          <Trash2 className="w-3.5 h-3.5" />
         </button>
       </div>
 
-      {/* The Actual Component */}
-      <div className={cn(
-        'w-full transition-opacity duration-300',
-        !isActive && 'opacity-70 group-hover:opacity-100' // Dim inactive blocks slightly
-      )}>
-        <div className="relative pointer-events-none">
-           {children}
+      {/* Save as Symbol Inline Popover */}
+      {isSymbolPopoverOpen && (
+        <div
+          data-inline-ignore="true"
+          onClick={(e) => e.stopPropagation()}
+          className="absolute top-6 left-3 z-[60] w-64 p-3 rounded-xl border shadow-xl flex flex-col gap-2"
+          style={{
+            backgroundColor: 'var(--studio-surface)',
+            borderColor: 'var(--studio-border)',
+            color: 'var(--studio-text-primary)',
+          }}
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold">Salvar como Símbolo</span>
+            <button
+              type="button"
+              onClick={() => setIsSymbolPopoverOpen(false)}
+              className="p-0.5 rounded cursor-pointer"
+              style={{ color: 'var(--studio-text-secondary)' }}
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <input
+            type="text"
+            autoFocus
+            value={symbolNameDraft}
+            onChange={(e) => setSymbolNameDraft(e.target.value)}
+            placeholder="Nome do símbolo..."
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') handleConfirmSaveSymbol();
+              if (e.key === 'Escape') setIsSymbolPopoverOpen(false);
+            }}
+            className="w-full px-2.5 py-1.5 rounded-lg border text-xs focus:outline-none"
+            style={{
+              backgroundColor: 'var(--studio-surface-subtle)',
+              borderColor: 'var(--studio-accent)',
+              color: 'var(--studio-text-primary)',
+            }}
+          />
+          <button
+            type="button"
+            onClick={handleConfirmSaveSymbol}
+            className="flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-semibold text-white cursor-pointer"
+            style={{ backgroundColor: 'var(--studio-primary)' }}
+          >
+            <Check className="w-3.5 h-3.5" />
+            <span>Salvar e Vincular</span>
+          </button>
         </div>
-      </div>
+      )}
+
+      {/* Rendered Onyx Component */}
+      <div className="w-full">{children}</div>
+
+      {/* Inline Text Editor Overlay */}
+      {inlineSession && (
+        <InlineTextEditor
+          session={inlineSession}
+          onCommit={handleCommitInline}
+          onCancel={() => setInlineSession(null)}
+        />
+      )}
     </div>
   );
 };
-

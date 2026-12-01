@@ -1,0 +1,398 @@
+import React, { useState } from 'react';
+import {
+  ArrowDown,
+  ArrowUp,
+  Box,
+  ChevronDown,
+  ChevronRight,
+  Eye,
+  EyeOff,
+  FileText,
+  FolderOpen,
+  GripVertical,
+  Layers,
+  Link2,
+  Trash2,
+} from 'lucide-react';
+import { useBuilder } from '../store/BuilderContext';
+import { getBlockSchema } from '../registry/blockRegistry';
+import type { BuilderBlock } from '../store/types';
+
+function extractItemLabel(item: unknown, labelKey: string | undefined, index: number): string {
+  if (typeof item === 'string') return item || `Item ${index + 1}`;
+  if (typeof item === 'object' && item !== null) {
+    const rec = item as Record<string, unknown>;
+    if (labelKey && typeof rec[labelKey] === 'string' && rec[labelKey]) {
+      return String(rec[labelKey]);
+    }
+    const fallback = rec.title ?? rec.name ?? rec.text ?? rec.label;
+    if (typeof fallback === 'string' && fallback) return fallback;
+  }
+  return `Item ${index + 1}`;
+}
+
+export const LayerNavigator = () => {
+  const {
+    blocks,
+    activeBlockId,
+    setActiveBlockId,
+    reorderBlocks,
+    moveBlockUp,
+    moveBlockDown,
+    updateBlockMeta,
+    deleteBlock,
+    requestFocusField,
+  } = useBuilder();
+
+  const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({});
+  const [expandedContainers, setExpandedContainers] = useState<Record<string, boolean>>({});
+  const [draggedId, setDraggedId] = useState<string | null>(null);
+  const [dragOverId, setDragOverId] = useState<string | null>(null);
+
+  const toggleSection = (id: string) => {
+    setExpandedSections((prev) => ({ ...prev, [id]: !(prev[id] ?? true) }));
+  };
+
+  const toggleContainer = (id: string) => {
+    setExpandedContainers((prev) => ({ ...prev, [id]: !(prev[id] ?? true) }));
+  };
+
+  const handleSelectSection = (block: BuilderBlock) => {
+    setActiveBlockId(block.id);
+    const el = document.querySelector(`[data-block-id="${block.id}"]`);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  };
+
+  const handleDropOnSection = (targetId: string) => {
+    if (!draggedId || draggedId === targetId) {
+      setDraggedId(null);
+      setDragOverId(null);
+      return;
+    }
+    const ids = blocks.map((b) => b.id);
+    const fromIndex = ids.indexOf(draggedId);
+    const toIndex = ids.indexOf(targetId);
+    if (fromIndex === -1 || toIndex === -1) return;
+
+    const nextIds = [...ids];
+    const [moved] = nextIds.splice(fromIndex, 1);
+    nextIds.splice(toIndex, 0, moved);
+    reorderBlocks(nextIds);
+    setDraggedId(null);
+    setDragOverId(null);
+  };
+
+  if (blocks.length === 0) {
+    return (
+      <div className="flex flex-col items-center justify-center text-center py-12 px-4">
+        <div
+          className="w-11 h-11 rounded-xl flex items-center justify-center mb-3"
+          style={{
+            backgroundColor: 'var(--studio-surface-subtle)',
+            color: 'var(--studio-text-muted)',
+          }}
+        >
+          <Layers className="w-5 h-5" />
+        </div>
+        <p className="text-xs font-medium" style={{ color: 'var(--studio-text-primary)' }}>
+          Nenhuma camada ainda
+        </p>
+        <p className="text-[11px] mt-1" style={{ color: 'var(--studio-text-secondary)' }}>
+          Adicione blocos na aba Blocos para visualizar a hierarquia da página.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-1.5 select-none">
+      {/* Root Page Node */}
+      <div
+        className="flex items-center justify-between px-2.5 py-2 rounded-lg border text-xs font-semibold"
+        style={{
+          backgroundColor: 'var(--studio-surface-subtle)',
+          borderColor: 'var(--studio-border)',
+          color: 'var(--studio-text-primary)',
+        }}
+      >
+        <div className="flex items-center gap-2">
+          <FileText className="w-3.5 h-3.5" style={{ color: 'var(--studio-accent)' }} />
+          <span>Página Principal</span>
+        </div>
+        <span
+          className="text-[10px] font-medium px-1.5 py-0.5 rounded-full"
+          style={{
+            backgroundColor: 'var(--studio-accent-soft)',
+            color: 'var(--studio-accent-text)',
+          }}
+        >
+          {blocks.length}
+        </span>
+      </div>
+
+      {/* Sections Hierarchy */}
+      <div className="flex flex-col gap-1 pl-2 border-l ml-3" style={{ borderColor: 'var(--studio-border)' }}>
+        {blocks.map((block, index) => {
+          const schema = getBlockSchema(block.type);
+          const isSelected = activeBlockId === block.id;
+          const isSectionExpanded = expandedSections[block.id] ?? false;
+          const isContainerExpanded = expandedContainers[block.id] ?? true;
+          const childrenConfig = schema.childrenConfig;
+          const childItemsRaw = childrenConfig ? block.props[childrenConfig.propKey] : undefined;
+          const childItems = Array.isArray(childItemsRaw) ? childItemsRaw : [];
+          const displayLabel = block.customLabel || schema.label;
+
+          return (
+            <div
+              key={block.id}
+              draggable
+              onDragStart={(e) => {
+                setDraggedId(block.id);
+                e.dataTransfer.effectAllowed = 'move';
+                e.dataTransfer.setData('application/x-onyx-layer', block.id);
+              }}
+              onDragOver={(e) => {
+                if (!draggedId) return;
+                e.preventDefault();
+                if (dragOverId !== block.id) setDragOverId(block.id);
+              }}
+              onDragLeave={() => {
+                if (dragOverId === block.id) setDragOverId(null);
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                handleDropOnSection(block.id);
+              }}
+              onDragEnd={() => {
+                setDraggedId(null);
+                setDragOverId(null);
+              }}
+              className="flex flex-col rounded-lg transition-colors"
+              style={{
+                borderTop:
+                  dragOverId === block.id && draggedId !== block.id
+                    ? '2px solid var(--studio-accent)'
+                    : '2px solid transparent',
+              }}
+            >
+              {/* Section Row */}
+              <div
+                onClick={() => handleSelectSection(block)}
+                className="group flex items-center justify-between gap-1 px-2 py-1.5 rounded-lg border cursor-pointer transition-all"
+                style={{
+                  backgroundColor: isSelected
+                    ? 'var(--studio-accent-soft)'
+                    : 'var(--studio-surface)',
+                  borderColor: isSelected ? 'var(--studio-accent)' : 'var(--studio-border)',
+                  opacity: block.hidden ? 0.55 : 1,
+                }}
+              >
+                <div className="flex items-center gap-1 min-w-0 flex-1">
+                  <GripVertical
+                    className="w-3.5 h-3.5 shrink-0 cursor-grab"
+                    style={{ color: 'var(--studio-text-muted)' }}
+                  />
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggleSection(block.id);
+                    }}
+                    className="p-0.5 rounded hover:bg-black/5 cursor-pointer shrink-0"
+                    style={{ color: 'var(--studio-text-secondary)' }}
+                    title="Expandir seção"
+                  >
+                    {isSectionExpanded ? (
+                      <ChevronDown className="w-3.5 h-3.5" />
+                    ) : (
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    )}
+                  </button>
+                  <Box
+                    className="w-3.5 h-3.5 shrink-0"
+                    style={{
+                      color: isSelected
+                        ? 'var(--studio-accent-text)'
+                        : 'var(--studio-text-secondary)',
+                    }}
+                  />
+                  <span
+                    className="text-xs font-medium truncate"
+                    style={{
+                      color: isSelected
+                        ? 'var(--studio-accent-text)'
+                        : 'var(--studio-text-primary)',
+                    }}
+                  >
+                    {displayLabel}
+                  </span>
+                  {block.symbolId && (
+                    <span title="Símbolo vinculado">
+                      <Link2
+                        className="w-3 h-3 shrink-0"
+                        style={{ color: 'var(--studio-accent)' }}
+                      />
+                    </span>
+                  )}
+                </div>
+
+                {/* Quick Layer Controls */}
+                <div className="flex items-center gap-0.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      moveBlockUp(block.id);
+                    }}
+                    disabled={index === 0}
+                    className="p-1 rounded opacity-0 group-hover:opacity-100 disabled:opacity-20 transition-opacity cursor-pointer"
+                    style={{ color: 'var(--studio-text-secondary)' }}
+                    title="Mover para cima"
+                  >
+                    <ArrowUp className="w-3 h-3" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      moveBlockDown(block.id);
+                    }}
+                    disabled={index === blocks.length - 1}
+                    className="p-1 rounded opacity-0 group-hover:opacity-100 disabled:opacity-20 transition-opacity cursor-pointer"
+                    style={{ color: 'var(--studio-text-secondary)' }}
+                    title="Mover para baixo"
+                  >
+                    <ArrowDown className="w-3 h-3" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      updateBlockMeta(block.id, { hidden: !block.hidden });
+                    }}
+                    className="p-1 rounded transition-colors cursor-pointer"
+                    style={{
+                      color: block.hidden
+                        ? 'var(--studio-danger)'
+                        : 'var(--studio-text-secondary)',
+                    }}
+                    title={block.hidden ? 'Mostrar seção' : 'Ocultar seção'}
+                  >
+                    {block.hidden ? (
+                      <EyeOff className="w-3.5 h-3.5" />
+                    ) : (
+                      <Eye className="w-3.5 h-3.5" />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      deleteBlock(block.id);
+                    }}
+                    className="p-1 rounded opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+                    style={{ color: 'var(--studio-danger)' }}
+                    title="Excluir seção"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Expanded Container & Child Blocks */}
+              {isSectionExpanded && (
+                <div
+                  className="ml-4 pl-2.5 mt-1 mb-1 border-l flex flex-col gap-1"
+                  style={{ borderColor: 'var(--studio-border)' }}
+                >
+                  {childrenConfig ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => toggleContainer(block.id)}
+                        className="flex items-center justify-between px-2 py-1 rounded text-[11px] font-medium hover:bg-black/5 cursor-pointer text-left"
+                        style={{ color: 'var(--studio-text-secondary)' }}
+                      >
+                        <span className="flex items-center gap-1.5 truncate">
+                          {isContainerExpanded ? (
+                            <ChevronDown className="w-3 h-3 shrink-0" />
+                          ) : (
+                            <ChevronRight className="w-3 h-3 shrink-0" />
+                          )}
+                          <FolderOpen className="w-3 h-3 shrink-0" />
+                          <span className="truncate">{childrenConfig.containerLabel}</span>
+                        </span>
+                        <span className="text-[10px] opacity-75">{childItems.length}</span>
+                      </button>
+
+                      {isContainerExpanded && (
+                        <div
+                          className="ml-3 pl-2 border-l flex flex-col gap-0.5"
+                          style={{ borderColor: 'var(--studio-border)' }}
+                        >
+                          {childItems.length === 0 ? (
+                            <span
+                              className="text-[11px] px-2 py-1 italic"
+                              style={{ color: 'var(--studio-text-muted)' }}
+                            >
+                              Sem itens
+                            </span>
+                          ) : (
+                            childItems.map((item, itemIdx) => (
+                              <button
+                                key={`${block.id}-item-${itemIdx}`}
+                                type="button"
+                                onClick={() => {
+                                  handleSelectSection(block);
+                                  requestFocusField(block.id, childrenConfig.propKey);
+                                }}
+                                className="flex items-center gap-1.5 px-2 py-1 rounded text-[11px] text-left truncate hover:bg-black/5 cursor-pointer transition-colors"
+                                style={{ color: 'var(--studio-text-secondary)' }}
+                              >
+                                <span
+                                  className="w-1.5 h-1.5 rounded-full shrink-0"
+                                  style={{ backgroundColor: 'var(--studio-accent)' }}
+                                />
+                                <span className="truncate">
+                                  {extractItemLabel(
+                                    item,
+                                    childrenConfig.itemLabelKey,
+                                    itemIdx
+                                  )}
+                                </span>
+                              </button>
+                            ))
+                          )}
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleSelectSection(block);
+                        const firstContent = schema.fields.find(
+                          (f) => f.tab === 'content'
+                        );
+                        if (firstContent) {
+                          requestFocusField(block.id, firstContent.key);
+                        }
+                      }}
+                      className="flex items-center gap-1.5 px-2 py-1 rounded text-[11px] text-left hover:bg-black/5 cursor-pointer"
+                      style={{ color: 'var(--studio-text-secondary)' }}
+                    >
+                      <FolderOpen className="w-3 h-3 shrink-0" />
+                      <span>Container Principal ({schema.fields.filter((f) => f.tab === 'content').length} campos)</span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};

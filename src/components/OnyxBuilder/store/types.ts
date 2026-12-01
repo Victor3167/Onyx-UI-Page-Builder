@@ -1,0 +1,101 @@
+import type { BlockData } from 'onyx-ui-components';
+
+export type StudioTheme = 'light' | 'dark';
+export type SiteThemeMode = 'light' | 'dark';
+export type ViewportMode = 'desktop' | 'tablet' | 'mobile' | 'custom';
+export type ZoomMode = 75 | 100 | 'fit';
+export type LeftPanelTab = 'blocks' | 'layers' | 'symbols' | 'theme';
+export type InspectorTab = 'content' | 'style' | 'advanced';
+
+export interface SiteThemeTokens {
+  mode: SiteThemeMode;
+  primaryColor: string;
+  secondaryColor: string;
+  fontFamily: string;
+  borderRadius: string;
+}
+
+export const DEFAULT_SITE_THEME: SiteThemeTokens = {
+  mode: 'dark',
+  primaryColor: '#16A34A',
+  secondaryColor: '#065F46',
+  fontFamily: 'Inter, system-ui, -apple-system, sans-serif',
+  borderRadius: '12px',
+};
+
+export interface BlockWrapperStyle {
+  backgroundColor?: string;
+  textColor?: string;
+  paddingY?: number;
+  paddingX?: number;
+  maxWidth?: 'full' | '7xl' | '6xl' | '5xl';
+  anchorId?: string;
+}
+
+export interface BuilderBlock {
+  id: string;
+  type: BlockData['type'];
+  props: Record<string, unknown>;
+  hidden?: boolean;
+  customLabel?: string;
+  wrapperStyle?: BlockWrapperStyle;
+  symbolId?: string;
+}
+
+export interface ReusableSymbol {
+  id: string;
+  name: string;
+  createdAt: string;
+  type: BlockData['type'];
+  props: Record<string, unknown>;
+  wrapperStyle?: BlockWrapperStyle;
+}
+
+export interface PageSnapshot {
+  blocks: BuilderBlock[];
+  siteTheme: SiteThemeTokens;
+  symbols: ReusableSymbol[];
+}
+
+export interface FocusedFieldRequest {
+  blockId: string;
+  fieldKey: string;
+  nonce: number;
+}
+
+export function generateBuilderId(prefix = 'blk'): string {
+  return `${prefix}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export function deepClone<T>(value: T): T {
+  if (typeof structuredClone === 'function') {
+    try {
+      return structuredClone(value);
+    } catch {
+      // Fall back to JSON clone if non-cloneable values exist
+    }
+  }
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
+function isPlainRecord(val: unknown): val is Record<string, unknown> {
+  return typeof val === 'object' && val !== null && !Array.isArray(val);
+}
+
+export function fromInitialBlocks(blocks: BlockData[]): BuilderBlock[] {
+  return blocks.map((block) => ({
+    id: block.id || generateBuilderId('blk'),
+    type: block.type,
+    props: isPlainRecord(block.props) ? deepClone(block.props) : {},
+  }));
+}
+
+export function toExportableBlocks(blocks: BuilderBlock[]): BlockData[] {
+  return blocks
+    .filter((block) => !block.hidden)
+    .map((block) => ({
+      id: block.id,
+      type: block.type,
+      props: deepClone(block.props),
+    }));
+}

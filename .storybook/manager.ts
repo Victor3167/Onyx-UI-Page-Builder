@@ -3,40 +3,39 @@ import { create } from 'storybook/theming/create';
 
 addons.setConfig({
   theme: create({
-    base: 'dark',
+    base: 'light',
     brandTitle: 'Onyx UI Page Builder',
     brandUrl: '/',
     brandTarget: '_self',
 
-    // Colors from Portfolio
-    colorPrimary: '#10b981',
-    colorSecondary: '#10b981',
+    colorPrimary: '#065F46',
+    colorSecondary: '#16A34A',
 
     // UI
-    appBg: '#050505',
-    appContentBg: '#050505',
-    appPreviewBg: '#050505',
-    appBorderColor: '#18181b',
-    appBorderRadius: 4,
+    appBg: '#F6F8F7',
+    appContentBg: '#FFFFFF',
+    appPreviewBg: '#F6F8F7',
+    appBorderColor: '#E5E7EB',
+    appBorderRadius: 8,
 
     // Typography
-    fontBase: '"Inter", sans-serif',
+    fontBase: '"Inter", system-ui, sans-serif',
     fontCode: 'monospace',
 
     // Text colors
-    textColor: '#ffffff',
-    textInverseColor: '#050505',
+    textColor: '#111827',
+    textInverseColor: '#FFFFFF',
 
     // Toolbar default and active colors
-    barTextColor: '#a1a1aa',
-    barSelectedColor: '#10b981',
-    barHoverColor: '#ffffff',
-    barBg: '#050505',
+    barTextColor: '#6B7280',
+    barSelectedColor: '#16A34A',
+    barHoverColor: '#111827',
+    barBg: '#FFFFFF',
 
     // Form colors
-    inputBg: '#050505',
-    inputBorder: '#18181b',
-    inputTextColor: '#ffffff',
-    inputBorderRadius: 4,
+    inputBg: '#FFFFFF',
+    inputBorder: '#E5E7EB',
+    inputTextColor: '#111827',
+    inputBorderRadius: 6,
   }),
 });

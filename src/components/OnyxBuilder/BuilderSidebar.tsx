@@ -1,352 +1,491 @@
-import React, { useState, useEffect } from 'react';
-import { X, Plus, Trash2, ChevronDown, ChevronRight, Settings2, LayoutTemplate } from 'lucide-react';
+import React, { useState } from 'react';
+import {
+  LayoutTemplate,
+  Link2,
+  Paintbrush,
+  Sliders,
+  Type,
+  Unlink,
+  X,
+} from 'lucide-react';
 import type { BlockData } from 'onyx-ui-components';
-import { clsx, type ClassValue } from 'clsx';
-import { twMerge } from 'tailwind-merge';
+import { useOptionalBuilder } from './store/BuilderContext';
+import type {
+  BlockWrapperStyle,
+  BuilderBlock,
+  InspectorTab,
+} from './store/types';
+import { getBlockSchema } from './registry/blockRegistry';
+import type { SchemaField } from './registry/schemaTypes';
+import { SchemaFieldRenderer } from './inspector/SchemaFieldRenderer';
 
-function cn(...inputs: ClassValue[]) {
-  return twMerge(clsx(inputs));
+const WRAPPER_STYLE_SCHEMA: readonly SchemaField[] = [
+  {
+    key: 'backgroundColor',
+    label: 'Cor de Fundo da Seção',
+    type: 'color',
+    tab: 'style',
+  },
+  {
+    key: 'textColor',
+    label: 'Cor de Texto da Seção',
+    type: 'color',
+    tab: 'style',
+  },
+  {
+    key: 'maxWidth',
+    label: 'Largura Máxima do Conteúdo',
+    type: 'select',
+    tab: 'style',
+    options: [
+      { label: 'Largura Total (Full)', value: 'full' },
+      { label: 'Container 7XL (1280px)', value: '7xl' },
+      { label: 'Container 6XL (1152px)', value: '6xl' },
+      { label: 'Container 5XL (1024px)', value: '5xl' },
+    ],
+  },
+  {
+    key: 'paddingY',
+    label: 'Espaçamento Vertical (px)',
+    type: 'number',
+    tab: 'style',
+    min: 0,
+    max: 160,
+    step: 4,
+    defaultValue: 0,
+  },
+  {
+    key: 'paddingX',
+    label: 'Espaçamento Horizontal (px)',
+    type: 'number',
+    tab: 'style',
+    min: 0,
+    max: 96,
+    step: 4,
+    defaultValue: 0,
+  },
+];
+
+const BLOCK_META_SCHEMA: readonly SchemaField[] = [
+  {
+    key: 'customLabel',
+    label: 'Nome na Árvore de Camadas',
+    type: 'text',
+    tab: 'advanced',
+    placeholder: 'Ex: Hero Principal da Home',
+  },
+  {
+    key: 'anchorId',
+    label: 'ID Âncora (#id)',
+    type: 'text',
+    tab: 'advanced',
+    placeholder: 'Ex: ofertas-verao',
+    description: 'Permite rolar diretamente para esta seção via links #id.',
+  },
+  {
+    key: 'hidden',
+    label: 'Ocultar Seção na Página',
+    type: 'boolean',
+    tab: 'advanced',
+    description: 'Seções ocultas não são exibidas no Preview nem exportadas.',
+  },
+];
+
+export interface BuilderSidebarProps {
+  selectedBlock?: BlockData | null;
+  onUpdateBlock?: (id: string, newProps: Record<string, unknown>) => void;
+  onClose?: () => void;
 }
 
-interface BuilderSidebarProps {
-  selectedBlock: BlockData | null;
-  onUpdateBlock: (id: string, newProps: any) => void;
-  onClose: () => void;
-}
+const INSPECTOR_TABS: readonly {
+  id: InspectorTab;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+}[] = [
+  { id: 'content', label: 'Conteúdo', icon: Type },
+  { id: 'style', label: 'Estilo', icon: Paintbrush },
+  { id: 'advanced', label: 'Avançado', icon: Sliders },
+];
 
-// Recursive Field Renderer
-const FieldEditor = ({
-  propKey,
-  value,
-  onChange,
-  level = 0
-}: {
-  propKey: string;
-  value: any;
-  onChange: (newVal: any) => void;
-  level?: number;
-}) => {
-  const valueType = typeof value;
+export const BuilderSidebar = ({
+  selectedBlock: propSelectedBlock,
+  onUpdateBlock: propUpdateBlock,
+  onClose: propOnClose,
+}: BuilderSidebarProps) => {
+  const ctx = useOptionalBuilder();
+  const [fallbackTab, setFallbackTab] = useState<InspectorTab>('content');
 
-  // STRING
-  if (valueType === 'string') {
-    const isImage = value.startsWith('http') || propKey.toLowerCase().includes('image') || propKey.toLowerCase().includes('avatar');
-    
-    return (
-      <div className={cn("flex flex-col gap-1.5 mb-4", level > 0 && "mb-3")}>
-        <label className="text-xs font-medium text-zinc-400 capitalize">{propKey}</label>
-        {isImage ? (
-          <div className="flex flex-col gap-2">
-            {value && <img src={value} alt="Preview" className="w-full h-24 object-cover rounded-lg border border-white/10" />}
-            <input
-              type="text"
-              value={value}
-              placeholder="https://..."
-              onChange={(e) => onChange(e.target.value)}
-              className="w-full bg-zinc-900 border border-white/10 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all"
-            />
-          </div>
-        ) : (
-          <textarea
-            value={value}
-            onChange={(e) => onChange(e.target.value)}
-            className="w-full bg-zinc-900 border border-white/10 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all resize-y min-h-[40px]"
-          />
-        )}
-      </div>
-    );
-  }
-
-  // BOOLEAN
-  if (valueType === 'boolean') {
-    return (
-      <div className={cn("flex items-center justify-between mb-4", level > 0 && "mb-3")}>
-        <label className="text-xs font-medium text-zinc-400 capitalize">{propKey}</label>
-        <button
-          onClick={() => onChange(!value)}
-          className={`w-10 h-6 rounded-full p-1 transition-colors ${
-            value ? 'bg-emerald-500' : 'bg-zinc-800'
-          }`}
-        >
-          <div
-            className={`w-4 h-4 bg-white rounded-full transition-transform ${
-              value ? 'translate-x-4' : 'translate-x-0'
-            }`}
-          />
-        </button>
-      </div>
-    );
-  }
-
-  // NUMBER
-  if (valueType === 'number') {
-    return (
-      <div className={cn("flex flex-col gap-1.5 mb-4", level > 0 && "mb-3")}>
-        <label className="text-xs font-medium text-zinc-400 capitalize">{propKey}</label>
-        <input
-          type="number"
-          value={value}
-          onChange={(e) => onChange(Number(e.target.value))}
-          className="w-full bg-zinc-900 border border-white/10 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all"
-        />
-      </div>
-    );
-  }
-
-  // ARRAY
-  if (Array.isArray(value)) {
-    return (
-      <ArrayEditor
-        propKey={propKey}
-        items={value}
-        onChange={onChange}
-        level={level}
-      />
-    );
-  }
-
-  // OBJECT (Nested properties)
-  if (valueType === 'object' && value !== null) {
-    return (
-      <div className={cn("mb-4 p-3 bg-zinc-900/50 rounded-lg border border-white/5", level > 0 && "mb-3")}>
-        <label className="text-xs font-semibold text-emerald-400 capitalize mb-3 block">{propKey}</label>
-        {Object.entries(value).map(([k, v]) => (
-          <FieldEditor
-            key={k}
-            propKey={k}
-            value={v}
-            onChange={(newVal) => onChange({ ...value, [k]: newVal })}
-            level={level + 1}
-          />
-        ))}
-      </div>
-    );
-  }
-
-  return null;
-};
-
-// Specialized Editor for Arrays (Lists)
-const ArrayEditor = ({ propKey, items, onChange, level }: { propKey: string; items: any[]; onChange: (val: any) => void, level: number }) => {
-  const [expandedIndex, setExpandedIndex] = useState<number | null>(null);
-
-  const handleAddItem = () => {
-    // Clone the structure of the first item, or create empty object
-    let newItem = {};
-    if (items.length > 0) {
-      const template = items[0];
-      if (typeof template === 'object') {
-        newItem = Object.keys(template).reduce((acc, key) => {
-          acc[key] = typeof template[key] === 'string' ? '' : typeof template[key] === 'number' ? 0 : typeof template[key] === 'boolean' ? false : null;
-          // Generate new ID if needed
-          if (key === 'id') acc[key] = Math.random().toString(36).substr(2, 9);
-          return acc;
-        }, {} as any);
-      } else {
-        newItem = typeof template === 'string' ? '' : 0;
+  const selectedBlock: BuilderBlock | null = ctx
+    ? ctx.selectedBlock
+    : propSelectedBlock
+    ? {
+        id: propSelectedBlock.id,
+        type: propSelectedBlock.type,
+        props: (propSelectedBlock.props as Record<string, unknown>) ?? {},
       }
-    }
-    onChange([...items, newItem]);
-    setExpandedIndex(items.length); // Auto-expand new item
-  };
+    : null;
 
-  const handleRemoveItem = (index: number) => {
-    const newItems = [...items];
-    newItems.splice(index, 1);
-    onChange(newItems);
-    if (expandedIndex === index) setExpandedIndex(null);
-  };
-
-  const handleUpdateItem = (index: number, newVal: any) => {
-    const newItems = [...items];
-    newItems[index] = newVal;
-    onChange(newItems);
-  };
-
-  return (
-    <div className={cn("mb-4", level > 0 && "mb-3")}>
-      <label className="text-xs font-semibold text-emerald-400 capitalize mb-2 block">{propKey}</label>
-      
-      <div className="flex flex-col gap-2">
-        {items.map((item, index) => {
-          const isExpanded = expandedIndex === index;
-          // Try to find a good label for the item
-          const itemLabel = typeof item === 'object' 
-            ? (item.title || item.name || item.text || `Item ${index + 1}`) 
-            : item.toString();
-
-          return (
-            <div key={index} className="bg-zinc-900 border border-white/5 rounded-lg overflow-hidden transition-colors hover:border-white/10">
-              <div 
-                className="flex items-center justify-between p-2 cursor-pointer bg-zinc-900"
-                onClick={() => setExpandedIndex(isExpanded ? null : index)}
-              >
-                <div className="flex items-center gap-2 overflow-hidden">
-                  {isExpanded ? <ChevronDown className="w-3.5 h-3.5 text-zinc-500 shrink-0" /> : <ChevronRight className="w-3.5 h-3.5 text-zinc-500 shrink-0" />}
-                  <span className="text-xs text-zinc-300 truncate">{itemLabel}</span>
-                </div>
-                <button
-                  onClick={(e) => { e.stopPropagation(); handleRemoveItem(index); }}
-                  className="p-1 text-zinc-500 hover:text-red-400 hover:bg-red-500/10 rounded transition-colors"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              </div>
-
-              {isExpanded && (
-                <div className="p-3 bg-zinc-950/50 border-t border-white/5">
-                  {typeof item === 'object' ? (
-                    Object.entries(item).map(([k, v]) => (
-                      <FieldEditor
-                        key={k}
-                        propKey={k}
-                        value={v}
-                        onChange={(newVal) => handleUpdateItem(index, { ...item, [k]: newVal })}
-                        level={level + 1}
-                      />
-                    ))
-                  ) : (
-                    <FieldEditor
-                      propKey={`Value`}
-                      value={item}
-                      onChange={(newVal) => handleUpdateItem(index, newVal)}
-                      level={level + 1}
-                    />
-                  )}
-                </div>
-              )}
-            </div>
-          );
-        })}
-        
-        <button
-          onClick={handleAddItem}
-          className="flex items-center justify-center gap-2 w-full p-2 mt-1 border border-dashed border-white/20 rounded-lg text-xs font-medium text-emerald-400 hover:bg-emerald-500/10 hover:border-emerald-500/50 transition-all"
-        >
-          <Plus className="w-3.5 h-3.5" />
-          Add Item
-        </button>
-      </div>
-    </div>
-  );
-};
-
-
-export const BuilderSidebar = ({ selectedBlock, onUpdateBlock, onClose }: BuilderSidebarProps) => {
-  const [localProps, setLocalProps] = useState<any>({});
-  const [activeTab, setActiveTab] = useState<'content' | 'design'>('content');
-
-  useEffect(() => {
-    if (selectedBlock) {
-      setLocalProps(selectedBlock.props || {});
-    }
-  }, [selectedBlock]);
+  const activeTab = ctx ? ctx.inspectorTab : fallbackTab;
+  const setActiveTab = ctx ? ctx.setInspectorTab : setFallbackTab;
+  const onClose = propOnClose ?? (() => ctx?.setActiveBlockId(null));
 
   if (!selectedBlock) {
     return (
-      <div className="w-[340px] h-full bg-zinc-950 border-l border-white/10 p-6 flex flex-col items-center justify-center text-zinc-500">
-        <LayoutTemplate className="w-12 h-12 mb-4 opacity-20" />
-        <p className="text-sm text-center">Select a block on the canvas to edit.</p>
+      <div
+        className="w-[332px] h-full border-l p-6 flex flex-col items-center justify-center text-center"
+        style={{
+          backgroundColor: 'var(--studio-surface)',
+          borderColor: 'var(--studio-border)',
+          color: 'var(--studio-text-secondary)',
+        }}
+      >
+        <LayoutTemplate className="w-10 h-10 mb-3 opacity-30" />
+        <p className="text-xs font-medium">
+          Selecione um bloco no canvas para editar suas propriedades.
+        </p>
       </div>
     );
   }
 
-  const handlePropChange = (key: string, value: any) => {
-    const updatedProps = { ...localProps, [key]: value };
-    setLocalProps(updatedProps);
-    onUpdateBlock(selectedBlock.id, updatedProps);
+  const schema = getBlockSchema(selectedBlock.type);
+  const props = selectedBlock.props || {};
+  const wrapperStyle: BlockWrapperStyle = selectedBlock.wrapperStyle ?? {};
+
+  const linkedSymbol =
+    selectedBlock.symbolId && ctx
+      ? ctx.symbols.find((s) => s.id === selectedBlock.symbolId) ?? null
+      : null;
+  const linkedInstanceCount =
+    selectedBlock.symbolId && ctx
+      ? ctx.blocks.filter((b) => b.symbolId === selectedBlock.symbolId).length
+      : 0;
+
+  const handlePropChange = (key: string, value: unknown) => {
+    const nextProps = { ...props, [key]: value };
+    if (ctx) {
+      ctx.updateBlockProps(
+        selectedBlock.id,
+        nextProps,
+        `inspector:${selectedBlock.id}:${key}`
+      );
+    } else {
+      propUpdateBlock?.(selectedBlock.id, nextProps);
+    }
   };
 
+  const handleWrapperStyleChange = (key: string, value: unknown) => {
+    if (!ctx) return;
+    const nextWrapper: BlockWrapperStyle = {
+      ...wrapperStyle,
+      [key]: value,
+    };
+    ctx.updateBlockMeta(
+      selectedBlock.id,
+      { wrapperStyle: nextWrapper },
+      `wrapper:${selectedBlock.id}:${key}`
+    );
+  };
+
+  const handleMetaChange = (key: string, value: unknown) => {
+    if (!ctx) return;
+    if (key === 'customLabel') {
+      ctx.updateBlockMeta(
+        selectedBlock.id,
+        { customLabel: typeof value === 'string' ? value : '' },
+        `meta:${selectedBlock.id}:label`
+      );
+    } else if (key === 'hidden') {
+      ctx.updateBlockMeta(selectedBlock.id, { hidden: Boolean(value) });
+    } else if (key === 'anchorId') {
+      ctx.updateBlockMeta(
+        selectedBlock.id,
+        {
+          wrapperStyle: {
+            ...wrapperStyle,
+            anchorId: typeof value === 'string' ? value : undefined,
+          },
+        },
+        `meta:${selectedBlock.id}:anchor`
+      );
+    }
+  };
+
+  const contentFields = schema.fields.filter((f) => f.tab === 'content');
+  const styleFields = schema.fields.filter((f) => f.tab === 'style');
+  const advancedFields = schema.fields.filter((f) => f.tab === 'advanced');
+
+  const knownKeys = new Set(schema.fields.map((f) => f.key));
+  const extraProps = Object.entries(props).filter(
+    ([key, val]) => !knownKeys.has(key) && typeof val === 'string'
+  );
+
+  const focusedFieldKey =
+    ctx?.focusedFieldRequest?.blockId === selectedBlock.id
+      ? ctx.focusedFieldRequest.fieldKey
+      : null;
+  const focusNonce = ctx?.focusedFieldRequest?.nonce;
+
   return (
-    <div className="w-[340px] h-full bg-zinc-950 border-l border-white/10 flex flex-col">
-      {/* Header */}
-      <div className="flex flex-col border-b border-white/10">
-        <div className="flex items-center justify-between p-4 pb-2">
-          <div>
-            <h3 className="text-sm font-semibold text-white">Editor</h3>
-            <p className="text-xs text-emerald-400">{selectedBlock.type}</p>
+    <aside
+      className="w-[332px] h-full border-l flex flex-col"
+      style={{
+        backgroundColor: 'var(--studio-surface)',
+        borderColor: 'var(--studio-border)',
+        color: 'var(--studio-text-primary)',
+      }}
+    >
+      {/* Inspector Header */}
+      <div
+        className="flex flex-col border-b"
+        style={{ borderColor: 'var(--studio-border)' }}
+      >
+        <div className="flex items-center justify-between px-4 pt-3.5 pb-2.5">
+          <div className="min-w-0">
+            <h3 className="text-sm font-semibold truncate">
+              {selectedBlock.customLabel || schema.label}
+            </h3>
+            <p
+              className="text-[11px] font-medium"
+              style={{ color: 'var(--studio-accent-text)' }}
+            >
+              {selectedBlock.type}
+            </p>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="p-1.5 hover:bg-white/10 rounded-md text-zinc-400 hover:text-white transition-colors"
+            className="p-1.5 rounded-lg hover:bg-black/5 transition-colors cursor-pointer"
+            style={{ color: 'var(--studio-text-secondary)' }}
+            title="Fechar inspetor"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Tabs */}
-        <div className="flex px-4 gap-4 mt-2">
-          <button
-            onClick={() => setActiveTab('content')}
-            className={cn(
-              "text-xs font-medium pb-2 border-b-2 transition-colors",
-              activeTab === 'content' ? "border-emerald-500 text-emerald-400" : "border-transparent text-zinc-500 hover:text-zinc-300"
-            )}
+        {/* Linked Symbol Banner */}
+        {selectedBlock.symbolId && ctx && (
+          <div
+            className="mx-3 mb-2.5 px-3 py-2 rounded-xl border flex items-center justify-between gap-2"
+            style={{
+              backgroundColor: 'var(--studio-accent-soft)',
+              borderColor: 'var(--studio-accent)',
+            }}
           >
-            Conteúdo
-          </button>
-          <button
-            onClick={() => setActiveTab('design')}
-            className={cn(
-              "text-xs font-medium pb-2 border-b-2 transition-colors flex items-center gap-1.5",
-              activeTab === 'design' ? "border-emerald-500 text-emerald-400" : "border-transparent text-zinc-500 hover:text-zinc-300"
-            )}
-          >
-            Estilo <Settings2 className="w-3 h-3" />
-          </button>
+            <div className="flex items-center gap-2 min-w-0">
+              <Link2
+                className="w-3.5 h-3.5 shrink-0"
+                style={{ color: 'var(--studio-accent-text)' }}
+              />
+              <div className="min-w-0">
+                <p
+                  className="text-[11px] font-semibold truncate"
+                  style={{ color: 'var(--studio-accent-text)' }}
+                >
+                  {linkedSymbol ? linkedSymbol.name : 'Símbolo Vinculado'}
+                </p>
+                <p
+                  className="text-[10px]"
+                  style={{ color: 'var(--studio-text-secondary)' }}
+                >
+                  Sincronizado em {linkedInstanceCount} instância(s)
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => ctx.detachSymbol(selectedBlock.id)}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[10px] font-semibold shrink-0 cursor-pointer"
+              style={{
+                backgroundColor: 'var(--studio-surface)',
+                borderColor: 'var(--studio-border)',
+                color: 'var(--studio-text-primary)',
+              }}
+              title="Desvincular instância"
+            >
+              <Unlink className="w-3 h-3" />
+              <span>Desvincular</span>
+            </button>
+          </div>
+        )}
+
+        {/* 3 Schema Tabs: Conteúdo | Estilo | Avançado */}
+        <div className="grid grid-cols-3 px-3 gap-1">
+          {INSPECTOR_TABS.map((tab) => {
+            const Icon = tab.icon;
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className="flex items-center justify-center gap-1.5 text-xs font-medium py-2 border-b-2 transition-colors cursor-pointer"
+                style={
+                  active
+                    ? {
+                        borderColor: 'var(--studio-accent)',
+                        color: 'var(--studio-accent-text)',
+                      }
+                    : {
+                        borderColor: 'transparent',
+                        color: 'var(--studio-text-secondary)',
+                      }
+                }
+              >
+                <Icon className="w-3.5 h-3.5" />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
-      {/* Body */}
-      <div className="flex-1 overflow-y-auto p-4 custom-scrollbar">
-        {activeTab === 'content' ? (
-          <div className="animate-in fade-in slide-in-from-right-4 duration-300">
-            {Object.entries(localProps).map(([key, value]) => {
-              // Ignore standard classNames from content tab, they go to design tab or are hidden
-              if (key === 'className') return null;
-              
-              return (
-                <FieldEditor
-                  key={key}
-                  propKey={key}
-                  value={value}
-                  onChange={(val) => handlePropChange(key, val)}
+      {/* Schema Fields Body */}
+      <div className="flex-1 overflow-y-auto p-4 studio-scrollbar flex flex-col gap-4">
+        {activeTab === 'content' && (
+          <>
+            {contentFields.length === 0 ? (
+              <p
+                className="text-xs text-center py-8"
+                style={{ color: 'var(--studio-text-muted)' }}
+              >
+                Este bloco não possui campos de conteúdo.
+              </p>
+            ) : (
+              contentFields.map((field) => (
+                <SchemaFieldRenderer
+                  key={field.key}
+                  field={field}
+                  value={props[field.key]}
+                  onChange={(val) => handlePropChange(field.key, val)}
+                  focusedFieldKey={focusedFieldKey}
+                  focusNonce={focusNonce}
                 />
-              );
-            })}
-          </div>
-        ) : (
-          <div className="animate-in fade-in slide-in-from-left-4 duration-300 flex flex-col gap-6">
-            <div className="p-4 bg-zinc-900/50 rounded-xl border border-white/5 text-center">
-               <Settings2 className="w-8 h-8 text-zinc-600 mx-auto mb-3" />
-               <h4 className="text-sm font-medium text-white mb-1">Controles de Estilo</h4>
-               <p className="text-xs text-zinc-500">
-                 Os ajustes visuais globais (Cores, Espaçamentos) para este bloco específico podem ser customizados aqui (Feature em desenvolvimento).
-               </p>
-            </div>
-            
-            {/* Example Design Control */}
-            <div className="flex flex-col gap-2">
-              <label className="text-xs font-medium text-zinc-400">Classes Adicionais (Tailwind)</label>
-              <input
-                type="text"
-                value={localProps.className || ''}
-                placeholder="Ex: bg-red-500 pt-20"
-                onChange={(e) => handlePropChange('className', e.target.value)}
-                className="w-full bg-zinc-900 border border-white/10 rounded-lg px-3 py-2 text-xs font-mono text-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all"
+              ))
+            )}
+          </>
+        )}
+
+        {activeTab === 'style' && (
+          <>
+            {styleFields.length > 0 && (
+              <div className="flex flex-col gap-4">
+                <span
+                  className="text-[11px] font-semibold uppercase tracking-wider"
+                  style={{ color: 'var(--studio-accent-text)' }}
+                >
+                  Aparência do Bloco
+                </span>
+                {styleFields.map((field) => (
+                  <SchemaFieldRenderer
+                    key={field.key}
+                    field={field}
+                    value={props[field.key]}
+                    onChange={(val) => handlePropChange(field.key, val)}
+                    focusedFieldKey={focusedFieldKey}
+                    focusNonce={focusNonce}
+                  />
+                ))}
+              </div>
+            )}
+
+            {ctx && (
+              <div
+                className="flex flex-col gap-4 pt-3 border-t"
+                style={{ borderColor: 'var(--studio-border)' }}
+              >
+                <span
+                  className="text-[11px] font-semibold uppercase tracking-wider"
+                  style={{ color: 'var(--studio-accent-text)' }}
+                >
+                  Container da Seção
+                </span>
+                {WRAPPER_STYLE_SCHEMA.map((field) => (
+                  <SchemaFieldRenderer
+                    key={field.key}
+                    field={field}
+                    value={
+                      wrapperStyle[field.key as keyof BlockWrapperStyle]
+                    }
+                    onChange={(val) => handleWrapperStyleChange(field.key, val)}
+                  />
+                ))}
+              </div>
+            )}
+          </>
+        )}
+
+        {activeTab === 'advanced' && (
+          <>
+            {advancedFields.map((field) => (
+              <SchemaFieldRenderer
+                key={field.key}
+                field={field}
+                value={props[field.key]}
+                onChange={(val) => handlePropChange(field.key, val)}
+                focusedFieldKey={focusedFieldKey}
+                focusNonce={focusNonce}
               />
-              <p className="text-[10px] text-zinc-500">Adicione classes utilitárias para sobrescrever o estilo padrão.</p>
-            </div>
-          </div>
+            ))}
+
+            {ctx && (
+              <div
+                className="flex flex-col gap-4 pt-3 border-t"
+                style={{ borderColor: 'var(--studio-border)' }}
+              >
+                <span
+                  className="text-[11px] font-semibold uppercase tracking-wider"
+                  style={{ color: 'var(--studio-accent-text)' }}
+                >
+                  Configurações da Seção
+                </span>
+                {BLOCK_META_SCHEMA.map((field) => {
+                  const val =
+                    field.key === 'customLabel'
+                      ? selectedBlock.customLabel ?? ''
+                      : field.key === 'hidden'
+                      ? Boolean(selectedBlock.hidden)
+                      : wrapperStyle.anchorId ?? '';
+                  return (
+                    <SchemaFieldRenderer
+                      key={field.key}
+                      field={field}
+                      value={val}
+                      onChange={(nextVal) => handleMetaChange(field.key, nextVal)}
+                    />
+                  );
+                })}
+              </div>
+            )}
+
+            {extraProps.length > 0 && (
+              <div
+                className="flex flex-col gap-3 pt-3 border-t"
+                style={{ borderColor: 'var(--studio-border)' }}
+              >
+                <span
+                  className="text-[11px] font-semibold uppercase tracking-wider"
+                  style={{ color: 'var(--studio-text-secondary)' }}
+                >
+                  Propriedades Legadas / Extras
+                </span>
+                {extraProps.map(([key, val]) => (
+                  <SchemaFieldRenderer
+                    key={key}
+                    field={{
+                      key,
+                      label: key,
+                      type: 'text',
+                      tab: 'advanced',
+                    }}
+                    value={val}
+                    onChange={(nextVal) => handlePropChange(key, nextVal)}
+                  />
+                ))}
+              </div>
+            )}
+          </>
         )}
       </div>
-      
-      <style>{`
-        .custom-scrollbar::-webkit-scrollbar { width: 6px; }
-        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
-        .custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.1); border-radius: 10px; }
-        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.2); }
-      `}</style>
-    </div>
+    </aside>
   );
 };
