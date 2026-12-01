@@ -81,7 +81,8 @@ export type BlockCategory =
   | 'Layout & Hero'
   | 'Social Proof'
   | 'Conversion'
-  | 'CMS & Dinâmico';
+  | 'CMS & Dinâmico'
+  | 'Plugins';
 
 export interface BlockChildrenConfig {
   propKey: string;

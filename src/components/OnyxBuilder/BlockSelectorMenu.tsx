@@ -4,17 +4,20 @@ import {
   Database,
   LayoutGrid,
   MessageSquare,
+  Puzzle,
   ShoppingBag,
   Sparkles,
   X,
 } from 'lucide-react';
 import type { BuilderBlockType } from './store/types';
+import { useOptionalBuilder } from './store/BuilderContext';
 import {
   BLOCK_CATEGORIES,
-  BLOCK_REGISTRY_LIST,
+  getAllBlockSchemas,
   getDefaultPropsForBlock,
 } from './registry/blockRegistry';
 import type { BlockCategory } from './registry/schemaTypes';
+import { useRegisteredPlugins } from './plugins/pluginRegistry';
 
 export { getDefaultPropsForBlock };
 
@@ -27,13 +30,8 @@ const CATEGORY_ICONS: Record<
   'Social Proof': MessageSquare,
   Conversion: Sparkles,
   'CMS & Dinâmico': Database,
+  Plugins: Puzzle,
 };
-
-const BLOCK_GROUPS = BLOCK_CATEGORIES.map((category) => ({
-  category,
-  icon: CATEGORY_ICONS[category],
-  blocks: BLOCK_REGISTRY_LIST.filter((b) => b.category === category),
-}));
 
 export interface BlockSelectorMenuProps {
   isOpen: boolean;
@@ -46,6 +44,16 @@ export const BlockSelectorMenu = ({
   onClose,
   onSelectBlock,
 }: BlockSelectorMenuProps) => {
+  const ctx = useOptionalBuilder();
+  useRegisteredPlugins();
+  const allSchemas = getAllBlockSchemas(ctx?.enabledPluginIds);
+
+  const blockGroups = BLOCK_CATEGORIES.map((category) => ({
+    category,
+    icon: CATEGORY_ICONS[category],
+    blocks: allSchemas.filter((b) => b.category === category),
+  })).filter((g) => g.blocks.length > 0);
+
   return (
     <AnimatePresence>
       {isOpen && (
@@ -80,7 +88,7 @@ export const BlockSelectorMenu = ({
                   className="text-xs"
                   style={{ color: 'var(--studio-text-secondary)' }}
                 >
-                  Escolha um componente Onyx UI ou bloco CMS para inserir na página
+                  Escolha um componente Onyx UI, bloco CMS ou extensão de plugin
                 </p>
               </div>
               <button
@@ -96,7 +104,7 @@ export const BlockSelectorMenu = ({
             {/* Content */}
             <div className="p-5 overflow-y-auto studio-scrollbar flex-1">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {BLOCK_GROUPS.map((group) => {
+                {blockGroups.map((group) => {
                   const Icon = group.icon;
                   return (
                     <div key={group.category} className="flex flex-col gap-3">

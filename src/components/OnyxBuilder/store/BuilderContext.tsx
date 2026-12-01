@@ -13,6 +13,7 @@ import {
   deepClone,
   fromInitialBlocks,
   generateBuilderId,
+  type BlockVariant,
   type BlockWrapperStyle,
   type BuilderBlock,
   type BuilderBlockType,
@@ -20,6 +21,7 @@ import {
   type InspectorTab,
   type LeftPanelTab,
   type PageSnapshot,
+  type PreviewVariantMode,
   type ReusableSymbol,
   type SiteThemeTokens,
   type StudioTheme,
@@ -47,6 +49,7 @@ import {
   type GlobalSlotKey,
   type MediaAsset,
   type PageKind,
+  type PageRelease,
   type PageSeoMetadata,
   type PreviewSource,
 } from '../cms/types';
@@ -57,6 +60,15 @@ import {
 } from '../cms/localRepository';
 import { createSeedCmsProject } from '../cms/seedData';
 import { processUploadedImageFile } from '../cms/mediaUtils';
+import type {
+  PropLoaderBinding,
+  RestApiLoaderConfig,
+  RestLoaderCacheEntry,
+} from '../loaders/types';
+import {
+  buildRestLoaderCacheKey,
+  fetchRestApiLoader,
+} from '../loaders/loaderEngine';
 
 const STUDIO_THEME_STORAGE_KEY = 'onyx-builder:studio-theme';
 
@@ -133,6 +145,29 @@ type HistoryAction =
   | { type: 'DELETE_SYMBOL'; symbolId: string }
   | { type: 'UPDATE_SITE_THEME'; patch: Partial<SiteThemeTokens> }
   | { type: 'RESET_SITE_THEME' }
+  | {
+      type: 'UPDATE_BLOCK_LOADER';
+      blockId: string;
+      propKey: string;
+      binding: PropLoaderBinding | null;
+    }
+  | { type: 'ENABLE_BLOCK_VARIANTS'; blockId: string }
+  | { type: 'ADD_BLOCK_VARIANT'; blockId: string; name?: string }
+  | { type: 'SELECT_BLOCK_VARIANT'; blockId: string; variantId: string }
+  | {
+      type: 'UPDATE_BLOCK_VARIANT_META';
+      blockId: string;
+      variantId: string;
+      patch: { name?: string; trafficPercent?: number };
+    }
+  | { type: 'DELETE_BLOCK_VARIANT'; blockId: string; variantId: string }
+  | { type: 'BALANCE_BLOCK_VARIANTS'; blockId: string }
+  | {
+      type: 'APPLY_GENERATED_BLOCKS';
+      blocks: BuilderBlock[];
+      mode: 'append' | 'replace';
+    }
+  | { type: 'REPLACE_PAGE_BLOCKS'; blocks: BuilderBlock[] }
   | { type: 'UNDO' }
   | { type: 'REDO' };
 
@@ -145,9 +180,16 @@ type CmsStoreAction =
   | { type: 'UPDATE_PAGE_META'; pageId: string; patch: UpdatePageMetaPatch }
   | { type: 'UPDATE_PAGE_SEO'; pageId: string; patch: Partial<PageSeoMetadata> }
   | { type: 'DELETE_PAGE'; pageId: string }
-  | { type: 'PUBLISH_PAGE'; pageId: string }
+  | { type: 'PUBLISH_PAGE'; pageId: string; note?: string }
   | { type: 'UNPUBLISH_PAGE'; pageId: string }
   | { type: 'DISCARD_DRAFT'; pageId: string }
+  | { type: 'ROLLBACK_RELEASE'; releaseId: string }
+  | { type: 'TOGGLE_PLUGIN'; pluginId: string }
+  | {
+      type: 'UPDATE_PLUGIN_SETTINGS';
+      pluginId: string;
+      settings: Record<string, unknown>;
+    }
   | {
       type: 'UPDATE_GLOBAL_SLOT';
       slot: GlobalSlotKey;
@@ -164,6 +206,39 @@ type CmsStoreAction =
 function blocksDiffer(a: BuilderBlock[], b: BuilderBlock[] | null): boolean {
   if (!b) return true;
   return JSON.stringify(a) !== JSON.stringify(b);
+}
+
+function syncActiveVariant(block: BuilderBlock): BuilderBlock {
+  if (!block.variants || block.variants.length === 0) return block;
+  const activeId = block.activeVariantId ?? block.variants[0].id;
+  return {
+    ...block,
+    activeVariantId: activeId,
+    variants: block.variants.map((v) =>
+      v.id === activeId
+        ? {
+            ...v,
+            props: deepClone(block.props),
+            ...(block.wrapperStyle
+              ? { wrapperStyle: deepClone(block.wrapperStyle) }
+              : { wrapperStyle: undefined }),
+            ...(block.loaders
+              ? { loaders: deepClone(block.loaders) }
+              : { loaders: undefined }),
+          }
+        : v
+    ),
+  };
+}
+
+function balanceVariantPercents(variants: BlockVariant[]): BlockVariant[] {
+  if (variants.length === 0) return variants;
+  const base = Math.floor(100 / variants.length);
+  const remainder = 100 - base * variants.length;
+  return variants.map((v, idx) => ({
+    ...v,
+    trafficPercent: base + (idx === 0 ? remainder : 0),
+  }));
 }
 
 function reduceHistory(
@@ -199,10 +274,10 @@ function reduceHistory(
 
       const nextBlocks = present.blocks.map((block) => {
         if (block.id === action.id) {
-          return { ...block, props: updatedProps };
+          return syncActiveVariant({ ...block, props: updatedProps });
         }
         if (linkedSymbolId && block.symbolId === linkedSymbolId) {
-          return { ...block, props: deepClone(updatedProps) };
+          return syncActiveVariant({ ...block, props: deepClone(updatedProps) });
         }
         return block;
       });
@@ -231,7 +306,7 @@ function reduceHistory(
 
       const nextBlocks = present.blocks.map((block) => {
         if (block.id === action.id) {
-          return {
+          return syncActiveVariant({
             ...block,
             ...(action.patch.hidden !== undefined
               ? { hidden: action.patch.hidden }
@@ -242,13 +317,13 @@ function reduceHistory(
             ...(hasWrapperStylePatch
               ? { wrapperStyle: deepClone(action.patch.wrapperStyle) }
               : {}),
-          };
+          });
         }
         if (linkedSymbolId && block.symbolId === linkedSymbolId && hasWrapperStylePatch) {
-          return {
+          return syncActiveVariant({
             ...block,
             wrapperStyle: deepClone(action.patch.wrapperStyle),
-          };
+          });
         }
         return block;
       });
@@ -414,6 +489,193 @@ function reduceHistory(
       return pushHistory(state, {
         ...present,
         siteTheme: { ...DEFAULT_SITE_THEME },
+      });
+
+    case 'UPDATE_BLOCK_LOADER': {
+      const nextBlocks = present.blocks.map((block) => {
+        if (block.id !== action.blockId) return block;
+        const currentLoaders = { ...block.loaders };
+        if (action.binding === null) {
+          delete currentLoaders[action.propKey];
+        } else {
+          currentLoaders[action.propKey] = deepClone(action.binding);
+        }
+        const hasAny = Object.keys(currentLoaders).length > 0;
+        return syncActiveVariant({
+          ...block,
+          loaders: hasAny ? currentLoaders : undefined,
+        });
+      });
+      return pushHistory(state, { ...present, blocks: nextBlocks });
+    }
+
+    case 'ENABLE_BLOCK_VARIANTS': {
+      const nextBlocks = present.blocks.map((block) => {
+        if (block.id !== action.blockId) return block;
+        if (block.variants && block.variants.length >= 2) return block;
+        const varA: BlockVariant = {
+          id: generateBuilderId('var'),
+          name: 'Variante A',
+          trafficPercent: 50,
+          props: deepClone(block.props),
+          ...(block.wrapperStyle
+            ? { wrapperStyle: deepClone(block.wrapperStyle) }
+            : {}),
+          ...(block.loaders ? { loaders: deepClone(block.loaders) } : {}),
+        };
+        const varB: BlockVariant = {
+          id: generateBuilderId('var'),
+          name: 'Variante B',
+          trafficPercent: 50,
+          props: deepClone(block.props),
+          ...(block.wrapperStyle
+            ? { wrapperStyle: deepClone(block.wrapperStyle) }
+            : {}),
+          ...(block.loaders ? { loaders: deepClone(block.loaders) } : {}),
+        };
+        return {
+          ...block,
+          variants: [varA, varB],
+          activeVariantId: varB.id,
+        };
+      });
+      return pushHistory(state, { ...present, blocks: nextBlocks });
+    }
+
+    case 'ADD_BLOCK_VARIANT': {
+      const nextBlocks = present.blocks.map((block) => {
+        if (block.id !== action.blockId) return block;
+        const existing = block.variants ?? [];
+        const letter = String.fromCharCode(65 + existing.length);
+        const newVar: BlockVariant = {
+          id: generateBuilderId('var'),
+          name: action.name?.trim() || `Variante ${letter}`,
+          trafficPercent: 0,
+          props: deepClone(block.props),
+          ...(block.wrapperStyle
+            ? { wrapperStyle: deepClone(block.wrapperStyle) }
+            : {}),
+          ...(block.loaders ? { loaders: deepClone(block.loaders) } : {}),
+        };
+        const balanced = balanceVariantPercents([...existing, newVar]);
+        return {
+          ...block,
+          variants: balanced,
+          activeVariantId: newVar.id,
+        };
+      });
+      return pushHistory(state, { ...present, blocks: nextBlocks });
+    }
+
+    case 'SELECT_BLOCK_VARIANT': {
+      const nextBlocks = present.blocks.map((block) => {
+        if (block.id !== action.blockId || !block.variants) return block;
+        const synced = syncActiveVariant(block);
+        const target = synced.variants?.find((v) => v.id === action.variantId);
+        if (!target) return synced;
+        return {
+          ...synced,
+          activeVariantId: target.id,
+          props: deepClone(target.props),
+          wrapperStyle: target.wrapperStyle
+            ? deepClone(target.wrapperStyle)
+            : undefined,
+          loaders: target.loaders ? deepClone(target.loaders) : undefined,
+        };
+      });
+      return pushHistory(state, { ...present, blocks: nextBlocks });
+    }
+
+    case 'UPDATE_BLOCK_VARIANT_META': {
+      const nextBlocks = present.blocks.map((block) => {
+        if (block.id !== action.blockId || !block.variants) return block;
+        return {
+          ...block,
+          variants: block.variants.map((v) =>
+            v.id === action.variantId
+              ? {
+                  ...v,
+                  ...(action.patch.name !== undefined
+                    ? { name: action.patch.name }
+                    : {}),
+                  ...(action.patch.trafficPercent !== undefined
+                    ? {
+                        trafficPercent: Math.max(
+                          0,
+                          Math.min(100, action.patch.trafficPercent)
+                        ),
+                      }
+                    : {}),
+                }
+              : v
+          ),
+        };
+      });
+      return pushHistory(state, { ...present, blocks: nextBlocks });
+    }
+
+    case 'DELETE_BLOCK_VARIANT': {
+      const nextBlocks = present.blocks.map((block) => {
+        if (block.id !== action.blockId || !block.variants) return block;
+        const remaining = block.variants.filter((v) => v.id !== action.variantId);
+        if (remaining.length <= 1) {
+          const keeper = remaining[0];
+          return {
+            ...block,
+            variants: undefined,
+            activeVariantId: undefined,
+            ...(keeper
+              ? {
+                  props: deepClone(keeper.props),
+                  wrapperStyle: keeper.wrapperStyle
+                    ? deepClone(keeper.wrapperStyle)
+                    : undefined,
+                  loaders: keeper.loaders ? deepClone(keeper.loaders) : undefined,
+                }
+              : {}),
+          };
+        }
+        const balanced = balanceVariantPercents(remaining);
+        const nextActive =
+          block.activeVariantId === action.variantId
+            ? balanced[0]
+            : balanced.find((v) => v.id === block.activeVariantId) ?? balanced[0];
+        return {
+          ...block,
+          variants: balanced,
+          activeVariantId: nextActive.id,
+          props: deepClone(nextActive.props),
+          wrapperStyle: nextActive.wrapperStyle
+            ? deepClone(nextActive.wrapperStyle)
+            : undefined,
+          loaders: nextActive.loaders ? deepClone(nextActive.loaders) : undefined,
+        };
+      });
+      return pushHistory(state, { ...present, blocks: nextBlocks });
+    }
+
+    case 'BALANCE_BLOCK_VARIANTS': {
+      const nextBlocks = present.blocks.map((block) => {
+        if (block.id !== action.blockId || !block.variants) return block;
+        return {
+          ...block,
+          variants: balanceVariantPercents(block.variants),
+        };
+      });
+      return pushHistory(state, { ...present, blocks: nextBlocks });
+    }
+
+    case 'APPLY_GENERATED_BLOCKS': {
+      const cloned = deepClone(action.blocks);
+      const nextBlocks =
+        action.mode === 'replace' ? cloned : [...present.blocks, ...cloned];
+      return pushHistory(state, { ...present, blocks: nextBlocks });
+    }
+
+    case 'REPLACE_PAGE_BLOCKS':
+      return pushHistory(state, {
+        ...present,
+        blocks: deepClone(action.blocks),
       });
 
     case 'UNDO':
@@ -649,6 +911,30 @@ function cmsReducer(state: CmsEditorState, action: CmsStoreAction): CmsEditorSta
 
     case 'PUBLISH_PAGE': {
       const now = new Date().toISOString();
+      const targetPage = state.project.pages.find((p) => p.id === action.pageId);
+      if (!targetPage) return state;
+
+      const existingReleases = state.project.releases.filter(
+        (r) => r.pageId === action.pageId
+      );
+      const nextVersionNumber =
+        existingReleases.reduce(
+          (max, rel) => Math.max(max, rel.versionNumber),
+          0
+        ) + 1;
+
+      const newRelease: PageRelease = {
+        id: generateBuilderId('rel'),
+        pageId: action.pageId,
+        versionNumber: nextVersionNumber,
+        note:
+          action.note?.trim() ||
+          `Publicação v${nextVersionNumber} (${targetPage.title})`,
+        publishedAt: now,
+        snapshot: deepClone(targetPage.draftContent),
+        seoSnapshot: deepClone(targetPage.seo),
+      };
+
       const nextPages = state.project.pages.map((p) =>
         p.id === action.pageId
           ? {
@@ -666,9 +952,83 @@ function cmsReducer(state: CmsEditorState, action: CmsStoreAction): CmsEditorSta
         project: {
           ...state.project,
           pages: nextPages,
+          releases: [newRelease, ...state.project.releases],
         },
       };
     }
+
+    case 'ROLLBACK_RELEASE': {
+      const release = state.project.releases.find(
+        (r) => r.id === action.releaseId
+      );
+      if (!release) return state;
+      const targetPage = state.project.pages.find(
+        (p) => p.id === release.pageId
+      );
+      if (!targetPage) return state;
+
+      const restoredBlocks = deepClone(release.snapshot);
+      const restoredSeo = deepClone(release.seoSnapshot);
+      const now = new Date().toISOString();
+
+      const nextPages = state.project.pages.map((p) =>
+        p.id === targetPage.id
+          ? {
+              ...p,
+              draftContent: restoredBlocks,
+              seo: restoredSeo,
+              hasUnpublishedChanges: blocksDiffer(
+                restoredBlocks,
+                p.publishedContent
+              ),
+              updatedAt: now,
+            }
+          : p
+      );
+
+      const nextHistory =
+        state.activePageId === targetPage.id
+          ? pushHistory(state.history, {
+              ...state.history.present,
+              blocks: deepClone(restoredBlocks),
+            })
+          : state.history;
+
+      return {
+        ...state,
+        history: nextHistory,
+        project: {
+          ...state.project,
+          pages: nextPages,
+        },
+      };
+    }
+
+    case 'TOGGLE_PLUGIN': {
+      const exists = state.project.enabledPluginIds.includes(action.pluginId);
+      const nextIds = exists
+        ? state.project.enabledPluginIds.filter((id) => id !== action.pluginId)
+        : [...state.project.enabledPluginIds, action.pluginId];
+      return {
+        ...state,
+        project: {
+          ...state.project,
+          enabledPluginIds: nextIds,
+        },
+      };
+    }
+
+    case 'UPDATE_PLUGIN_SETTINGS':
+      return {
+        ...state,
+        project: {
+          ...state.project,
+          pluginSettings: {
+            ...state.project.pluginSettings,
+            [action.pluginId]: deepClone(action.settings),
+          },
+        },
+      };
 
     case 'UNPUBLISH_PAGE': {
       const now = new Date().toISOString();
@@ -874,10 +1234,61 @@ export interface BuilderContextValue {
   updatePageMeta: (pageId: string, patch: UpdatePageMetaPatch) => void;
   updatePageSeo: (pageId: string, patch: Partial<PageSeoMetadata>) => void;
   deletePage: (pageId: string) => void;
-  publishActivePage: () => CmsPage | null;
-  publishPage: (pageId: string) => CmsPage | null;
+  publishActivePage: (note?: string) => CmsPage | null;
+  publishPage: (pageId: string, note?: string) => CmsPage | null;
   unpublishPage: (pageId: string) => void;
   discardDraftChanges: (pageId: string) => void;
+
+  // Releases & Rollback
+  releases: PageRelease[];
+  activePageReleases: PageRelease[];
+  rollbackToRelease: (releaseId: string) => void;
+  isReleasesModalOpen: boolean;
+  setIsReleasesModalOpen: (open: boolean) => void;
+
+  // Data Loaders
+  restLoaderCache: Record<string, RestLoaderCacheEntry>;
+  updateBlockLoader: (
+    blockId: string,
+    propKey: string,
+    binding: PropLoaderBinding | null
+  ) => void;
+  refreshRestLoader: (config: RestApiLoaderConfig) => Promise<void>;
+
+  // A/B Variants
+  enableBlockVariants: (blockId: string) => void;
+  addBlockVariant: (blockId: string, name?: string) => void;
+  selectBlockVariant: (blockId: string, variantId: string) => void;
+  updateBlockVariantMeta: (
+    blockId: string,
+    variantId: string,
+    patch: { name?: string; trafficPercent?: number }
+  ) => void;
+  deleteBlockVariant: (blockId: string, variantId: string) => void;
+  balanceBlockVariants: (blockId: string) => void;
+  previewVariantMode: PreviewVariantMode;
+  setPreviewVariantMode: (mode: PreviewVariantMode) => void;
+  previewWeightedSeed: number;
+  rerollPreviewVariants: () => void;
+
+  // Plugins
+  enabledPluginIds: string[];
+  pluginSettings: Record<string, Record<string, unknown>>;
+  togglePlugin: (pluginId: string) => void;
+  updatePluginSettings: (
+    pluginId: string,
+    settings: Record<string, unknown>
+  ) => void;
+  isPluginsModalOpen: boolean;
+  setIsPluginsModalOpen: (open: boolean) => void;
+
+  // AI Copilot
+  isAiCopilotOpen: boolean;
+  setIsAiCopilotOpen: (open: boolean) => void;
+  applyGeneratedBlocks: (
+    newBlocks: BuilderBlock[],
+    mode: 'append' | 'replace'
+  ) => void;
 
   // Global Header & Footer
   globalHeader: GlobalLayoutSlot;
@@ -1070,6 +1481,17 @@ export const BuilderProvider = ({
   const [isJsonModalOpen, setIsJsonModalOpen] = useState(false);
   const [isPagesModalOpen, setIsPagesModalOpen] = useState(false);
   const [isCollectionsModalOpen, setIsCollectionsModalOpen] = useState(false);
+  const [isReleasesModalOpen, setIsReleasesModalOpen] = useState(false);
+  const [isPluginsModalOpen, setIsPluginsModalOpen] = useState(false);
+  const [isAiCopilotOpen, setIsAiCopilotOpen] = useState(false);
+  const [previewVariantMode, setPreviewVariantMode] =
+    useState<PreviewVariantMode>('active');
+  const [previewWeightedSeed, setPreviewWeightedSeed] = useState<number>(() =>
+    Math.random()
+  );
+  const [restLoaderCache, setRestLoaderCache] = useState<
+    Record<string, RestLoaderCacheEntry>
+  >({});
 
   const [isMediaModalOpen, setIsMediaModalOpen] = useState(false);
   const mediaPickerCallbackRef = useRef<((asset: MediaAsset) => void) | null>(
@@ -1144,6 +1566,43 @@ export const BuilderProvider = ({
     onThemeChange?.(siteTheme);
   }, [siteTheme, onThemeChange]);
 
+  const refreshRestLoader = async (config: RestApiLoaderConfig) => {
+    const key = buildRestLoaderCacheKey(config);
+    setRestLoaderCache((prev) => ({
+      ...prev,
+      [key]: { status: 'loading', fetchedAt: Date.now() },
+    }));
+    const res = await fetchRestApiLoader(config);
+    setRestLoaderCache((prev) => ({
+      ...prev,
+      [key]: res.ok
+        ? { status: 'success', data: res.data, fetchedAt: Date.now() }
+        : { status: 'error', error: res.error, fetchedAt: Date.now() },
+    }));
+  };
+
+  // Auto-fetch REST Loaders bound on the active page respecting cacheTtlSeconds
+  useEffect(() => {
+    const restConfigs: RestApiLoaderConfig[] = [];
+    for (const block of blocks) {
+      if (!block.loaders) continue;
+      for (const binding of Object.values(block.loaders)) {
+        if (binding.sourceType === 'rest-api') {
+          restConfigs.push(binding);
+        }
+      }
+    }
+    for (const cfg of restConfigs) {
+      const key = buildRestLoaderCacheKey(cfg);
+      const existing = restLoaderCache[key];
+      const ttlMs = (cfg.cacheTtlSeconds ?? 60) * 1000;
+      const isStale = !existing || Date.now() - existing.fetchedAt > ttlMs;
+      if (isStale && existing?.status !== 'loading') {
+        void refreshRestLoader(cfg);
+      }
+    }
+  }, [blocks, restLoaderCache]);
+
   const setActiveBlockId = (id: string | null) => {
     setActiveBlockIdState(id);
     if (id) setActiveGlobalSlotState(null);
@@ -1202,6 +1661,18 @@ export const BuilderProvider = ({
           setIsCollectionsModalOpen(false);
           return;
         }
+        if (isReleasesModalOpen) {
+          setIsReleasesModalOpen(false);
+          return;
+        }
+        if (isPluginsModalOpen) {
+          setIsPluginsModalOpen(false);
+          return;
+        }
+        if (isAiCopilotOpen) {
+          setIsAiCopilotOpen(false);
+          return;
+        }
         if (isJsonModalOpen) {
           setIsJsonModalOpen(false);
           return;
@@ -1244,6 +1715,9 @@ export const BuilderProvider = ({
     isMediaModalOpen,
     isPagesModalOpen,
     isCollectionsModalOpen,
+    isReleasesModalOpen,
+    isPluginsModalOpen,
+    isAiCopilotOpen,
     isJsonModalOpen,
     isSelectorOpen,
     isPreviewMode,
@@ -1313,7 +1787,7 @@ export const BuilderProvider = ({
     return newPage;
   };
 
-  const publishPage = (pageId: string): CmsPage | null => {
+  const publishPage = (pageId: string, note?: string): CmsPage | null => {
     const target = state.project.pages.find((p) => p.id === pageId);
     if (!target) return null;
     const now = new Date().toISOString();
@@ -1325,7 +1799,7 @@ export const BuilderProvider = ({
       hasUnpublishedChanges: false,
       updatedAt: now,
     };
-    dispatch({ type: 'PUBLISH_PAGE', pageId });
+    dispatch({ type: 'PUBLISH_PAGE', pageId, note });
     onPublishPage?.(publishedPage);
     return publishedPage;
   };
@@ -1468,13 +1942,72 @@ export const BuilderProvider = ({
     deletePage: (pageId) => {
       dispatch({ type: 'DELETE_PAGE', pageId });
     },
-    publishActivePage: () => publishPage(activePage.id),
+    publishActivePage: (note?: string) => publishPage(activePage.id, note),
     publishPage,
     unpublishPage: (pageId) => {
       dispatch({ type: 'UNPUBLISH_PAGE', pageId });
     },
     discardDraftChanges: (pageId) => {
       dispatch({ type: 'DISCARD_DRAFT', pageId });
+    },
+
+    releases: state.project.releases,
+    activePageReleases: state.project.releases.filter(
+      (r) => r.pageId === activePage.id
+    ),
+    rollbackToRelease: (releaseId) => {
+      dispatch({ type: 'ROLLBACK_RELEASE', releaseId });
+    },
+    isReleasesModalOpen,
+    setIsReleasesModalOpen,
+
+    restLoaderCache,
+    updateBlockLoader: (blockId, propKey, binding) => {
+      dispatch({ type: 'UPDATE_BLOCK_LOADER', blockId, propKey, binding });
+    },
+    refreshRestLoader,
+
+    enableBlockVariants: (blockId) => {
+      dispatch({ type: 'ENABLE_BLOCK_VARIANTS', blockId });
+    },
+    addBlockVariant: (blockId, name) => {
+      dispatch({ type: 'ADD_BLOCK_VARIANT', blockId, name });
+    },
+    selectBlockVariant: (blockId, variantId) => {
+      dispatch({ type: 'SELECT_BLOCK_VARIANT', blockId, variantId });
+    },
+    updateBlockVariantMeta: (blockId, variantId, patch) => {
+      dispatch({ type: 'UPDATE_BLOCK_VARIANT_META', blockId, variantId, patch });
+    },
+    deleteBlockVariant: (blockId, variantId) => {
+      dispatch({ type: 'DELETE_BLOCK_VARIANT', blockId, variantId });
+    },
+    balanceBlockVariants: (blockId) => {
+      dispatch({ type: 'BALANCE_BLOCK_VARIANTS', blockId });
+    },
+    previewVariantMode,
+    setPreviewVariantMode,
+    previewWeightedSeed,
+    rerollPreviewVariants: () => setPreviewWeightedSeed(Math.random()),
+
+    enabledPluginIds: state.project.enabledPluginIds,
+    pluginSettings: state.project.pluginSettings,
+    togglePlugin: (pluginId) => {
+      dispatch({ type: 'TOGGLE_PLUGIN', pluginId });
+    },
+    updatePluginSettings: (pluginId, settings) => {
+      dispatch({ type: 'UPDATE_PLUGIN_SETTINGS', pluginId, settings });
+    },
+    isPluginsModalOpen,
+    setIsPluginsModalOpen,
+
+    isAiCopilotOpen,
+    setIsAiCopilotOpen,
+    applyGeneratedBlocks: (newBlocks, mode) => {
+      dispatch({ type: 'APPLY_GENERATED_BLOCKS', blocks: newBlocks, mode });
+      if (newBlocks[0]) {
+        setActiveBlockId(newBlocks[0].id);
+      }
     },
 
     globalHeader: state.project.globalHeader,

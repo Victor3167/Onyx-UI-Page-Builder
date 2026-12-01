@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import type { BlockData } from 'onyx-ui-components';
 import { motion, AnimatePresence } from 'framer-motion';
 import { CheckCircle2 } from 'lucide-react';
@@ -10,6 +10,9 @@ import {
 } from './store/types';
 import type { CmsPage } from './cms/types';
 import type { CmsRepository } from './cms/repository';
+import type { OnyxBuilderPlugin } from './plugins/types';
+import { registerPlugin } from './plugins/pluginRegistry';
+import type { AiPageGenerator } from './ai/aiClient';
 import { BuilderTopbar } from './BuilderTopbar';
 import { BlockPaletteSidebar } from './BlockPaletteSidebar';
 import { BuilderCanvas } from './BuilderCanvas';
@@ -19,6 +22,9 @@ import { JsonPreviewModal } from './JsonPreviewModal';
 import { PagesManagerModal } from './cms/PagesManagerModal';
 import { CollectionsModal } from './cms/CollectionsModal';
 import { MediaLibraryModal } from './cms/MediaLibraryModal';
+import { ReleasesModal } from './cms/ReleasesModal';
+import { PluginsModal } from './plugins/PluginsModal';
+import { AiCopilotDrawer } from './ai/AiCopilotDrawer';
 
 export interface OnyxBuilderProps {
   initialBlocks?: BlockData[];
@@ -28,12 +34,16 @@ export interface OnyxBuilderProps {
   defaultStudioTheme?: StudioTheme;
   repository?: CmsRepository;
   onPublishPage?: (page: CmsPage) => void;
+  plugins?: OnyxBuilderPlugin[];
+  aiGenerator?: AiPageGenerator;
 }
 
 const OnyxBuilderShell = ({
   onExport,
+  aiGenerator,
 }: {
   onExport?: (blocks: BlockData[]) => void;
+  aiGenerator?: AiPageGenerator;
 }) => {
   const {
     blocks,
@@ -115,7 +125,7 @@ const OnyxBuilderShell = ({
         )}
       </AnimatePresence>
 
-      {/* Modals */}
+      {/* Modals & Drawers */}
       <BlockSelectorMenu
         isOpen={isSelectorOpen}
         onClose={() => setIsSelectorOpen(false)}
@@ -126,6 +136,9 @@ const OnyxBuilderShell = ({
       <PagesManagerModal />
       <CollectionsModal />
       <MediaLibraryModal />
+      <ReleasesModal />
+      <PluginsModal />
+      <AiCopilotDrawer aiGenerator={aiGenerator} />
     </div>
   );
 };
@@ -138,7 +151,16 @@ export const OnyxBuilder = ({
   defaultStudioTheme = 'light',
   repository,
   onPublishPage,
+  plugins,
+  aiGenerator,
 }: OnyxBuilderProps) => {
+  useEffect(() => {
+    if (!plugins || plugins.length === 0) return;
+    for (const plugin of plugins) {
+      registerPlugin(plugin);
+    }
+  }, [plugins]);
+
   return (
     <BuilderProvider
       initialBlocks={initialBlocks}
@@ -148,7 +170,7 @@ export const OnyxBuilder = ({
       repository={repository}
       onPublishPage={onPublishPage}
     >
-      <OnyxBuilderShell onExport={onExport} />
+      <OnyxBuilderShell onExport={onExport} aiGenerator={aiGenerator} />
     </BuilderProvider>
   );
 };

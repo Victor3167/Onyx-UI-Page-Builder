@@ -3,18 +3,23 @@ import {
   Check,
   Code,
   Database,
+  Dices,
   Eye,
   EyeOff,
   FileText,
+  FlaskConical,
+  History,
   Image as ImageIcon,
   Laptop,
   Moon,
   PanelLeftOpen,
+  Puzzle,
   Redo2,
   Rocket,
   Settings2,
   SlidersHorizontal,
   Smartphone,
+  Sparkles,
   Sun,
   Tablet,
   Undo2,
@@ -42,7 +47,14 @@ export const BuilderTopbar = ({
     selectPage,
     setIsPagesModalOpen,
     setIsCollectionsModalOpen,
+    setIsReleasesModalOpen,
+    setIsPluginsModalOpen,
+    setIsAiCopilotOpen,
     openMediaManager,
+    blocks,
+    previewVariantMode,
+    setPreviewVariantMode,
+    rerollPreviewVariants,
     collectionItems,
     previewItemId,
     viewMode,
@@ -172,6 +184,59 @@ export const BuilderTopbar = ({
               Publicado
             </button>
           </div>
+
+          {blocks.some((b) => b.variants && b.variants.length > 1) && (
+            <div
+              className="hidden lg:flex items-center gap-0.5 p-0.5 rounded-lg border"
+              style={{
+                backgroundColor: 'var(--studio-surface-subtle)',
+                borderColor: 'var(--studio-border)',
+              }}
+              title="Visualização de Variantes A/B"
+            >
+              <FlaskConical
+                className="w-3.5 h-3.5 mx-1.5"
+                style={{ color: 'var(--studio-accent)' }}
+              />
+              {(
+                [
+                  { id: 'active', label: 'Ativa' },
+                  { id: 'A', label: 'Var A' },
+                  { id: 'B', label: 'Var B' },
+                  { id: 'weighted', label: 'Sortear %' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setPreviewVariantMode(opt.id)}
+                  className="px-2 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer"
+                  style={
+                    previewVariantMode === opt.id
+                      ? {
+                          backgroundColor: 'var(--studio-surface)',
+                          color: 'var(--studio-accent-text)',
+                          boxShadow: 'var(--studio-shadow-sm)',
+                        }
+                      : { color: 'var(--studio-text-secondary)' }
+                  }
+                >
+                  {opt.label}
+                </button>
+              ))}
+              {previewVariantMode === 'weighted' && (
+                <button
+                  type="button"
+                  onClick={rerollPreviewVariants}
+                  className="p-1 rounded-md hover:bg-black/5 cursor-pointer"
+                  style={{ color: 'var(--studio-accent-text)' }}
+                  title="Sortear variantes novamente conforme % de tráfego"
+                >
+                  <Dices className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
         <div
@@ -370,7 +435,7 @@ export const BuilderTopbar = ({
           </button>
         </div>
 
-        {/* CMS Modules: Collections & Media */}
+        {/* CMS Modules: Collections, Media, Plugins, Releases, AI Copilot */}
         <div className="hidden md:flex items-center gap-1">
           <button
             type="button"
@@ -384,13 +449,13 @@ export const BuilderTopbar = ({
             title="Gerenciar Coleções Dinâmicas"
           >
             <Database className="w-3.5 h-3.5" style={{ color: 'var(--studio-accent)' }} />
-            <span>Coleções</span>
+            <span className="hidden xl:inline">Coleções</span>
           </button>
 
           <button
             type="button"
             onClick={openMediaManager}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer"
+            className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer"
             style={{
               backgroundColor: 'var(--studio-surface)',
               borderColor: 'var(--studio-border)',
@@ -399,7 +464,52 @@ export const BuilderTopbar = ({
             title="Abrir Biblioteca de Mídia"
           >
             <ImageIcon className="w-3.5 h-3.5" style={{ color: 'var(--studio-accent)' }} />
-            <span className="hidden lg:inline">Mídia</span>
+            <span className="hidden 2xl:inline">Mídia</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIsPluginsModalOpen(true)}
+            className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer"
+            style={{
+              backgroundColor: 'var(--studio-surface)',
+              borderColor: 'var(--studio-border)',
+              color: 'var(--studio-text-primary)',
+            }}
+            title="Gerenciar Plugins & Extensões"
+          >
+            <Puzzle className="w-3.5 h-3.5" style={{ color: 'var(--studio-accent)' }} />
+            <span className="hidden 2xl:inline">Plugins</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIsReleasesModalOpen(true)}
+            className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer"
+            style={{
+              backgroundColor: 'var(--studio-surface)',
+              borderColor: 'var(--studio-border)',
+              color: 'var(--studio-text-primary)',
+            }}
+            title="Histórico de Releases & Rollback"
+          >
+            <History className="w-3.5 h-3.5" style={{ color: 'var(--studio-accent)' }} />
+            <span className="hidden 2xl:inline">Releases</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIsAiCopilotOpen(true)}
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer"
+            style={{
+              backgroundColor: 'var(--studio-accent-soft)',
+              borderColor: 'var(--studio-accent)',
+              color: 'var(--studio-accent-text)',
+            }}
+            title="Abrir Copiloto de IA"
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span className="hidden lg:inline">IA</span>
           </button>
         </div>
 
@@ -658,15 +768,16 @@ export const BuilderTopbar = ({
         <button
           type="button"
           onClick={() => setIsJsonModalOpen(true)}
-          className="hidden lg:flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer"
+          className="hidden lg:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer"
           style={{
             backgroundColor: 'var(--studio-surface)',
             borderColor: 'var(--studio-border)',
             color: 'var(--studio-text-secondary)',
           }}
-          title="Inspecionar JSON e Schema"
+          title="Exportar TSX Limpo / JSON Headless"
         >
           <Code className="w-3.5 h-3.5" />
+          <span className="hidden xl:inline">Exportar</span>
         </button>
 
         <button

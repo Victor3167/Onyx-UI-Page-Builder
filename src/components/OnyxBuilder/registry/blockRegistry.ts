@@ -1,5 +1,10 @@
 import type { BuilderBlockType } from '../store/types';
 import type { BlockCategory, BlockSchemaDefinition, SchemaField } from './schemaTypes';
+import {
+  getPluginBlockRegistration,
+  getRegisteredPlugins,
+} from '../plugins/pluginRegistry';
+import '../plugins/builtinPlugins';
 
 export const FEATURE_ICON_OPTIONS = [
   { label: 'Raio (Zap)', value: 'Zap' },
@@ -998,24 +1003,57 @@ export const BLOCK_CATEGORIES: readonly BlockCategory[] = [
   'Social Proof',
   'Conversion',
   'CMS & Dinâmico',
+  'Plugins',
 ];
 
-export const BLOCK_REGISTRY_MAP: Record<BuilderBlockType, BlockSchemaDefinition> =
+export const BLOCK_REGISTRY_MAP: Record<string, BlockSchemaDefinition> =
   BLOCK_REGISTRY_LIST.reduce(
     (acc, def) => {
       acc[def.type] = def;
       return acc;
     },
-    {} as Record<BuilderBlockType, BlockSchemaDefinition>
+    {} as Record<string, BlockSchemaDefinition>
   );
 
+export function getAllBlockSchemas(
+  enabledPluginIds?: readonly string[]
+): BlockSchemaDefinition[] {
+  const plugins = getRegisteredPlugins();
+  const pluginSchemas: BlockSchemaDefinition[] = [];
+  for (const plugin of plugins) {
+    if (enabledPluginIds && !enabledPluginIds.includes(plugin.id)) {
+      continue;
+    }
+    if (plugin.blocks) {
+      for (const blk of plugin.blocks) {
+        pluginSchemas.push(blk.schema);
+      }
+    }
+  }
+  return [...BLOCK_REGISTRY_LIST, ...pluginSchemas];
+}
+
 export function getBlockSchema(type: BuilderBlockType): BlockSchemaDefinition {
-  return BLOCK_REGISTRY_MAP[type];
+  const core = BLOCK_REGISTRY_MAP[type];
+  if (core) return core;
+  const fromPlugin = getPluginBlockRegistration(type);
+  if (fromPlugin) return fromPlugin.schema;
+  return {
+    type,
+    label: String(type),
+    description: 'Bloco personalizado',
+    category: 'Plugins',
+    defaultProps: () => ({}),
+    fields: [],
+  };
 }
 
 export function getDefaultPropsForBlock(
   type: BuilderBlockType
 ): Record<string, unknown> {
-  const schema = BLOCK_REGISTRY_MAP[type];
-  return schema ? schema.defaultProps() : {};
+  const core = BLOCK_REGISTRY_MAP[type];
+  if (core) return core.defaultProps();
+  const fromPlugin = getPluginBlockRegistration(type);
+  if (fromPlugin) return fromPlugin.schema.defaultProps();
+  return {};
 }

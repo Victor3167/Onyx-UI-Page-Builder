@@ -5,6 +5,7 @@ import {
   BookmarkPlus,
   Check,
   Copy,
+  FlaskConical,
   GripVertical,
   Link2,
   Trash2,
@@ -14,7 +15,7 @@ import {
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 import type { DragControls } from 'framer-motion';
-import type { BuilderBlockType } from './store/types';
+import type { BlockVariant, BuilderBlockType } from './store/types';
 import { getBlockSchema } from './registry/blockRegistry';
 import {
   InlineTextEditor,
@@ -31,6 +32,8 @@ export interface EditableBlockWrapperProps {
   type: string;
   label?: string;
   symbolId?: string;
+  variants?: BlockVariant[];
+  activeVariantId?: string;
   props?: Record<string, unknown>;
   canvasScale?: number;
   isActive: boolean;
@@ -41,6 +44,8 @@ export interface EditableBlockWrapperProps {
   onDuplicate: (id: string) => void;
   onSaveAsSymbol?: (id: string, name: string) => void;
   onDetachSymbol?: (id: string) => void;
+  onEnableVariants?: (id: string) => void;
+  onSelectVariant?: (id: string, variantId: string) => void;
   onInlineUpdateProps?: (id: string, nextProps: Record<string, unknown>) => void;
   onInlineFallback?: (id: string, fieldKey: string) => void;
   dragControls?: DragControls;
@@ -52,6 +57,8 @@ export const EditableBlockWrapper = ({
   type,
   label,
   symbolId,
+  variants,
+  activeVariantId,
   props,
   canvasScale = 1,
   isActive,
@@ -62,6 +69,8 @@ export const EditableBlockWrapper = ({
   onDuplicate,
   onSaveAsSymbol,
   onDetachSymbol,
+  onEnableVariants,
+  onSelectVariant,
   onInlineUpdateProps,
   onInlineFallback,
   dragControls,
@@ -276,6 +285,21 @@ export const EditableBlockWrapper = ({
           )
         )}
 
+        {(!variants || variants.length === 0) && onEnableVariants && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onEnableVariants(id);
+            }}
+            className="p-1 rounded hover:bg-black/5 transition-colors cursor-pointer"
+            style={{ color: '#16A34A' }}
+            title="Criar Variantes A/B para esta seção"
+          >
+            <FlaskConical className="w-3.5 h-3.5" />
+          </button>
+        )}
+
         <div
           className="w-px h-3.5 mx-0.5"
           style={{ backgroundColor: 'var(--studio-border)' }}
@@ -294,6 +318,45 @@ export const EditableBlockWrapper = ({
           <Trash2 className="w-3.5 h-3.5" />
         </button>
       </div>
+
+      {/* A/B Variants Quick Switcher Pills at Top-Right of Block */}
+      {variants && variants.length > 1 && onSelectVariant && (
+        <div
+          data-inline-ignore="true"
+          className="absolute -top-4 right-3 z-50 flex items-center gap-1 rounded-lg px-1.5 py-1 border shadow-md"
+          style={{
+            backgroundColor: 'var(--studio-surface)',
+            borderColor: '#16A34A',
+          }}
+        >
+          <FlaskConical className="w-3 h-3 mx-0.5" style={{ color: '#16A34A' }} />
+          {variants.map((variant) => {
+            const selected = (activeVariantId ?? variants[0].id) === variant.id;
+            return (
+              <button
+                key={variant.id}
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSelectVariant(id, variant.id);
+                }}
+                className="px-2 py-0.5 rounded text-[10px] font-semibold transition-colors cursor-pointer"
+                style={
+                  selected
+                    ? { backgroundColor: '#16A34A', color: '#FFFFFF' }
+                    : {
+                        backgroundColor: 'var(--studio-surface-subtle)',
+                        color: 'var(--studio-text-secondary)',
+                      }
+                }
+                title={`Alternar para ${variant.name} (${variant.trafficPercent}% tráfego)`}
+              >
+                {variant.name} ({variant.trafficPercent}%)
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* Save as Symbol Inline Popover */}
       {isSymbolPopoverOpen && (

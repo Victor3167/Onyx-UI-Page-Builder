@@ -103,8 +103,21 @@ abstract class BaseProjectRepository implements CmsRepository {
     if (this.cache) return deepClone(this.cache);
     const stored = await this.readPersisted();
     if (stored && Array.isArray(stored.pages) && stored.pages.length > 0) {
-      this.cache = deepClone(stored);
-      return deepClone(stored);
+      const seededDefaults = createSeedCmsProject(this.seedOptions);
+      const normalized: CmsProjectData = {
+        ...seededDefaults,
+        ...stored,
+        releases: Array.isArray(stored.releases) ? stored.releases : [],
+        enabledPluginIds: Array.isArray(stored.enabledPluginIds)
+          ? stored.enabledPluginIds
+          : seededDefaults.enabledPluginIds,
+        pluginSettings:
+          stored.pluginSettings && typeof stored.pluginSettings === 'object'
+            ? stored.pluginSettings
+            : seededDefaults.pluginSettings,
+      };
+      this.cache = deepClone(normalized);
+      return deepClone(normalized);
     }
     const seeded = createSeedCmsProject(this.seedOptions);
     this.cache = deepClone(seeded);

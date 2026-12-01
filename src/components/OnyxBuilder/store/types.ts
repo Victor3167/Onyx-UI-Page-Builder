@@ -1,4 +1,5 @@
 import type { BlockData } from 'onyx-ui-components';
+import type { PropLoaderBinding } from '../loaders/types';
 
 export type StudioTheme = 'light' | 'dark';
 export type SiteThemeMode = 'light' | 'dark';
@@ -6,9 +7,10 @@ export type ViewportMode = 'desktop' | 'tablet' | 'mobile' | 'custom';
 export type ZoomMode = 75 | 100 | 'fit';
 export type LeftPanelTab = 'blocks' | 'layers' | 'symbols' | 'seo' | 'theme';
 export type InspectorTab = 'content' | 'style' | 'advanced';
+export type PreviewVariantMode = 'active' | 'A' | 'B' | 'weighted';
 
 export type CmsBlockType = 'CollectionList' | 'CollectionItemDetail';
-export type BuilderBlockType = BlockData['type'] | CmsBlockType;
+export type BuilderBlockType = BlockData['type'] | CmsBlockType | (string & {});
 
 export interface SiteThemeTokens {
   mode: SiteThemeMode;
@@ -35,6 +37,15 @@ export interface BlockWrapperStyle {
   anchorId?: string;
 }
 
+export interface BlockVariant {
+  id: string;
+  name: string;
+  trafficPercent: number;
+  props: Record<string, unknown>;
+  wrapperStyle?: BlockWrapperStyle;
+  loaders?: Record<string, PropLoaderBinding>;
+}
+
 export interface BuilderBlock {
   id: string;
   type: BuilderBlockType;
@@ -43,6 +54,9 @@ export interface BuilderBlock {
   customLabel?: string;
   wrapperStyle?: BlockWrapperStyle;
   symbolId?: string;
+  loaders?: Record<string, PropLoaderBinding>;
+  variants?: BlockVariant[];
+  activeVariantId?: string;
 }
 
 export interface ReusableSymbol {

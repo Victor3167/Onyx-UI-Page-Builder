@@ -12,14 +12,20 @@ import {
   MessageSquare,
   Palette,
   Plus,
+  Puzzle,
   Search,
   ShoppingBag,
   Sparkles,
 } from 'lucide-react';
 import { useOptionalBuilder } from './store/BuilderContext';
 import type { BuilderBlockType, LeftPanelTab } from './store/types';
-import { BLOCK_CATEGORIES, BLOCK_REGISTRY_LIST } from './registry/blockRegistry';
+import {
+  BLOCK_CATEGORIES,
+  BLOCK_REGISTRY_LIST,
+  getAllBlockSchemas,
+} from './registry/blockRegistry';
 import type { BlockCategory } from './registry/schemaTypes';
+import { useRegisteredPlugins } from './plugins/pluginRegistry';
 import { LayerNavigator } from './panels/LayerNavigator';
 import { SymbolsPanel } from './panels/SymbolsPanel';
 import { SiteThemePanel } from './panels/SiteThemePanel';
@@ -34,6 +40,7 @@ const CATEGORY_ICONS: Record<
   'Social Proof': MessageSquare,
   Conversion: Sparkles,
   'CMS & Dinâmico': Database,
+  Plugins: Puzzle,
 };
 
 export const BLOCK_PALETTE = BLOCK_CATEGORIES.map((category) => ({
@@ -71,6 +78,7 @@ export const BlockPaletteSidebar = ({
   onAddBlock: propOnAddBlock,
 }: BlockPaletteSidebarProps) => {
   const ctx = useOptionalBuilder();
+  useRegisteredPlugins();
   const [searchTerm, setSearchTerm] = useState('');
   const [fallbackTab, setFallbackTab] = useState<LeftPanelTab>('blocks');
 
@@ -88,7 +96,20 @@ export const BlockPaletteSidebar = ({
     e.dataTransfer.effectAllowed = 'copy';
   };
 
-  const filteredPalette = BLOCK_PALETTE.map((cat) => ({
+  const allSchemas = getAllBlockSchemas(ctx?.enabledPluginIds);
+  const dynamicPalette = BLOCK_CATEGORIES.map((category) => ({
+    category,
+    icon: CATEGORY_ICONS[category],
+    blocks: allSchemas
+      .filter((b) => b.category === category)
+      .map((b) => ({
+        type: b.type,
+        label: b.label,
+        desc: b.description,
+      })),
+  })).filter((cat) => cat.blocks.length > 0);
+
+  const filteredPalette = dynamicPalette.map((cat) => ({
     ...cat,
     blocks: cat.blocks.filter(
       (b) =>

@@ -37,8 +37,10 @@ import { EditableBlockWrapper } from './EditableBlockWrapper';
 import { useOptionalBuilder } from './store/BuilderContext';
 import {
   DEFAULT_SITE_THEME,
+  type BlockVariant,
   type BuilderBlock,
   type BuilderBlockType,
+  type PreviewVariantMode,
   type SiteThemeTokens,
   type ViewportMode,
   type ZoomMode,
@@ -54,6 +56,13 @@ import type {
   CmsPage,
   GlobalSlotKey,
 } from './cms/types';
+import { getBlockSchema } from './registry/blockRegistry';
+import { resolveBlockPropsWithLoaders } from './loaders/loaderEngine';
+import type { RestLoaderCacheEntry } from './loaders/types';
+import {
+  getPluginBlockRegistration,
+  useRegisteredPlugins,
+} from './plugins/pluginRegistry';
 
 const FEATURE_ICON_MAP: Record<string, LucideIcon> = {
   Zap,
@@ -108,15 +117,84 @@ interface RenderBlockContext {
   activeTemplateItem: CmsCollectionItem | null;
   isPreviewMode: boolean;
   onNavigatePreview: (href: string, itemId?: string) => void;
+  restLoaderCache: Record<string, RestLoaderCacheEntry>;
+  previewVariantMode: PreviewVariantMode;
+  previewWeightedSeed: number;
+}
+
+function pickWeightedVariant(
+  variants: BlockVariant[],
+  blockId: string,
+  seed: number
+): BlockVariant {
+  const total = variants.reduce((sum, v) => sum + Math.max(0, v.trafficPercent), 0);
+  if (total <= 0) return variants[0];
+
+  let hash = 0;
+  for (let i = 0; i < blockId.length; i += 1) {
+    hash = (hash * 31 + blockId.charCodeAt(i)) % 10000;
+  }
+  const normalized = ((seed * 10000 + hash) % 10000) / 10000;
+  const target = normalized * total;
+
+  let acc = 0;
+  for (const variant of variants) {
+    acc += Math.max(0, variant.trafficPercent);
+    if (target <= acc) return variant;
+  }
+  return variants[variants.length - 1];
+}
+
+function resolveEffectiveVariant(
+  block: BuilderBlock,
+  isPreviewMode: boolean,
+  mode: PreviewVariantMode,
+  seed: number
+): BlockVariant | null {
+  if (!block.variants || block.variants.length === 0) return null;
+  if (!isPreviewMode || mode === 'active') {
+    return (
+      block.variants.find((v) => v.id === block.activeVariantId) ??
+      block.variants[0]
+    );
+  }
+  if (mode === 'A') return block.variants[0];
+  if (mode === 'B') return block.variants[1] ?? block.variants[0];
+  return pickWeightedVariant(block.variants, block.id, seed);
 }
 
 function renderOnyxBlockComponent(
   block: BuilderBlock,
   cmsCtx?: RenderBlockContext
 ): React.ReactNode {
+  const chosenVariant = cmsCtx
+    ? resolveEffectiveVariant(
+        block,
+        cmsCtx.isPreviewMode,
+        cmsCtx.previewVariantMode,
+        cmsCtx.previewWeightedSeed
+      )
+    : null;
+
+  const baseProps = chosenVariant ? chosenVariant.props : block.props;
+  const activeLoaders = chosenVariant ? chosenVariant.loaders : block.loaders;
+  const schema = getBlockSchema(block.type);
+
+  const loaderResolvedProps = cmsCtx
+    ? resolveBlockPropsWithLoaders(
+        block,
+        baseProps,
+        schema.fields,
+        cmsCtx.collections,
+        cmsCtx.collectionItems,
+        cmsCtx.restLoaderCache,
+        activeLoaders
+      )
+    : baseProps;
+
   const props = cmsCtx?.activeTemplateItem
-    ? interpolateTemplateProps(block.props, cmsCtx.activeTemplateItem)
-    : block.props;
+    ? interpolateTemplateProps(loaderResolvedProps, cmsCtx.activeTemplateItem)
+    : loaderResolvedProps;
 
   switch (block.type) {
     case 'HeroBanner':
@@ -470,12 +548,17 @@ function renderOnyxBlockComponent(
       );
     }
 
-    default:
+    default: {
+      const pluginBlock = getPluginBlockRegistration(block.type);
+      if (pluginBlock) {
+        return <>{pluginBlock.render(props)}</>;
+      }
       return (
         <div className="p-8 text-center text-red-500 bg-red-500/10 border border-red-500/20 rounded-xl">
           Bloco desconhecido: {String(block.type)}
         </div>
       );
+    }
   }
 }
 
@@ -585,6 +668,8 @@ interface ReorderableBlockProps {
   onInsertSymbol?: (symbolId: string, index?: number) => void;
   onSaveAsSymbol?: (id: string, name: string) => void;
   onDetachSymbol?: (id: string) => void;
+  onEnableVariants?: (id: string) => void;
+  onSelectVariant?: (id: string, variantId: string) => void;
   onInlineUpdateProps?: (id: string, nextProps: Record<string, unknown>) => void;
   onInlineFallback?: (id: string, fieldKey: string) => void;
 }
@@ -605,6 +690,8 @@ const ReorderableBlock = ({
   onInsertSymbol,
   onSaveAsSymbol,
   onDetachSymbol,
+  onEnableVariants,
+  onSelectVariant,
   onInlineUpdateProps,
   onInlineFallback,
 }: ReorderableBlockProps) => {
@@ -667,6 +754,8 @@ const ReorderableBlock = ({
           type={block.type}
           label={block.customLabel}
           symbolId={block.symbolId}
+          variants={block.variants}
+          activeVariantId={block.activeVariantId}
           props={block.props}
           canvasScale={canvasScale}
           isActive={activeBlockId === block.id}
@@ -677,6 +766,8 @@ const ReorderableBlock = ({
           onDuplicate={onDuplicate}
           onSaveAsSymbol={onSaveAsSymbol}
           onDetachSymbol={onDetachSymbol}
+          onEnableVariants={onEnableVariants}
+          onSelectVariant={onSelectVariant}
           onInlineUpdateProps={onInlineUpdateProps}
           onInlineFallback={onInlineFallback}
           dragControls={dragControls}
@@ -826,6 +917,7 @@ export const BuilderCanvas = ({
   onFitScaleChange,
 }: BuilderCanvasProps) => {
   const ctx = useOptionalBuilder();
+  const registeredPlugins = useRegisteredPlugins();
   const outerRef = useRef<HTMLDivElement | null>(null);
   const sheetRef = useRef<HTMLDivElement | null>(null);
 
@@ -893,6 +985,9 @@ export const BuilderCanvas = ({
         activeTemplateItem,
         isPreviewMode,
         onNavigatePreview: ctx.navigatePreviewToSlug,
+        restLoaderCache: ctx.restLoaderCache,
+        previewVariantMode: ctx.previewVariantMode,
+        previewWeightedSeed: ctx.previewWeightedSeed,
       }
     : undefined;
 
@@ -1131,7 +1226,7 @@ export const BuilderCanvas = ({
           ref={sheetRef}
           data-site-theme={siteTheme.mode}
           onClick={(e) => e.stopPropagation()}
-          className="onyx-page-canvas builder-viewport-container rounded-2xl border shadow-lg transition-colors duration-200 min-h-[calc(100vh-8rem)] overflow-hidden flex flex-col"
+          className="onyx-page-canvas builder-viewport-container relative rounded-2xl border shadow-lg transition-colors duration-200 min-h-[calc(100vh-8rem)] overflow-hidden flex flex-col"
           style={{
             ...siteCssVars,
             width: isDesktopFull ? '100%' : `${targetWidthPx}px`,
@@ -1288,6 +1383,10 @@ export const BuilderCanvas = ({
                         ctx?.saveAsSymbol(id, name)
                       }
                       onDetachSymbol={(id) => ctx?.detachSymbol(id)}
+                      onEnableVariants={(id) => ctx?.enableBlockVariants(id)}
+                      onSelectVariant={(id, variantId) =>
+                        ctx?.selectBlockVariant(id, variantId)
+                      }
                       onInlineUpdateProps={(id, nextProps) =>
                         ctx?.updateBlockProps(id, nextProps, `inline:${id}`)
                       }
@@ -1349,6 +1448,30 @@ export const BuilderCanvas = ({
               />
             </GlobalSlotCanvasWrapper>
           )}
+
+          {/* Active Plugin Visual Widgets (e.g. WhatsApp Floating Button; tracking scripts never execute here) */}
+          {ctx &&
+            registeredPlugins
+              .filter((p) => ctx.enabledPluginIds.includes(p.id))
+              .flatMap((plugin) =>
+                (plugin.scripts ?? [])
+                  .filter((script) => Boolean(script.renderWidget))
+                  .map((script) => {
+                    const settings = {
+                      ...plugin.defaultSettings,
+                      ...ctx.pluginSettings[plugin.id],
+                    };
+                    return (
+                      <React.Fragment key={`${plugin.id}-${script.id}`}>
+                        {script.renderWidget?.({
+                          isPreviewMode,
+                          siteThemeMode: siteTheme.mode,
+                          settings,
+                        })}
+                      </React.Fragment>
+                    );
+                  })
+              )}
         </div>
       </div>
     </div>

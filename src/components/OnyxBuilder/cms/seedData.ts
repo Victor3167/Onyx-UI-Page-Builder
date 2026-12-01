@@ -627,5 +627,29 @@ export function createSeedCmsProject(
       ...DEFAULT_SITE_THEME,
       ...options?.initialTheme,
     },
+    releases: [
+      {
+        id: 'rel_seed_home_1',
+        pageId: 'page_home',
+        versionNumber: 1,
+        note: 'Release inicial da Home',
+        publishedAt: now,
+        snapshot: deepClone(homeBlocks),
+        seoSnapshot: deepClone(pages[0].seo),
+      },
+    ],
+    enabledPluginIds: ['saas-blocks-pack'],
+    pluginSettings: {
+      'whatsapp-widget': {
+        phone: '5511999999999',
+        message: 'Olá! Gostaria de saber mais sobre os produtos.',
+        buttonLabel: 'Fale conosco',
+        position: 'bottom-right',
+      },
+      'analytics-pixel': {
+        ga4MeasurementId: 'G-ONYXDEMO01',
+        metaPixelId: '',
+      },
+    },
   };
 }

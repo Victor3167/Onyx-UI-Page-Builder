@@ -7,12 +7,16 @@ import {
   FolderOpen,
   Image as ImageIcon,
   Plus,
+  RefreshCw,
   Trash2,
   X,
+  Zap,
 } from 'lucide-react';
 import type { ArraySchemaField, SchemaField } from '../registry/schemaTypes';
 import { deepClone, generateBuilderId } from '../store/types';
 import { useOptionalBuilder } from '../store/BuilderContext';
+import type { PropLoaderBinding, RestLoaderCacheEntry } from '../loaders/types';
+import { LoaderBindingPopover } from '../loaders/LoaderBindingPopover';
 
 const DEFAULT_COLOR_SWATCHES = [
   '#16A34A',
@@ -32,6 +36,10 @@ interface SchemaFieldRendererProps {
   focusedFieldKey?: string | null;
   focusNonce?: number;
   level?: number;
+  loaderBinding?: PropLoaderBinding;
+  onChangeLoader?: (binding: PropLoaderBinding | null) => void;
+  onRefreshLoader?: () => void;
+  loaderStatus?: RestLoaderCacheEntry;
 }
 
 function getSafeString(value: unknown, fallback = ''): string {
@@ -287,10 +295,15 @@ export const SchemaFieldRenderer = ({
   focusedFieldKey,
   focusNonce,
   level = 0,
+  loaderBinding,
+  onChangeLoader,
+  onRefreshLoader,
+  loaderStatus,
 }: SchemaFieldRendererProps) => {
   const ctx = useOptionalBuilder();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [isHighlighted, setIsHighlighted] = useState(false);
+  const [isLoaderOpen, setIsLoaderOpen] = useState(false);
 
   useEffect(() => {
     if (!focusedFieldKey || focusedFieldKey !== field.key || !containerRef.current) {
@@ -315,6 +328,65 @@ export const SchemaFieldRenderer = ({
     isHighlighted ? 'ring-2 ring-[#16A34A] p-1.5 -m-1.5' : ''
   }`;
 
+  const supportsLoader = Boolean(onChangeLoader && level === 0 && field.tab === 'content');
+
+  const loaderCollectionName =
+    loaderBinding?.sourceType === 'collection' && ctx
+      ? ctx.collections.find((c) => c.id === loaderBinding.collectionId)?.name ??
+        'Coleção'
+      : null;
+
+  const renderLoaderHeaderControls = () => {
+    if (!supportsLoader) return null;
+    return (
+      <div className="flex items-center gap-1 shrink-0">
+        {loaderBinding && loaderBinding.sourceType === 'rest-api' && onRefreshLoader && (
+          <button
+            type="button"
+            onClick={onRefreshLoader}
+            className="p-1 rounded hover:bg-black/5 cursor-pointer"
+            style={{ color: 'var(--studio-accent-text)' }}
+            title="Recarregar API REST"
+          >
+            <RefreshCw className="w-3 h-3" />
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => setIsLoaderOpen((prev) => !prev)}
+          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-semibold transition-colors cursor-pointer"
+          style={
+            loaderBinding
+              ? {
+                  backgroundColor: '#DCFCE7',
+                  color: '#15803D',
+                  border: '1px solid #16A34A',
+                }
+              : {
+                  backgroundColor: 'var(--studio-surface-subtle)',
+                  color: 'var(--studio-text-secondary)',
+                  border: '1px solid var(--studio-border)',
+                }
+          }
+          title={
+            loaderBinding
+              ? 'Propriedade vinculada a um Data Loader dinâmico'
+              : 'Vincular propriedade a um Data Loader'
+          }
+        >
+          <Zap className="w-2.5 h-2.5" />
+          <span>
+            {loaderBinding
+              ? loaderBinding.sourceType === 'collection'
+                ? `${loaderCollectionName} (${loaderBinding.limit})`
+                : 'API REST'
+              : 'Loader'}
+          </span>
+        </button>
+      </div>
+    );
+  };
+
   const renderLabel = () => (
     <div className="flex items-center justify-between gap-2">
       <label
@@ -323,15 +395,51 @@ export const SchemaFieldRenderer = ({
       >
         {field.label}
       </label>
+      {renderLoaderHeaderControls()}
     </div>
   );
 
-  const renderDescription = () =>
-    field.description ? (
-      <p className="text-[11px] leading-snug" style={{ color: 'var(--studio-text-muted)' }}>
-        {field.description}
-      </p>
+  const renderLoaderPopover = () =>
+    isLoaderOpen && onChangeLoader && ctx ? (
+      <LoaderBindingPopover
+        field={field}
+        binding={loaderBinding}
+        collections={ctx.collections}
+        restStatus={loaderStatus}
+        onSave={onChangeLoader}
+        onRefreshRest={onRefreshLoader ? () => onRefreshLoader() : undefined}
+        onClose={() => setIsLoaderOpen(false)}
+      />
     ) : null;
+
+  const renderDescription = () => (
+    <>
+      {loaderBinding && (
+        <div
+          className="px-2.5 py-1 rounded-md text-[10px] font-medium flex items-center gap-1.5"
+          style={{
+            backgroundColor: '#DCFCE7',
+            color: '#065F46',
+          }}
+        >
+          <Zap className="w-3 h-3 shrink-0" />
+          <span className="truncate">
+            Dinâmico via{' '}
+            {loaderBinding.sourceType === 'collection'
+              ? `Coleção ${loaderCollectionName}`
+              : loaderBinding.endpointUrl}
+            {' · '}valor abaixo atua como fallback
+          </span>
+        </div>
+      )}
+      {renderLoaderPopover()}
+      {field.description ? (
+        <p className="text-[11px] leading-snug" style={{ color: 'var(--studio-text-muted)' }}>
+          {field.description}
+        </p>
+      ) : null}
+    </>
+  );
 
   switch (field.type) {
     case 'text': {
@@ -412,20 +520,23 @@ export const SchemaFieldRenderer = ({
             >
               {field.label}
             </label>
-            {ctx && (
-              <button
-                type="button"
-                onClick={() => ctx.openMediaPicker((asset) => onChange(asset.url))}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold cursor-pointer transition-colors"
-                style={{
-                  backgroundColor: 'var(--studio-accent-soft)',
-                  color: 'var(--studio-accent-text)',
-                }}
-              >
-                <FolderOpen className="w-3 h-3" />
-                <span>Biblioteca</span>
-              </button>
-            )}
+            <div className="flex items-center gap-1.5">
+              {renderLoaderHeaderControls()}
+              {ctx && (
+                <button
+                  type="button"
+                  onClick={() => ctx.openMediaPicker((asset) => onChange(asset.url))}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold cursor-pointer transition-colors"
+                  style={{
+                    backgroundColor: 'var(--studio-accent-soft)',
+                    color: 'var(--studio-accent-text)',
+                  }}
+                >
+                  <FolderOpen className="w-3 h-3" />
+                  <span>Biblioteca</span>
+                </button>
+              )}
+            </div>
           </div>
           <div
             className="rounded-xl border p-2 flex flex-col gap-2"
@@ -679,6 +790,11 @@ export const SchemaFieldRenderer = ({
     case 'array':
       return (
         <div ref={containerRef} data-schema-field={field.key} className={wrapperClass}>
+          {supportsLoader && (
+            <div className="flex items-center justify-end -mb-1">
+              {renderLoaderHeaderControls()}
+            </div>
+          )}
           <ArrayFieldEditor
             field={field}
             value={value}

@@ -1,10 +1,14 @@
 import React, { useState } from 'react';
 import {
+  FlaskConical,
   Globe,
   LayoutTemplate,
   Link2,
   Paintbrush,
+  Plus,
+  Scale,
   Sliders,
+  Trash2,
   Type,
   Unlink,
   X,
@@ -23,6 +27,7 @@ import {
 } from './registry/blockRegistry';
 import type { SchemaField } from './registry/schemaTypes';
 import { SchemaFieldRenderer } from './inspector/SchemaFieldRenderer';
+import { buildRestLoaderCacheKey } from './loaders/loaderEngine';
 
 const WRAPPER_STYLE_SCHEMA: readonly SchemaField[] = [
   {
@@ -492,16 +497,40 @@ export const BuilderSidebar = ({
                 Este bloco não possui campos de conteúdo.
               </p>
             ) : (
-              contentFields.map((field) => (
-                <SchemaFieldRenderer
-                  key={field.key}
-                  field={field}
-                  value={props[field.key]}
-                  onChange={(val) => handlePropChange(field.key, val)}
-                  focusedFieldKey={focusedFieldKey}
-                  focusNonce={focusNonce}
-                />
-              ))
+              contentFields.map((field) => {
+                const loaderBinding = selectedBlock.loaders?.[field.key];
+                const loaderStatus =
+                  loaderBinding?.sourceType === 'rest-api' && ctx
+                    ? ctx.restLoaderCache[buildRestLoaderCacheKey(loaderBinding)]
+                    : undefined;
+                return (
+                  <SchemaFieldRenderer
+                    key={field.key}
+                    field={field}
+                    value={props[field.key]}
+                    onChange={(val) => handlePropChange(field.key, val)}
+                    focusedFieldKey={focusedFieldKey}
+                    focusNonce={focusNonce}
+                    loaderBinding={loaderBinding}
+                    onChangeLoader={
+                      ctx
+                        ? (binding) =>
+                            ctx.updateBlockLoader(
+                              selectedBlock.id,
+                              field.key,
+                              binding
+                            )
+                        : undefined
+                    }
+                    onRefreshLoader={
+                      loaderBinding?.sourceType === 'rest-api' && ctx
+                        ? () => void ctx.refreshRestLoader(loaderBinding)
+                        : undefined
+                    }
+                    loaderStatus={loaderStatus}
+                  />
+                );
+              })
             )}
           </>
         )}
@@ -567,6 +596,155 @@ export const BuilderSidebar = ({
                 focusNonce={focusNonce}
               />
             ))}
+
+            {ctx && (
+              <div
+                className="flex flex-col gap-3 pt-3 border-t"
+                style={{ borderColor: 'var(--studio-border)' }}
+              >
+                <div className="flex items-center justify-between">
+                  <span
+                    className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider"
+                    style={{ color: 'var(--studio-accent-text)' }}
+                  >
+                    <FlaskConical className="w-3.5 h-3.5" />
+                    <span>Experimento A/B (Variantes)</span>
+                  </span>
+                  {selectedBlock.variants && selectedBlock.variants.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => ctx.balanceBlockVariants(selectedBlock.id)}
+                      className="inline-flex items-center gap-1 text-[10px] font-medium hover:underline cursor-pointer"
+                      style={{ color: 'var(--studio-text-secondary)' }}
+                      title="Distribuir percentuais igualmente"
+                    >
+                      <Scale className="w-3 h-3" />
+                      Balancear %
+                    </button>
+                  )}
+                </div>
+
+                {!selectedBlock.variants || selectedBlock.variants.length === 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => ctx.enableBlockVariants(selectedBlock.id)}
+                    className="flex items-center justify-center gap-1.5 w-full py-2 rounded-xl border text-xs font-semibold cursor-pointer transition-colors"
+                    style={{
+                      backgroundColor: 'var(--studio-accent-soft)',
+                      borderColor: 'var(--studio-accent)',
+                      color: 'var(--studio-accent-text)',
+                    }}
+                  >
+                    <FlaskConical className="w-3.5 h-3.5" />
+                    <span>Ativar Teste A/B nesta Seção</span>
+                  </button>
+                ) : (
+                  <div className="flex flex-col gap-2">
+                    {selectedBlock.variants.map((variant) => {
+                      const isVarActive =
+                        (selectedBlock.activeVariantId ??
+                          selectedBlock.variants?.[0]?.id) === variant.id;
+                      return (
+                        <div
+                          key={variant.id}
+                          onClick={() =>
+                            ctx.selectBlockVariant(selectedBlock.id, variant.id)
+                          }
+                          className="p-2.5 rounded-xl border flex items-center gap-2 cursor-pointer"
+                          style={{
+                            backgroundColor: isVarActive
+                              ? 'var(--studio-accent-soft)'
+                              : 'var(--studio-surface-subtle)',
+                            borderColor: isVarActive
+                              ? 'var(--studio-accent)'
+                              : 'var(--studio-border)',
+                          }}
+                        >
+                          <input
+                            type="text"
+                            value={variant.name}
+                            onClick={(e) => e.stopPropagation()}
+                            onChange={(e) =>
+                              ctx.updateBlockVariantMeta(
+                                selectedBlock.id,
+                                variant.id,
+                                { name: e.target.value }
+                              )
+                            }
+                            className="flex-1 min-w-0 px-2 py-1 rounded border text-xs font-medium"
+                            style={{
+                              backgroundColor: 'var(--studio-surface)',
+                              borderColor: 'var(--studio-border)',
+                            }}
+                          />
+                          <div className="flex items-center gap-1 shrink-0">
+                            <input
+                              type="number"
+                              min={0}
+                              max={100}
+                              value={variant.trafficPercent}
+                              onClick={(e) => e.stopPropagation()}
+                              onChange={(e) =>
+                                ctx.updateBlockVariantMeta(
+                                  selectedBlock.id,
+                                  variant.id,
+                                  { trafficPercent: Number(e.target.value) }
+                                )
+                              }
+                              className="w-12 px-1.5 py-1 rounded border text-xs font-mono text-right"
+                              style={{
+                                backgroundColor: 'var(--studio-surface)',
+                                borderColor: 'var(--studio-border)',
+                              }}
+                            />
+                            <span
+                              className="text-[11px]"
+                              style={{ color: 'var(--studio-text-secondary)' }}
+                            >
+                              %
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              ctx.deleteBlockVariant(selectedBlock.id, variant.id);
+                            }}
+                            className="p-1 rounded cursor-pointer"
+                            style={{ color: 'var(--studio-danger)' }}
+                            title="Remover variante"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      );
+                    })}
+
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span style={{ color: 'var(--studio-text-secondary)' }}>
+                        Soma do tráfego:{' '}
+                        <strong>
+                          {selectedBlock.variants.reduce(
+                            (acc, v) => acc + v.trafficPercent,
+                            0
+                          )}
+                          %
+                        </strong>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => ctx.addBlockVariant(selectedBlock.id)}
+                        className="inline-flex items-center gap-1 font-semibold cursor-pointer"
+                        style={{ color: 'var(--studio-accent-text)' }}
+                      >
+                        <Plus className="w-3 h-3" />
+                        Adicionar Variante
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
             {ctx && (
               <div

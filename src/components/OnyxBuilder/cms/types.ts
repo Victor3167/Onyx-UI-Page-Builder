@@ -99,6 +99,16 @@ export interface MediaAsset {
   createdAt: string;
 }
 
+export interface PageRelease {
+  id: string;
+  pageId: string;
+  versionNumber: number;
+  note: string;
+  publishedAt: string;
+  snapshot: BuilderBlock[];
+  seoSnapshot: PageSeoMetadata;
+}
+
 export interface CmsProjectData {
   pages: CmsPage[];
   globalHeader: GlobalLayoutSlot;
@@ -108,6 +118,9 @@ export interface CmsProjectData {
   collectionItems: CmsCollectionItem[];
   media: MediaAsset[];
   siteTheme: SiteThemeTokens;
+  releases: PageRelease[];
+  enabledPluginIds: string[];
+  pluginSettings: Record<string, Record<string, unknown>>;
 }
 
 export function slugify(input: string): string {
