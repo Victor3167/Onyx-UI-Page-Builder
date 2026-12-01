@@ -1,0 +1,661 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Dices, FlaskConical, RefreshCw, X } from 'lucide-react';
+import { OnyxFooter } from 'onyx-ui-components';
+import {
+  CMS_PREVIEW_SYNC_CHANNEL,
+  CMS_PREVIEW_SYNC_STORAGE_KEY,
+  LocalCmsRepository,
+} from './cms/localRepository';
+import { createSeedCmsProject } from './cms/seedData';
+import type { CmsPage, CmsProjectData, PreviewSource } from './cms/types';
+import { normalizePageSlug } from './cms/types';
+import type { PreviewVariantMode } from './store/types';
+import { buildSectionStyleDescriptor, buildSiteThemeCssVars } from './utils/sectionStyling';
+import {
+  collectSearchableCatalogItems,
+  getBlockSemanticClass,
+  renderOnyxBlockComponent,
+  type RenderBlockContext,
+} from './SiteSectionRenderer';
+import { normalizeGlobalHeaderProps } from './header/headerTypes';
+import { EditableGlobalHeader } from './header/EditableGlobalHeader';
+import { CartDrawer } from './header/CartDrawer';
+import {
+  StorefrontProvider,
+  useOptionalStorefront,
+} from './storefront/StorefrontContext';
+import {
+  buildRestLoaderCacheKey,
+  fetchRestApiLoader,
+} from './loaders/loaderEngine';
+import type { RestApiLoaderConfig, RestLoaderCacheEntry } from './loaders/types';
+import { useRegisteredPlugins } from './plugins/pluginRegistry';
+import './plugins/builtinPlugins';
+
+export interface ParsedPreviewLocation {
+  pageSlug: string;
+  source: PreviewSource;
+  itemId: string;
+}
+
+export function buildStandalonePreviewUrl(params: {
+  pageSlug: string;
+  source?: PreviewSource;
+  itemId?: string;
+}): string {
+  const qs = new URLSearchParams();
+  qs.set('preview', 'true');
+  if (params.pageSlug) qs.set('page', params.pageSlug);
+  qs.set('source', params.source ?? 'draft');
+  if (params.itemId) qs.set('item', params.itemId);
+  return `/?${qs.toString()}`;
+}
+
+export function parseStandalonePreviewUrl(search: string): ParsedPreviewLocation {
+  const qs = new URLSearchParams(search);
+  const rawPage = qs.get('page') || '/';
+  const rawSource = qs.get('source') === 'published' ? 'published' : 'draft';
+  const itemId = qs.get('item') || '';
+  return {
+    pageSlug: rawPage.startsWith('/') ? rawPage : `/${rawPage}`,
+    source: rawSource,
+    itemId,
+  };
+}
+
+function resolvePageFromProject(
+  project: CmsProjectData,
+  slugOrRoute: string,
+  explicitItemId?: string
+): { page: CmsPage; itemId: string } {
+  const [rawPath] = slugOrRoute.split('#');
+  const cleanPath = rawPath === '/' ? '/' : normalizePageSlug(rawPath);
+
+  const exactStatic = project.pages.find(
+    (p) => p.slug === cleanPath && p.kind === 'static'
+  );
+  if (exactStatic) {
+    return { page: exactStatic, itemId: '' };
+  }
+
+  for (const tplPage of project.pages.filter(
+    (p) => p.kind === 'collection-template'
+  )) {
+    const prefix = tplPage.slug.split('[slug]')[0];
+    if (cleanPath.startsWith(prefix)) {
+      const slugRemainder = cleanPath
+        .slice(prefix.length)
+        .replace(/^\/+|\/+$/g, '');
+      const matchedItem =
+        (explicitItemId
+          ? project.collectionItems.find((i) => i.id === explicitItemId)
+          : undefined) ??
+        project.collectionItems.find(
+          (i) =>
+            i.collectionId === tplPage.boundCollectionId &&
+            i.slug === slugRemainder
+        );
+      if (matchedItem || cleanPath === tplPage.slug) {
+        return { page: tplPage, itemId: matchedItem?.id ?? explicitItemId ?? '' };
+      }
+    }
+  }
+
+  const homePage =
+    project.pages.find((p) => p.isHome) ?? project.pages[0];
+  return { page: homePage, itemId: '' };
+}
+
+function updateDocumentSeoMeta(page: CmsPage): void {
+  if (typeof document === 'undefined') return;
+  document.title = page.seo.metaTitle || page.title || 'Onyx Site';
+
+  const ensureMeta = (name: string, content: string) => {
+    let el = document.querySelector<HTMLMetaElement>(`meta[name="${name}"]`);
+    if (!el) {
+      el = document.createElement('meta');
+      el.name = name;
+      document.head.appendChild(el);
+    }
+    el.content = content;
+  };
+
+  if (page.seo.metaDescription) {
+    ensureMeta('description', page.seo.metaDescription);
+  }
+  ensureMeta('robots', page.seo.noIndex ? 'noindex, nofollow' : 'index, follow');
+}
+
+export interface StandaloneSitePreviewProps {
+  repositoryKey?: string;
+}
+
+export const StandaloneSitePreview = ({
+  repositoryKey = 'default',
+}: StandaloneSitePreviewProps) => {
+  const registeredPlugins = useRegisteredPlugins();
+  const initialLoc = useMemo(
+    () =>
+      parseStandalonePreviewUrl(
+        typeof window !== 'undefined' ? window.location.search : ''
+      ),
+    []
+  );
+
+  const [project, setProject] = useState<CmsProjectData>(() =>
+    createSeedCmsProject()
+  );
+  const [hydrated, setHydrated] = useState(false);
+  const [routeSlug, setRouteSlug] = useState(initialLoc.pageSlug);
+  const [source, setSource] = useState<PreviewSource>(initialLoc.source);
+  const [itemId, setItemId] = useState(initialLoc.itemId);
+  const [variantMode, setVariantMode] = useState<PreviewVariantMode>('active');
+  const [weightedSeed, setWeightedSeed] = useState(() => Math.random());
+  const [pillDismissed, setPillDismissed] = useState(false);
+  const [syncPulse, setSyncPulse] = useState(false);
+  const [restLoaderCache, setRestLoaderCache] = useState<
+    Record<string, RestLoaderCacheEntry>
+  >({});
+
+  const reloadProjectFromStorage = useCallback(async () => {
+    try {
+      const repo = new LocalCmsRepository(repositoryKey);
+      const loaded = await repo.loadProject();
+      setProject(loaded);
+      setHydrated(true);
+      setSyncPulse(true);
+      window.setTimeout(() => setSyncPulse(false), 1200);
+    } catch {
+      setHydrated(true);
+    }
+  }, [repositoryKey]);
+
+  useEffect(() => {
+    void reloadProjectFromStorage();
+  }, [reloadProjectFromStorage]);
+
+  // Live sync listener when user edits/saves/publishes in the Studio tab
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    let channel: BroadcastChannel | null = null;
+    if ('BroadcastChannel' in window) {
+      channel = new window.BroadcastChannel(CMS_PREVIEW_SYNC_CHANNEL);
+      channel.onmessage = () => {
+        void reloadProjectFromStorage();
+      };
+    }
+
+    const onStorage = (e: StorageEvent) => {
+      if (
+        e.key === CMS_PREVIEW_SYNC_STORAGE_KEY ||
+        (e.key && e.key.startsWith('onyx-cms:project:'))
+      ) {
+        void reloadProjectFromStorage();
+      }
+    };
+    window.addEventListener('storage', onStorage);
+
+    const onPopState = () => {
+      const parsed = parseStandalonePreviewUrl(window.location.search);
+      setRouteSlug(parsed.pageSlug);
+      setSource(parsed.source);
+      setItemId(parsed.itemId);
+    };
+    window.addEventListener('popstate', onPopState);
+
+    return () => {
+      channel?.close();
+      window.removeEventListener('storage', onStorage);
+      window.removeEventListener('popstate', onPopState);
+    };
+  }, [reloadProjectFromStorage]);
+
+  const resolved = useMemo(
+    () => resolvePageFromProject(project, routeSlug, itemId),
+    [project, routeSlug, itemId]
+  );
+  const activePage = resolved.page;
+  const resolvedItemId = resolved.itemId || itemId;
+
+  useEffect(() => {
+    if (hydrated && activePage) {
+      updateDocumentSeoMeta(activePage);
+    }
+  }, [hydrated, activePage]);
+
+  const activeTemplateItem = useMemo(() => {
+    if (activePage.kind !== 'collection-template' || !activePage.boundCollectionId) {
+      return null;
+    }
+    const colItems = project.collectionItems.filter(
+      (i) => i.collectionId === activePage.boundCollectionId
+    );
+    return (
+      colItems.find((i) => i.id === resolvedItemId) ?? colItems[0] ?? null
+    );
+  }, [activePage, project.collectionItems, resolvedItemId]);
+
+  const effectiveSource: PreviewSource =
+    source === 'published' && activePage.publishedContent !== null
+      ? 'published'
+      : 'draft';
+
+  const blocks = useMemo(() => {
+    const raw =
+      effectiveSource === 'published' && activePage.publishedContent
+        ? activePage.publishedContent
+        : activePage.draftContent;
+    return raw.filter((b) => !b.hidden);
+  }, [effectiveSource, activePage]);
+
+  // Hydrate REST API loaders present on the page
+  useEffect(() => {
+    const pending: RestApiLoaderConfig[] = [];
+    for (const blk of blocks) {
+      if (!blk.loaders) continue;
+      for (const binding of Object.values(blk.loaders)) {
+        if (binding.sourceType === 'rest-api') pending.push(binding);
+      }
+    }
+    for (const cfg of pending) {
+      const key = buildRestLoaderCacheKey(cfg);
+      if (restLoaderCache[key]) continue;
+      setRestLoaderCache((prev) => ({
+        ...prev,
+        [key]: { status: 'loading', fetchedAt: Date.now() },
+      }));
+      void fetchRestApiLoader(cfg).then((res) => {
+        setRestLoaderCache((prev) => ({
+          ...prev,
+          [key]: res.ok
+            ? { status: 'success', data: res.data, fetchedAt: Date.now() }
+            : { status: 'error', error: res.error, fetchedAt: Date.now() },
+        }));
+      });
+    }
+  }, [blocks, restLoaderCache]);
+
+  const navigateStandalone = useCallback(
+    (href: string, targetItemId?: string) => {
+      if (!href) return;
+      if (/^https?:\/\//i.test(href)) {
+        window.open(href, '_blank', 'noopener,noreferrer');
+        return;
+      }
+      const [rawPath, hashPart] = href.split('#');
+      if (rawPath === '' && hashPart) {
+        const el = document.getElementById(hashPart);
+        el?.scrollIntoView({ behavior: 'smooth' });
+        return;
+      }
+
+      const nextSlug = rawPath ? normalizePageSlug(rawPath) : activePage.slug;
+      const nextUrl = buildStandalonePreviewUrl({
+        pageSlug: nextSlug,
+        source: effectiveSource,
+        itemId: targetItemId,
+      });
+      window.history.pushState({}, '', nextUrl);
+      setRouteSlug(nextSlug);
+      setItemId(targetItemId ?? '');
+
+      if (hashPart) {
+        window.setTimeout(() => {
+          document.getElementById(hashPart)?.scrollIntoView({ behavior: 'smooth' });
+        }, 80);
+      } else {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    },
+    [activePage.slug, effectiveSource]
+  );
+
+  const siteTheme = project.siteTheme;
+  const siteCssVars = useMemo(() => buildSiteThemeCssVars(siteTheme), [siteTheme]);
+  const headerConfig = useMemo(
+    () => normalizeGlobalHeaderProps(project.globalHeader.props),
+    [project.globalHeader.props]
+  );
+  const searchableItems = useMemo(
+    () =>
+      collectSearchableCatalogItems(
+        project.pages,
+        project.collections,
+        project.collectionItems
+      ),
+    [project.pages, project.collections, project.collectionItems]
+  );
+
+  const showHeader = Boolean(
+    activePage.layout.showGlobalHeader && project.globalHeader.enabled
+  );
+  const showFooter = Boolean(
+    activePage.layout.showGlobalFooter && project.globalFooter.enabled
+  );
+  const footerProps = project.globalFooter.props;
+  const hasVariantsOnPage = blocks.some(
+    (b) => b.variants && b.variants.length > 1
+  );
+  const hasPublished = activePage.publishedContent !== null;
+
+  return (
+    <StorefrontProvider initialCartItems={headerConfig.demoCartItems}>
+      <div
+        data-site-theme={siteTheme.mode}
+        className="onyx-page-canvas w-full min-h-screen flex flex-col relative"
+        style={siteCssVars}
+      >
+        {showHeader && (
+          <div className="onyx-global-header w-full">
+            <EditableGlobalHeader
+              config={headerConfig}
+              siteThemeMode={siteTheme.mode}
+              isInteractive
+              searchableItems={searchableItems}
+              onNavigate={navigateStandalone}
+            />
+          </div>
+        )}
+
+        <main className="w-full py-6 sm:py-8 flex flex-col gap-10 flex-1">
+          <StandaloneBlocksView
+            blocks={blocks}
+            project={project}
+            activeTemplateItem={activeTemplateItem}
+            restLoaderCache={restLoaderCache}
+            variantMode={variantMode}
+            weightedSeed={weightedSeed}
+            onNavigate={navigateStandalone}
+          />
+        </main>
+
+        {showFooter && (
+          <div
+            className="onyx-global-footer w-full"
+            onClickCapture={(e) => {
+              const target = e.target as HTMLElement | null;
+              const anchor = target?.closest('a');
+              const href = anchor?.getAttribute('href');
+              if (href) {
+                e.preventDefault();
+                navigateStandalone(href);
+              }
+            }}
+          >
+            <OnyxFooter
+              logo={
+                <span className="text-3xl font-black tracking-tighter text-white">
+                  {String(footerProps.logoText ?? 'ONYX')}
+                  <span className="text-emerald-400">
+                    {String(footerProps.logoAccent ?? '.')}
+                  </span>
+                </span>
+              }
+              description={
+                typeof footerProps.description === 'string'
+                  ? footerProps.description
+                  : undefined
+              }
+              columns={
+                Array.isArray(footerProps.columns)
+                  ? (footerProps.columns as {
+                      title: string;
+                      links: { label: string; href: string }[];
+                    }[])
+                  : []
+              }
+            />
+          </div>
+        )}
+
+        {/* Active Plugin Visual Widgets */}
+        {registeredPlugins
+          .filter((p) => project.enabledPluginIds.includes(p.id))
+          .flatMap((plugin) =>
+            (plugin.scripts ?? [])
+              .filter((script) => Boolean(script.renderWidget))
+              .map((script) => {
+                const settings = {
+                  ...plugin.defaultSettings,
+                  ...project.pluginSettings[plugin.id],
+                };
+                return (
+                  <React.Fragment key={`${plugin.id}-${script.id}`}>
+                    {script.renderWidget?.({
+                      isPreviewMode: true,
+                      siteThemeMode: siteTheme.mode,
+                      settings,
+                    })}
+                  </React.Fragment>
+                );
+              })
+          )}
+
+        <CartDrawer
+          siteThemeMode={siteTheme.mode}
+          freeShippingThreshold={headerConfig.freeShippingThreshold}
+          coupons={headerConfig.coupons}
+        />
+
+        <StandaloneStorefrontNotice />
+
+        {/* Discreet Collapsible Preview Pill (bottom-left) */}
+        {!pillDismissed && (
+          <div
+            className="fixed bottom-4 left-4 z-[120] flex flex-wrap items-center gap-1.5 px-2.5 py-1.5 rounded-full border shadow-xl backdrop-blur-md text-[11px]"
+            style={{
+              backgroundColor:
+                siteTheme.mode === 'light'
+                  ? 'rgba(255,255,255,0.92)'
+                  : 'rgba(17,24,39,0.92)',
+              borderColor:
+                siteTheme.mode === 'light'
+                  ? '#E5E7EB'
+                  : 'rgba(255,255,255,0.14)',
+              color: siteTheme.mode === 'light' ? '#111827' : '#F4F4F5',
+            }}
+          >
+            <div className="flex items-center gap-0.5 p-0.5 rounded-full bg-black/10">
+              <button
+                type="button"
+                onClick={() => {
+                  setSource('draft');
+                  window.history.replaceState(
+                    {},
+                    '',
+                    buildStandalonePreviewUrl({
+                      pageSlug: activePage.slug,
+                      source: 'draft',
+                      itemId: resolvedItemId || undefined,
+                    })
+                  );
+                }}
+                className="px-2 py-0.5 rounded-full font-semibold transition-colors cursor-pointer"
+                style={
+                  effectiveSource === 'draft'
+                    ? { backgroundColor: '#16A34A', color: '#FFFFFF' }
+                    : undefined
+                }
+              >
+                Rascunho
+              </button>
+              <button
+                type="button"
+                disabled={!hasPublished}
+                onClick={() => {
+                  setSource('published');
+                  window.history.replaceState(
+                    {},
+                    '',
+                    buildStandalonePreviewUrl({
+                      pageSlug: activePage.slug,
+                      source: 'published',
+                      itemId: resolvedItemId || undefined,
+                    })
+                  );
+                }}
+                className="px-2 py-0.5 rounded-full font-semibold transition-colors cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+                style={
+                  effectiveSource === 'published'
+                    ? { backgroundColor: '#16A34A', color: '#FFFFFF' }
+                    : undefined
+                }
+              >
+                Publicado
+              </button>
+            </div>
+
+            {hasVariantsOnPage && (
+              <div className="flex items-center gap-0.5 pl-1 border-l border-white/15">
+                <FlaskConical className="w-3 h-3 text-emerald-500 mx-0.5" />
+                {(['active', 'A', 'B', 'weighted'] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setVariantMode(m)}
+                    className="px-1.5 py-0.5 rounded-full font-semibold cursor-pointer"
+                    style={
+                      variantMode === m
+                        ? { backgroundColor: '#16A34A', color: '#FFFFFF' }
+                        : undefined
+                    }
+                  >
+                    {m === 'active'
+                      ? 'Ativa'
+                      : m === 'weighted'
+                      ? '%'
+                      : m}
+                  </button>
+                ))}
+                {variantMode === 'weighted' && (
+                  <button
+                    type="button"
+                    onClick={() => setWeightedSeed(Math.random())}
+                    className="p-0.5 hover:opacity-75 cursor-pointer"
+                    title="Re-sortear variantes"
+                  >
+                    <Dices className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => void reloadProjectFromStorage()}
+              className="p-1 rounded-full hover:bg-black/10 transition-colors cursor-pointer"
+              title="Recarregar alterações do Editor"
+            >
+              <RefreshCw
+                className={`w-3 h-3 ${syncPulse ? 'text-emerald-500 animate-spin' : ''}`}
+              />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setPillDismissed(true)}
+              className="p-1 rounded-full hover:bg-black/10 transition-colors cursor-pointer"
+              title="Ocultar barra de preview"
+            >
+              <X className="w-3 h-3" />
+            </button>
+          </div>
+        )}
+      </div>
+    </StorefrontProvider>
+  );
+};
+
+const StandaloneStorefrontNotice = () => {
+  const storefront = useOptionalStorefront();
+  if (!storefront?.storefrontNotice) return null;
+  return (
+    <div
+      className="fixed bottom-4 right-4 z-[135] px-4 py-2.5 rounded-xl text-xs font-semibold shadow-xl"
+      style={{
+        backgroundColor: 'var(--site-primary, #16A34A)',
+        color: 'var(--site-primary-contrast, #FFFFFF)',
+      }}
+    >
+      {storefront.storefrontNotice}
+    </div>
+  );
+};
+
+const StandaloneBlocksView = ({
+  blocks,
+  project,
+  activeTemplateItem,
+  restLoaderCache,
+  variantMode,
+  weightedSeed,
+  onNavigate,
+}: {
+  blocks: CmsPage['draftContent'];
+  project: CmsProjectData;
+  activeTemplateItem: CmsProjectData['collectionItems'][number] | null;
+  restLoaderCache: Record<string, RestLoaderCacheEntry>;
+  variantMode: PreviewVariantMode;
+  weightedSeed: number;
+  onNavigate: (href: string, itemId?: string) => void;
+}) => {
+  const storefront = useOptionalStorefront();
+
+  const renderCtx: RenderBlockContext = {
+    collections: project.collections,
+    collectionItems: project.collectionItems,
+    pages: project.pages,
+    activeTemplateItem,
+    isPreviewMode: true,
+    onNavigatePreview: onNavigate,
+    restLoaderCache,
+    previewVariantMode: variantMode,
+    previewWeightedSeed: weightedSeed,
+    onAddToCart: storefront?.addToCart,
+  };
+
+  if (blocks.length === 0) {
+    return (
+      <div className="py-24 text-center opacity-60 text-sm">
+        Esta página ainda não possui seções visíveis.
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-10 w-full">
+      {blocks.map((block) => {
+        const desc = buildSectionStyleDescriptor(block);
+        const isFullBleed = desc.backgroundWidth === 'full-bleed';
+        return (
+          <div
+            key={block.id}
+            className={
+              isFullBleed
+                ? 'w-full'
+                : 'w-full max-w-[1400px] mx-auto px-6 sm:px-8'
+            }
+          >
+            <div
+              id={block.wrapperStyle?.anchorId || undefined}
+              data-block-id={block.id}
+              data-custom-bg={desc.hasCustomBg ? 'true' : undefined}
+              data-section-tone={desc.resolvedTone}
+              className={`onyx-block-scope w-full ${
+                isFullBleed ? 'onyx-section-full-bleed' : 'rounded-xl'
+              } ${getBlockSemanticClass(block.type)}`}
+              style={desc.outerStyle as React.CSSProperties}
+            >
+              {desc.itemImageRadiusCss && (
+                <style>{desc.itemImageRadiusCss}</style>
+              )}
+              <div className={desc.innerContainerClass}>
+                {renderOnyxBlockComponent(block, renderCtx)}
+              </div>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+};

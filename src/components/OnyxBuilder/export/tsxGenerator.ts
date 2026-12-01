@@ -4,7 +4,12 @@ import type {
   CmsPage,
   GlobalLayoutSlot,
 } from '../cms/types';
+import {
+  normalizeGlobalHeaderProps,
+  type EditableHeaderConfig,
+} from '../header/headerTypes';
 import type { BuilderBlock, SiteThemeTokens } from '../store/types';
+import { buildSectionStyleDescriptor } from '../utils/sectionStyling';
 
 export interface ActivePluginScriptExport {
   pluginId: string;
@@ -181,6 +186,137 @@ function renderCollectionDetailTsx(props: Record<string, unknown>): string {
       </article>`;
 }
 
+function serializeSectionStyleAttrs(block: BuilderBlock): {
+  outerClass: string;
+  innerWrapClass: string;
+  attrs: string;
+  itemCssComment: string;
+} {
+  const desc = buildSectionStyleDescriptor(block);
+  const isFullBleed = desc.backgroundWidth === 'full-bleed';
+  const outerClass = isFullBleed
+    ? 'w-full'
+    : 'w-full max-w-[1400px] mx-auto px-6 sm:px-8';
+
+  const attrParts: string[] = [
+    `data-block-id=${JSON.stringify(block.id)}`,
+    `className=${JSON.stringify(
+      `onyx-block-scope w-full ${isFullBleed ? 'onyx-section-full-bleed' : 'rounded-xl'}`
+    )}`,
+  ];
+
+  if (block.wrapperStyle?.anchorId) {
+    attrParts.unshift(`id=${JSON.stringify(block.wrapperStyle.anchorId)}`);
+  }
+  if (desc.hasCustomBg) {
+    attrParts.push('data-custom-bg="true"');
+  }
+  if (desc.resolvedTone) {
+    attrParts.push(`data-section-tone=${JSON.stringify(desc.resolvedTone)}`);
+  }
+
+  const styleEntries = Object.entries(desc.outerStyle).filter(
+    ([, val]) => val !== undefined && val !== ''
+  );
+  if (styleEntries.length > 0) {
+    const styleObjStr = styleEntries
+      .map(([k, v]) => `${JSON.stringify(k)}: ${JSON.stringify(v)}`)
+      .join(', ');
+    attrParts.push(`style={{ ${styleObjStr} }}`);
+  }
+
+  const itemCssComment = desc.itemImageRadiusCss
+    ? `        {/* Estilos escopados por item:\n        ${desc.itemImageRadiusCss.replace(/\n/g, '\n        ')}\n        */}\n`
+    : '';
+
+  return {
+    outerClass,
+    innerWrapClass: desc.innerContainerClass,
+    attrs: attrParts.join(' '),
+    itemCssComment,
+  };
+}
+
+function wrapSectionJsx(block: BuilderBlock, innerJsx: string, loaderComment: string): string {
+  const meta = serializeSectionStyleAttrs(block);
+  return `${loaderComment}      <div className=${JSON.stringify(meta.outerClass)}>
+        <div ${meta.attrs}>
+${meta.itemCssComment}          <div className=${JSON.stringify(meta.innerWrapClass)}>
+${innerJsx
+  .split('\n')
+  .map((line) => `            ${line}`)
+  .join('\n')}
+          </div>
+        </div>
+      </div>`;
+}
+
+function renderLocalSiteHeaderComponent(
+  cfg: EditableHeaderConfig,
+  isLight: boolean
+): string {
+  const headerBg = cfg.backgroundColor || (isLight ? '#FFFFFF' : '#09090B');
+  const headerText = cfg.textColor || (isLight ? '#111827' : '#F4F4F5');
+  const borderCol = cfg.borderColor || (isLight ? '#E5E7EB' : 'rgba(255,255,255,0.08)');
+  const searchBg = cfg.searchBgColor || (isLight ? '#F3F4F6' : 'rgba(255,255,255,0.06)');
+  const searchBorder = cfg.searchBorderColor || (isLight ? '#D1D5DB' : 'rgba(255,255,255,0.12)');
+  const searchRadius = cfg.searchRadius || 'var(--site-radius-input, 10px)';
+
+  return `
+function SiteHeader() {
+  return (
+    <header
+      className=${JSON.stringify(
+        cfg.sticky
+          ? 'sticky top-0 z-50 w-full border-b backdrop-blur-md'
+          : 'relative z-20 w-full border-b'
+      )}
+      style={{
+        backgroundColor: ${JSON.stringify(headerBg)},
+        borderColor: ${JSON.stringify(borderCol)},
+        color: ${JSON.stringify(headerText)},
+      }}
+    >
+      <div className="w-full max-w-[1400px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+        <a href="/" className="text-2xl font-black tracking-tighter">
+          ${cfg.logoText}<span style={{ color: 'var(--site-primary, #16A34A)' }}>${cfg.logoAccent}</span>
+        </a>
+        <nav className="hidden lg:flex items-center gap-5">
+          {${JSON.stringify(cfg.links)}.map((link, idx) => (
+            <a key={idx} href={link.href} className="text-xs font-semibold opacity-80 hover:opacity-100">
+              {link.label}
+            </a>
+          ))}
+        </nav>
+        ${
+          cfg.showSearch
+            ? `<div className="hidden md:flex flex-1 max-w-md">
+          <input
+            type="search"
+            placeholder=${JSON.stringify(cfg.searchPlaceholder)}
+            className="w-full px-3.5 py-2 text-xs border focus:outline-none"
+            style={{
+              backgroundColor: ${JSON.stringify(searchBg)},
+              borderColor: ${JSON.stringify(searchBorder)},
+              color: ${JSON.stringify(cfg.searchTextColor || headerText)},
+              borderRadius: ${JSON.stringify(searchRadius)},
+            }}
+          />
+        </div>`
+            : ''
+        }
+        <div className="flex items-center gap-2 text-xs font-semibold">
+          ${cfg.showAccount ? '<a href="#conta" className="px-2.5 py-1.5 rounded-full border border-current/15">Conta</a>' : ''}
+          ${cfg.showWishlist ? '<a href="#favoritos" className="px-2.5 py-1.5 rounded-full border border-current/15">Favoritos</a>' : ''}
+          ${cfg.showCart ? '<a href="#carrinho" className="px-3 py-1.5 rounded-full text-white" style={{ backgroundColor: "var(--site-primary, #16A34A)" }}>Carrinho</a>' : ''}
+        </div>
+      </div>
+    </header>
+  );
+}
+`;
+}
+
 export function generateCleanTsxCode({
   page,
   blocks,
@@ -198,8 +334,8 @@ export function generateCleanTsxCode({
 
   const includeHeader = page.layout.showGlobalHeader && globalHeader.enabled;
   const includeFooter = page.layout.showGlobalFooter && globalFooter.enabled;
+  const headerConfig = normalizeGlobalHeaderProps(globalHeader.props);
 
-  if (includeHeader) onyxImports.add('OnyxNavbar');
   if (includeFooter) onyxImports.add('OnyxFooter');
 
   for (const block of visibleBlocks) {
@@ -215,37 +351,53 @@ export function generateCleanTsxCode({
         block.type === 'FeatureGrid'
           ? serializeFeatureGridProps(block.props, lucideImports)
           : Object.entries(block.props)
-              .filter(([, v]) => v !== undefined)
-              .map(([k, v]) => `        ${k}=${serializePropValue(v)}`)
+              .filter(([k, v]) => v !== undefined && k !== 'imageRadius')
+              .map(([k, v]) => `  ${k}=${serializePropValue(v)}`)
               .join('\n');
 
       jsxSections.push(
-        `${loaderComment}      <${onyxComponent}\n${propsBody}\n      />`
+        wrapSectionJsx(
+          block,
+          `<${onyxComponent}\n${propsBody}\n/>`,
+          loaderComment
+        )
       );
       continue;
     }
 
     if (block.type === 'PricingTable') {
-      jsxSections.push(`${loaderComment}${renderPricingTableTsx(block.props)}`);
+      jsxSections.push(wrapSectionJsx(block, renderPricingTableTsx(block.props).trim(), loaderComment));
     } else if (block.type === 'FaqAccordion') {
-      jsxSections.push(`${loaderComment}${renderFaqAccordionTsx(block.props)}`);
+      jsxSections.push(wrapSectionJsx(block, renderFaqAccordionTsx(block.props).trim(), loaderComment));
     } else if (block.type === 'CollectionList') {
       jsxSections.push(
-        `${loaderComment}${renderCollectionListTsx(
-          block.props,
-          collections,
-          collectionItems
-        )}`
+        wrapSectionJsx(
+          block,
+          renderCollectionListTsx(
+            block.props,
+            collections,
+            collectionItems
+          ).trim(),
+          loaderComment
+        )
       );
     } else if (block.type === 'CollectionItemDetail') {
       jsxSections.push(
-        `${loaderComment}${renderCollectionDetailTsx(block.props)}`
+        wrapSectionJsx(
+          block,
+          renderCollectionDetailTsx(block.props).trim(),
+          loaderComment
+        )
       );
     } else {
       jsxSections.push(
-        `${loaderComment}      {/* Bloco customizado de plugin: ${block.type} */}\n      <section data-block-type=${JSON.stringify(
-          block.type
-        )} className="w-full py-8" />`
+        wrapSectionJsx(
+          block,
+          `{/* Bloco customizado de plugin: ${block.type} */}\n<section data-block-type=${JSON.stringify(
+            block.type
+          )} className="w-full py-8" />`,
+          loaderComment
+        )
       );
     }
   }
@@ -263,22 +415,10 @@ export function generateCleanTsxCode({
   const headScripts = activeScripts.filter((s) => s.placement === 'head');
   const bodyEndScripts = activeScripts.filter((s) => s.placement === 'body-end');
 
-  const headerJsx = includeHeader
-    ? `      <OnyxNavbar
-        logo={
-          <span className="text-2xl font-black tracking-tighter">
-            ${String(globalHeader.props.logoText ?? 'ONYX')}
-            <span className="text-emerald-500">${String(
-              globalHeader.props.logoAccent ?? '.'
-            )}</span>
-          </span>
-        }
-        links=${serializePropValue(globalHeader.props.links ?? [])}
-        cartCount=${serializePropValue(globalHeader.props.cartCount ?? 0)}
-        wishlistCount=${serializePropValue(globalHeader.props.wishlistCount ?? 0)}
-        className="relative"
-      />\n`
+  const localHeaderDef = includeHeader
+    ? renderLocalSiteHeaderComponent(headerConfig, siteTheme.mode === 'light')
     : '';
+  const headerJsx = includeHeader ? '      <SiteHeader />\n' : '';
 
   const footerJsx = includeFooter
     ? `\n      <OnyxFooter
@@ -316,7 +456,7 @@ export const metadata = {
   description: ${JSON.stringify(page.seo.metaDescription)},
   robots: ${JSON.stringify(page.seo.noIndex ? 'noindex, nofollow' : 'index, follow')},
 };
-${headScriptsBlock}
+${headScriptsBlock}${localHeaderDef}
 export default function ${componentName}() {
   return (
     <div
@@ -325,16 +465,19 @@ export default function ${componentName}() {
         ['--site-primary' as string]: ${JSON.stringify(siteTheme.primaryColor)},
         ['--site-secondary' as string]: ${JSON.stringify(siteTheme.secondaryColor)},
         ['--site-font-family' as string]: ${JSON.stringify(siteTheme.fontFamily)},
-        ['--site-radius' as string]: ${JSON.stringify(siteTheme.borderRadius)},
+        ['--site-radius-button' as string]: ${JSON.stringify(siteTheme.buttonRadius)},
+        ['--site-radius-card' as string]: ${JSON.stringify(siteTheme.cardRadius)},
+        ['--site-radius-image' as string]: ${JSON.stringify(siteTheme.imageRadius)},
+        ['--site-radius-input' as string]: ${JSON.stringify(siteTheme.inputRadius)},
         fontFamily: ${JSON.stringify(siteTheme.fontFamily)},
       }}
       className=${JSON.stringify(
         siteTheme.mode === 'light'
-          ? 'min-h-screen bg-white text-zinc-900'
-          : 'min-h-screen bg-zinc-950 text-zinc-100'
+          ? 'onyx-page-canvas min-h-screen bg-white text-zinc-900'
+          : 'onyx-page-canvas min-h-screen bg-zinc-950 text-zinc-100'
       )}
     >
-${headerJsx}      <main className="w-full max-w-[1400px] mx-auto px-6 py-8 flex flex-col gap-10">
+${headerJsx}      <main className="w-full py-8 flex flex-col gap-10">
 ${jsxSections.join('\n\n')}
       </main>${footerJsx}${bodyScriptsComment}
     </div>

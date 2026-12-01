@@ -17,6 +17,7 @@ import { deepClone, generateBuilderId } from '../store/types';
 import { useOptionalBuilder } from '../store/BuilderContext';
 import type { PropLoaderBinding, RestLoaderCacheEntry } from '../loaders/types';
 import { LoaderBindingPopover } from '../loaders/LoaderBindingPopover';
+import { RadiusPickerControl } from '../panels/RadiusPickerControl';
 
 const DEFAULT_COLOR_SWATCHES = [
   '#16A34A',
@@ -657,6 +658,23 @@ export const SchemaFieldRenderer = ({
               />
             ))}
           </div>
+          {renderDescription()}
+        </div>
+      );
+    }
+
+    case 'radius': {
+      const strVal = getSafeString(value);
+      return (
+        <div ref={containerRef} data-schema-field={field.key} className={wrapperClass}>
+          <RadiusPickerControl
+            label={field.label}
+            description={field.description}
+            value={strVal}
+            allowInherit={field.allowInherit ?? true}
+            compact
+            onChange={(nextVal) => onChange(nextVal || undefined)}
+          />
           {renderDescription()}
         </div>
       );

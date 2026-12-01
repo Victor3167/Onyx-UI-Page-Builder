@@ -13,6 +13,7 @@ import {
   deepClone,
   fromInitialBlocks,
   generateBuilderId,
+  normalizeSiteTheme,
   type BlockVariant,
   type BlockWrapperStyle,
   type BuilderBlock,
@@ -480,7 +481,10 @@ function reduceHistory(
         state,
         {
           ...present,
-          siteTheme: { ...present.siteTheme, ...action.patch },
+          siteTheme: normalizeSiteTheme({
+            ...present.siteTheme,
+            ...action.patch,
+          }),
         },
         'site-theme'
       );
@@ -1338,6 +1342,7 @@ export interface BuilderContextValue {
   isPreviewMode: boolean;
   previewSource: PreviewSource;
   setPreviewSource: (source: PreviewSource) => void;
+  flushSaveNow: () => void;
   navigatePreviewToSlug: (href: string, itemId?: string) => void;
   isLeftPanelOpen: boolean;
   leftPanelTab: LeftPanelTab;
@@ -1519,6 +1524,10 @@ export const BuilderProvider = ({
 
   // Debounced automatic persistence to CmsRepository
   const skipFirstSaveRef = useRef(true);
+  const saveTimerRef = useRef<number | null>(null);
+  const latestProjectRef = useRef(state.project);
+  latestProjectRef.current = state.project;
+
   useEffect(() => {
     if (!state.hydrated) return;
     if (skipFirstSaveRef.current) {
@@ -1526,13 +1535,31 @@ export const BuilderProvider = ({
       return;
     }
     setIsSaving(true);
-    const timer = window.setTimeout(() => {
+    saveTimerRef.current = window.setTimeout(() => {
+      saveTimerRef.current = null;
       repository
         .saveProject(state.project)
         .finally(() => setIsSaving(false));
     }, 280);
-    return () => window.clearTimeout(timer);
+    return () => {
+      if (saveTimerRef.current !== null) {
+        window.clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+    };
   }, [state.project, state.hydrated, repository]);
+
+  const flushSaveNow = () => {
+    if (!state.hydrated) return;
+    if (saveTimerRef.current !== null) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    setIsSaving(true);
+    void repository
+      .saveProject(latestProjectRef.current)
+      .finally(() => setIsSaving(false));
+  };
 
   const activePage =
     state.project.pages.find((p) => p.id === state.activePageId) ??
@@ -2106,6 +2133,7 @@ export const BuilderProvider = ({
     isPreviewMode,
     previewSource,
     setPreviewSource,
+    flushSaveNow,
     navigatePreviewToSlug,
     isLeftPanelOpen,
     leftPanelTab,

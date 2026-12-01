@@ -114,11 +114,69 @@
   --color-emerald-400: var(--site-primary-light, #34d399);
   --color-emerald-600: var(--site-secondary, #065F46);
   --color-emerald-700: var(--site-secondary, #047857);
-  --radius-md: calc(var(--site-radius, 12px) * 0.5);
-  --radius-lg: calc(var(--site-radius, 12px) * 0.75);
-  --radius-xl: var(--site-radius, 12px);
-  --radius-2xl: calc(var(--site-radius, 12px) * 1.35);
-  --radius-3xl: calc(var(--site-radius, 12px) * 1.75);
+}
+
+/* ============================================================================
+   GRANULAR BORDER RADIUS (Theme tokens + Scoped Section Overrides)
+   ============================================================================ */
+.onyx-page-canvas .onyx-block-scope {
+  --effective-radius-button: var(--block-radius-button, var(--site-radius-button, 10px));
+  --effective-radius-card: var(--block-radius-card, var(--site-radius-card, 16px));
+  --effective-radius-image: var(--block-radius-image, var(--site-radius-image, 12px));
+  --effective-radius-input: var(--site-radius-input, 10px);
+}
+
+/* 1. Buttons & CTAs */
+.onyx-page-canvas .onyx-block-scope button:not([role="switch"]):not(.h-2):not(.w-2):not([data-keep-round="true"]),
+.onyx-page-canvas .onyx-block-scope a.rounded-xl,
+.onyx-page-canvas .onyx-block-scope a.rounded-lg,
+.onyx-page-canvas .onyx-block-scope a[data-cta="true"] {
+  border-radius: var(--effective-radius-button) !important;
+}
+
+.onyx-page-canvas .onyx-global-header button[data-cta="true"],
+.onyx-page-canvas .onyx-global-header a[data-cta="true"],
+.onyx-page-canvas .onyx-global-footer button:not([data-keep-round="true"]) {
+  border-radius: var(--site-radius-button, 10px) !important;
+}
+
+/* 2. Cards & Section Containers */
+.onyx-page-canvas .onyx-block-scope:not(.onyx-section-full-bleed)[data-custom-bg="true"] {
+  border-radius: var(--effective-radius-card);
+}
+
+.onyx-page-canvas .onyx-block-scope .rounded-2xl:not(img):not(input):not(button):not([class*="aspect-"]):not(.onyx-card-image-frame),
+.onyx-page-canvas .onyx-block-scope .rounded-3xl:not(img):not(input):not(button):not([class*="aspect-"]):not(.onyx-card-image-frame),
+.onyx-page-canvas .onyx-block-scope article {
+  border-radius: var(--effective-radius-card) !important;
+}
+
+/* 3. Images & Image-backed Banners */
+.onyx-page-canvas .onyx-block-scope img:not([data-avatar-circle="true"]) {
+  border-radius: var(--effective-radius-image);
+}
+
+.onyx-page-canvas .onyx-block-scope [class*="aspect-"],
+.onyx-page-canvas .onyx-block-scope .onyx-card-image-frame,
+.onyx-page-canvas .onyx-block-scope .onyx-block-hero section,
+.onyx-page-canvas .onyx-block-scope .onyx-block-hero .rounded-3xl,
+.onyx-page-canvas .onyx-block-scope .onyx-block-promo > div,
+.onyx-page-canvas .onyx-block-scope .onyx-block-promo .rounded-3xl {
+  border-radius: var(--effective-radius-image) !important;
+  overflow: hidden;
+}
+
+/* 4. Inputs & Search Bars */
+.onyx-page-canvas input:not([type="checkbox"]):not([type="radio"]):not([data-custom-radius="true"]),
+.onyx-page-canvas textarea,
+.onyx-page-canvas select {
+  border-radius: var(--site-radius-input, 10px) !important;
+}
+
+.onyx-page-canvas .onyx-block-scope input:not([type="checkbox"]):not([type="radio"]),
+.onyx-page-canvas .onyx-block-scope textarea,
+.onyx-page-canvas .onyx-block-scope select {
+  border-radius: var(--effective-radius-input) !important;
 }
 
 .onyx-page-canvas[data-site-theme="dark"] {
@@ -209,27 +267,141 @@
   --tw-gradient-from: #FFFFFF;
 }
 
+/* ============================================================================
+   PER-SECTION CUSTOM BACKGROUNDS & CONTRAST TONE OVERRIDES
+   Allows a light section inside a dark site, or dark/brand section in light.
+   ============================================================================ */
+.onyx-page-canvas .onyx-block-scope[data-custom-bg="true"] .onyx-block-newsletter,
+.onyx-page-canvas .onyx-block-scope[data-custom-bg="true"] section.bg-zinc-900\/40,
+.onyx-page-canvas .onyx-block-scope[data-custom-bg="true"] section.bg-zinc-950 {
+  background-color: transparent !important;
+  background-image: none !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+
+.onyx-page-canvas .onyx-block-scope[data-custom-bg="true"] .onyx-block-brand-slider .from-zinc-950 {
+  --tw-gradient-from: var(--section-bg-fade, transparent) !important;
+}
+
+/* Section Text Tone = Light (dark text on bright/light custom backgrounds) */
+.onyx-page-canvas .onyx-block-scope[data-section-tone="light"] {
+  color: #111827;
+}
+
+.onyx-page-canvas .onyx-block-scope[data-section-tone="light"] .text-white,
+.onyx-page-canvas .onyx-block-scope[data-section-tone="light"] .text-zinc-100,
+.onyx-page-canvas .onyx-block-scope[data-section-tone="light"] .text-zinc-200 {
+  color: #111827;
+}
+
+.onyx-page-canvas .onyx-block-scope[data-section-tone="light"] .text-zinc-300 {
+  color: #374151;
+}
+
+.onyx-page-canvas .onyx-block-scope[data-section-tone="light"] .text-zinc-400 {
+  color: #4B5563;
+}
+
+.onyx-page-canvas .onyx-block-scope[data-section-tone="light"] .text-zinc-500,
+.onyx-page-canvas .onyx-block-scope[data-section-tone="light"] .text-zinc-600 {
+  color: #6B7280;
+}
+
+.onyx-page-canvas .onyx-block-scope[data-section-tone="light"] .bg-zinc-900\/30,
+.onyx-page-canvas .onyx-block-scope[data-section-tone="light"] .bg-zinc-900\/40,
+.onyx-page-canvas .onyx-block-scope[data-section-tone="light"] .bg-zinc-900\/50,
+.onyx-page-canvas .onyx-block-scope[data-section-tone="light"] .bg-zinc-900\/60 {
+  background-color: rgba(255, 255, 255, 0.84);
+  box-shadow: 0 1px 3px rgba(17, 24, 39, 0.06);
+}
+
+.onyx-page-canvas .onyx-block-scope[data-section-tone="light"] .border-white\/5,
+.onyx-page-canvas .onyx-block-scope[data-section-tone="light"] .border-white\/10 {
+  border-color: #E5E7EB;
+}
+
+.onyx-page-canvas .onyx-block-scope[data-section-tone="light"] input.bg-white\/5 {
+  background-color: #FFFFFF;
+  color: #111827;
+  border: 1px solid #D1D5DB;
+}
+
+.onyx-page-canvas .onyx-block-scope[data-section-tone="light"] button.bg-white\/5 {
+  background-color: #FFFFFF;
+  color: #111827;
+  border: 1px solid #E5E7EB;
+}
+
+/* Section Text Tone = Dark (light text on dark/vibrant custom backgrounds, even inside light siteTheme) */
+.onyx-page-canvas .onyx-block-scope[data-section-tone="dark"] {
+  color: #f4f4f5;
+}
+
+.onyx-page-canvas .onyx-block-scope[data-section-tone="dark"] .text-white {
+  color: #ffffff;
+}
+
+.onyx-page-canvas .onyx-block-scope[data-section-tone="dark"] .text-zinc-100,
+.onyx-page-canvas .onyx-block-scope[data-section-tone="dark"] .text-zinc-200 {
+  color: #f4f4f5;
+}
+
+.onyx-page-canvas .onyx-block-scope[data-section-tone="dark"] .text-zinc-300 {
+  color: #d4d4d8;
+}
+
+.onyx-page-canvas .onyx-block-scope[data-section-tone="dark"] .text-zinc-400,
+.onyx-page-canvas .onyx-block-scope[data-section-tone="dark"] .text-zinc-500 {
+  color: #a1a1aa;
+}
+
+.onyx-page-canvas .onyx-block-scope[data-section-tone="dark"] .bg-zinc-900\/30,
+.onyx-page-canvas .onyx-block-scope[data-section-tone="dark"] .bg-zinc-900\/40,
+.onyx-page-canvas .onyx-block-scope[data-section-tone="dark"] .bg-zinc-900\/50,
+.onyx-page-canvas .onyx-block-scope[data-section-tone="dark"] .bg-zinc-900\/60 {
+  background-color: rgba(24, 24, 27, 0.65);
+  box-shadow: none;
+}
+
+.onyx-page-canvas .onyx-block-scope[data-section-tone="dark"] .border-white\/5,
+.onyx-page-canvas .onyx-block-scope[data-section-tone="dark"] .border-white\/10 {
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+.onyx-page-canvas .onyx-block-scope[data-section-tone="dark"] input.bg-white\/5 {
+  background-color: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.onyx-page-canvas .onyx-block-scope[data-section-tone="dark"] button.bg-white\/5 {
+  background-color: rgba(255, 255, 255, 0.08);
+  color: #f4f4f5;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
 /* Preserve readable white text over dark media scrims in HeroBanner, PromoBanner & CategoryCards with images */
-.onyx-page-canvas[data-site-theme="light"] .onyx-block-hero .text-white,
-.onyx-page-canvas[data-site-theme="light"] .onyx-block-promo .text-white {
+.onyx-page-canvas .onyx-block-scope .onyx-block-hero .text-white,
+.onyx-page-canvas .onyx-block-scope .onyx-block-promo .text-white {
   color: #FFFFFF;
 }
 
-.onyx-page-canvas[data-site-theme="light"] .onyx-block-hero .text-zinc-400,
-.onyx-page-canvas[data-site-theme="light"] .onyx-block-promo .text-zinc-400 {
+.onyx-page-canvas .onyx-block-scope .onyx-block-hero .text-zinc-400,
+.onyx-page-canvas .onyx-block-scope .onyx-block-promo .text-zinc-400 {
   color: #E5E7EB;
 }
 
-.onyx-page-canvas[data-site-theme="light"] .onyx-block-category .group:has(img) .text-zinc-100 {
+.onyx-page-canvas .onyx-block-scope .onyx-block-category .group:has(img) .text-zinc-100 {
   color: #FFFFFF;
 }
 
-.onyx-page-canvas[data-site-theme="light"] .onyx-block-category .group:has(img) .text-zinc-500 {
+.onyx-page-canvas .onyx-block-scope .onyx-block-category .group:has(img) .text-zinc-500 {
   color: #D1D5DB;
 }
 
-.onyx-page-canvas[data-site-theme="light"] .onyx-block-promo .text-zinc-950,
-.onyx-page-canvas[data-site-theme="light"] .onyx-block-hero .text-zinc-950 {
+.onyx-page-canvas .onyx-block-scope .onyx-block-promo .text-zinc-950,
+.onyx-page-canvas .onyx-block-scope .onyx-block-hero .text-zinc-950 {
   color: var(--site-primary-contrast, #ffffff);
 }
 

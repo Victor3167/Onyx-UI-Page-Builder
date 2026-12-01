@@ -1,9 +1,10 @@
-import type { BuilderBlockType, InspectorTab } from '../store/types';
+import type { BuilderBlockType, HeaderInspectorTab, InspectorTab } from '../store/types';
 
 export type SchemaFieldType =
   | 'text'
   | 'textarea'
   | 'color'
+  | 'radius'
   | 'select'
   | 'boolean'
   | 'image'
@@ -19,7 +20,7 @@ export interface SelectOption {
 export interface BaseSchemaField {
   key: string;
   label: string;
-  tab: InspectorTab;
+  tab: InspectorTab | HeaderInspectorTab;
   description?: string;
   placeholder?: string;
   defaultValue?: unknown;
@@ -34,6 +35,11 @@ export interface TextSchemaField extends BaseSchemaField {
 export interface ColorSchemaField extends BaseSchemaField {
   type: 'color';
   swatches?: readonly string[];
+}
+
+export interface RadiusSchemaField extends BaseSchemaField {
+  type: 'radius';
+  allowInherit?: boolean;
 }
 
 export interface SelectSchemaField extends BaseSchemaField {
@@ -70,6 +76,7 @@ export interface ObjectSchemaField extends BaseSchemaField {
 export type SchemaField =
   | TextSchemaField
   | ColorSchemaField
+  | RadiusSchemaField
   | SelectSchemaField
   | BooleanSchemaField
   | NumberSchemaField
@@ -114,6 +121,8 @@ function fieldToJsonSchema(field: SchemaField): Record<string, unknown> {
       return { ...base, type: 'string', format: 'uri' };
     case 'color':
       return { ...base, type: 'string', pattern: '^#[0-9A-Fa-f]{3,8}$' };
+    case 'radius':
+      return { ...base, type: 'string' };
     case 'boolean':
       return { ...base, type: 'boolean' };
     case 'number':

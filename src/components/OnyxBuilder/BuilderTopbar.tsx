@@ -4,6 +4,7 @@ import {
   Code,
   Database,
   Dices,
+  ExternalLink,
   Eye,
   EyeOff,
   FileText,
@@ -11,6 +12,7 @@ import {
   History,
   Image as ImageIcon,
   Laptop,
+  MonitorPlay,
   Moon,
   PanelLeftOpen,
   Puzzle,
@@ -25,6 +27,7 @@ import {
   Undo2,
 } from 'lucide-react';
 import { useBuilder } from './store/BuilderContext';
+import { buildStandalonePreviewUrl } from './StandaloneSitePreview';
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 
@@ -73,6 +76,7 @@ export const BuilderTopbar = ({
     setIsPreviewMode,
     previewSource,
     setPreviewSource,
+    flushSaveNow,
     isLeftPanelOpen,
     setIsLeftPanelOpen,
     setIsJsonModalOpen,
@@ -750,20 +754,50 @@ export const BuilderTopbar = ({
           )}
         </button>
 
-        <button
-          type="button"
-          onClick={() => setIsPreviewMode(true)}
-          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer"
+        <div
+          className="flex items-center rounded-lg border overflow-hidden"
           style={{
             backgroundColor: 'var(--studio-surface)',
             borderColor: 'var(--studio-border)',
-            color: 'var(--studio-text-primary)',
           }}
-          title="Visualizar página (Preview)"
         >
-          <Eye className="w-3.5 h-3.5" style={{ color: 'var(--studio-accent)' }} />
-          <span className="hidden lg:inline">Preview</span>
-        </button>
+          <button
+            type="button"
+            onClick={() => {
+              flushSaveNow();
+              const url = buildStandalonePreviewUrl({
+                pageSlug: activePage.slug,
+                source: previewSource,
+                itemId:
+                  activePage.kind === 'collection-template'
+                    ? previewItemId ?? undefined
+                    : undefined,
+              });
+              window.open(url, '_blank');
+            }}
+            className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer hover:bg-black/5"
+            style={{ color: 'var(--studio-text-primary)' }}
+            title="Visualizar projeto em nova aba (Fullscreen)"
+          >
+            <ExternalLink
+              className="w-3.5 h-3.5"
+              style={{ color: 'var(--studio-accent)' }}
+            />
+            <span className="hidden lg:inline">Preview</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setIsPreviewMode(true)}
+            className="px-1.5 py-1.5 border-l transition-colors cursor-pointer hover:bg-black/5"
+            style={{
+              borderColor: 'var(--studio-border)',
+              color: 'var(--studio-text-secondary)',
+            }}
+            title="Preview rápido no estúdio (inline)"
+          >
+            <MonitorPlay className="w-3.5 h-3.5" />
+          </button>
+        </div>
 
         <button
           type="button"

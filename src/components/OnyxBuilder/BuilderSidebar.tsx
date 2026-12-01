@@ -12,14 +12,21 @@ import {
   Type,
   Unlink,
   X,
+  User,
 } from 'lucide-react';
+import { resolveSectionBackgroundType } from './store/types';
 import type { BlockData } from 'onyx-ui-components';
 import { useOptionalBuilder } from './store/BuilderContext';
 import type {
   BlockWrapperStyle,
   BuilderBlock,
+  HeaderInspectorTab,
   InspectorTab,
+  SectionBackgroundType,
+  SectionBackgroundWidth,
+  SectionTextTone,
 } from './store/types';
+import { normalizeGlobalHeaderProps } from './header/headerTypes';
 import {
   getBlockSchema,
   GLOBAL_FOOTER_SCHEMA,
@@ -28,17 +35,30 @@ import {
 import type { SchemaField } from './registry/schemaTypes';
 import { SchemaFieldRenderer } from './inspector/SchemaFieldRenderer';
 import { buildRestLoaderCacheKey } from './loaders/loaderEngine';
+import { RadiusPickerControl } from './panels/RadiusPickerControl';
+
+const SECTION_BG_SWATCHES = [
+  '#FFFFFF',
+  '#F6F8F7',
+  '#DCFCE7',
+  '#065F46',
+  '#111827',
+  '#09090B',
+  '#EFF6FF',
+  '#FEF2F2',
+] as const;
+
+const GRADIENT_PRESETS = [
+  { label: 'Emerald', from: '#065F46', to: '#16A34A', angle: 135 },
+  { label: 'Mint Light', from: '#F6F8F7', to: '#DCFCE7', angle: 135 },
+  { label: 'Midnight', from: '#09090B', to: '#1E293B', angle: 135 },
+  { label: 'Sunset', from: '#111827', to: '#065F46', angle: 120 },
+] as const;
 
 const WRAPPER_STYLE_SCHEMA: readonly SchemaField[] = [
   {
-    key: 'backgroundColor',
-    label: 'Cor de Fundo da Seção',
-    type: 'color',
-    tab: 'style',
-  },
-  {
     key: 'textColor',
-    label: 'Cor de Texto da Seção',
+    label: 'Cor de Texto Manual (Opcional)',
     type: 'color',
     tab: 'style',
   },
@@ -117,6 +137,17 @@ const INSPECTOR_TABS: readonly {
   { id: 'advanced', label: 'Avançado', icon: Sliders },
 ];
 
+const HEADER_INSPECTOR_TABS: readonly {
+  id: HeaderInspectorTab;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+}[] = [
+  { id: 'content', label: 'Conteúdo', icon: Type },
+  { id: 'style', label: 'Busca', icon: Paintbrush },
+  { id: 'account', label: 'Conta', icon: User },
+  { id: 'advanced', label: 'Carrinho', icon: Sliders },
+];
+
 export const BuilderSidebar = ({
   selectedBlock: propSelectedBlock,
   onUpdateBlock: propUpdateBlock,
@@ -124,6 +155,7 @@ export const BuilderSidebar = ({
 }: BuilderSidebarProps) => {
   const ctx = useOptionalBuilder();
   const [fallbackTab, setFallbackTab] = useState<InspectorTab>('content');
+  const [headerTab, setHeaderTab] = useState<HeaderInspectorTab>('content');
 
   const selectedBlock: BuilderBlock | null = ctx
     ? ctx.selectedBlock
@@ -148,8 +180,14 @@ export const BuilderSidebar = ({
   if (ctx?.activeGlobalSlot) {
     const isHeader = ctx.activeGlobalSlot === 'header';
     const slotObj = isHeader ? ctx.globalHeader : ctx.globalFooter;
+    const normalizedHeaderProps: Record<string, unknown> | null = isHeader
+      ? { ...normalizeGlobalHeaderProps(slotObj.props) }
+      : null;
+    const effectiveSlotProps = normalizedHeaderProps ?? slotObj.props;
+
     const globalSchema = isHeader ? GLOBAL_HEADER_SCHEMA : GLOBAL_FOOTER_SCHEMA;
-    const slotFields = globalSchema.filter((f) => f.tab === activeTab);
+    const currentGlobalTab: HeaderInspectorTab = isHeader ? headerTab : activeTab;
+    const slotFields = globalSchema.filter((f) => f.tab === currentGlobalTab);
 
     return (
       <aside
@@ -176,7 +214,7 @@ export const BuilderSidebar = ({
                 className="text-[11px] font-medium"
                 style={{ color: 'var(--studio-accent-text)' }}
               >
-                {isHeader ? 'OnyxNavbar' : 'OnyxFooter'}
+                {isHeader ? 'EditableGlobalHeader' : 'OnyxFooter'}
               </p>
             </div>
             <button
@@ -201,16 +239,23 @@ export const BuilderSidebar = ({
             Layout Global · Alterações sincronizam em todas as páginas do site.
           </div>
 
-          <div className="grid grid-cols-3 px-3 gap-1">
-            {INSPECTOR_TABS.map((tab) => {
+          <div
+            className={`grid ${
+              isHeader ? 'grid-cols-4' : 'grid-cols-3'
+            } px-3 gap-0.5`}
+          >
+            {(isHeader ? HEADER_INSPECTOR_TABS : INSPECTOR_TABS).map((tab) => {
               const Icon = tab.icon;
-              const active = activeTab === tab.id;
+              const active = currentGlobalTab === tab.id;
               return (
                 <button
                   key={tab.id}
                   type="button"
-                  onClick={() => setActiveTab(tab.id)}
-                  className="flex items-center justify-center gap-1.5 text-xs font-medium py-2 border-b-2 transition-colors cursor-pointer"
+                  onClick={() => {
+                    if (isHeader) setHeaderTab(tab.id as HeaderInspectorTab);
+                    else setActiveTab(tab.id as InspectorTab);
+                  }}
+                  className="flex items-center justify-center gap-1 text-[11px] font-medium py-2 border-b-2 transition-colors cursor-pointer"
                   style={
                     active
                       ? {
@@ -223,8 +268,8 @@ export const BuilderSidebar = ({
                         }
                   }
                 >
-                  <Icon className="w-3.5 h-3.5" />
-                  <span>{tab.label}</span>
+                  <Icon className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">{tab.label}</span>
                 </button>
               );
             })}
@@ -232,7 +277,7 @@ export const BuilderSidebar = ({
         </div>
 
         <div className="flex-1 overflow-y-auto p-4 studio-scrollbar flex flex-col gap-4">
-          {activeTab === 'advanced' && (
+          {currentGlobalTab === 'advanced' && (
             <SchemaFieldRenderer
               field={{
                 key: 'enabled',
@@ -249,7 +294,7 @@ export const BuilderSidebar = ({
             />
           )}
 
-          {slotFields.length === 0 && activeTab !== 'advanced' ? (
+          {slotFields.length === 0 && currentGlobalTab !== 'advanced' ? (
             <p
               className="text-xs text-center py-8"
               style={{ color: 'var(--studio-text-muted)' }}
@@ -261,10 +306,10 @@ export const BuilderSidebar = ({
               <SchemaFieldRenderer
                 key={field.key}
                 field={field}
-                value={slotObj.props[field.key]}
+                value={effectiveSlotProps[field.key]}
                 onChange={(val) =>
                   ctx.updateGlobalSlot(ctx.activeGlobalSlot!, {
-                    props: { ...slotObj.props, [field.key]: val },
+                    props: { ...effectiveSlotProps, [field.key]: val },
                   })
                 }
               />
@@ -319,18 +364,29 @@ export const BuilderSidebar = ({
     }
   };
 
-  const handleWrapperStyleChange = (key: string, value: unknown) => {
+  const handleWrapperStylePatch = (
+    patch: Partial<BlockWrapperStyle>,
+    coalesceSuffix = 'batch'
+  ) => {
     if (!ctx) return;
     const nextWrapper: BlockWrapperStyle = {
       ...wrapperStyle,
-      [key]: value,
+      ...patch,
     };
     ctx.updateBlockMeta(
       selectedBlock.id,
       { wrapperStyle: nextWrapper },
-      `wrapper:${selectedBlock.id}:${key}`
+      `wrapper:${selectedBlock.id}:${coalesceSuffix}`
     );
   };
+
+  const activeBgType = resolveSectionBackgroundType(wrapperStyle);
+  const activeBgWidth: SectionBackgroundWidth =
+    wrapperStyle.backgroundWidth === 'full-bleed' ? 'full-bleed' : 'contained';
+  const activeTextTone: SectionTextTone =
+    wrapperStyle.textTone === 'light' || wrapperStyle.textTone === 'dark'
+      ? wrapperStyle.textTone
+      : 'auto';
 
   const handleMetaChange = (key: string, value: unknown) => {
     if (!ctx) return;
@@ -537,8 +593,432 @@ export const BuilderSidebar = ({
 
         {activeTab === 'style' && (
           <>
+            {/* 1. Section Background Controls at Top of Style Tab */}
+            {ctx && (
+              <div className="flex flex-col gap-3">
+                <span
+                  className="text-[11px] font-semibold uppercase tracking-wider"
+                  style={{ color: 'var(--studio-accent-text)' }}
+                >
+                  Fundo da Seção
+                </span>
+
+                <div
+                  className="grid grid-cols-3 gap-1 p-1 rounded-xl border"
+                  style={{
+                    backgroundColor: 'var(--studio-surface-subtle)',
+                    borderColor: 'var(--studio-border)',
+                  }}
+                >
+                  {(
+                    [
+                      { id: 'inherit', label: 'Herdar' },
+                      { id: 'solid', label: 'Sólida' },
+                      { id: 'gradient', label: 'Gradiente' },
+                    ] as const
+                  ).map((opt) => {
+                    const isSelected = activeBgType === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          const patch: Partial<BlockWrapperStyle> = {
+                            backgroundType: opt.id as SectionBackgroundType,
+                          };
+                          if (opt.id === 'solid' && !wrapperStyle.backgroundColor) {
+                            patch.backgroundColor = '#F6F8F7';
+                          }
+                          if (opt.id === 'gradient') {
+                            patch.gradientFrom = wrapperStyle.gradientFrom || '#065F46';
+                            patch.gradientTo = wrapperStyle.gradientTo || '#16A34A';
+                            patch.gradientAngle =
+                              typeof wrapperStyle.gradientAngle === 'number'
+                                ? wrapperStyle.gradientAngle
+                                : 135;
+                          }
+                          handleWrapperStylePatch(patch, 'backgroundType');
+                        }}
+                        className="py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer"
+                        style={
+                          isSelected
+                            ? {
+                                backgroundColor: 'var(--studio-surface)',
+                                color: 'var(--studio-accent-text)',
+                                boxShadow: 'var(--studio-shadow-sm)',
+                              }
+                            : { color: 'var(--studio-text-secondary)' }
+                        }
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {activeBgType === 'solid' && (
+                  <div className="flex flex-col gap-2">
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="color"
+                        value={
+                          /^#[0-9a-fA-F]{6}$/.test(wrapperStyle.backgroundColor || '')
+                            ? wrapperStyle.backgroundColor
+                            : '#F6F8F7'
+                        }
+                        onChange={(e) =>
+                          handleWrapperStylePatch(
+                            { backgroundType: 'solid', backgroundColor: e.target.value },
+                            'backgroundColor'
+                          )
+                        }
+                        className="w-8 h-8 rounded-lg border p-0.5 cursor-pointer shrink-0"
+                        style={{
+                          backgroundColor: 'var(--studio-surface)',
+                          borderColor: 'var(--studio-border)',
+                        }}
+                      />
+                      <input
+                        type="text"
+                        value={wrapperStyle.backgroundColor ?? ''}
+                        placeholder="#F6F8F7"
+                        onChange={(e) =>
+                          handleWrapperStylePatch(
+                            { backgroundType: 'solid', backgroundColor: e.target.value },
+                            'backgroundColor'
+                          )
+                        }
+                        className="flex-1 px-2.5 py-1.5 rounded-lg border text-xs font-mono focus:outline-none focus:ring-2 focus:ring-[#16A34A]/40"
+                        style={{
+                          backgroundColor: 'var(--studio-surface)',
+                          borderColor: 'var(--studio-border)',
+                          color: 'var(--studio-text-primary)',
+                        }}
+                      />
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {SECTION_BG_SWATCHES.map((hex) => (
+                        <button
+                          key={hex}
+                          type="button"
+                          onClick={() =>
+                            handleWrapperStylePatch(
+                              { backgroundType: 'solid', backgroundColor: hex },
+                              'backgroundColor'
+                            )
+                          }
+                          className="w-5 h-5 rounded-full border cursor-pointer transition-transform hover:scale-110"
+                          style={{
+                            backgroundColor: hex,
+                            borderColor:
+                              (wrapperStyle.backgroundColor || '').toLowerCase() ===
+                              hex.toLowerCase()
+                                ? '#16A34A'
+                                : 'var(--studio-border)',
+                          }}
+                          title={hex}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {activeBgType === 'gradient' && (
+                  <div className="flex flex-col gap-2.5">
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="flex flex-col gap-1">
+                        <span
+                          className="text-[10px] font-medium"
+                          style={{ color: 'var(--studio-text-secondary)' }}
+                        >
+                          Cor Inicial
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="color"
+                            value={
+                              /^#[0-9a-fA-F]{6}$/.test(wrapperStyle.gradientFrom || '')
+                                ? wrapperStyle.gradientFrom
+                                : '#065F46'
+                            }
+                            onChange={(e) =>
+                              handleWrapperStylePatch(
+                                { backgroundType: 'gradient', gradientFrom: e.target.value },
+                                'gradientFrom'
+                              )
+                            }
+                            className="w-7 h-7 rounded border p-0.5 cursor-pointer shrink-0"
+                            style={{ borderColor: 'var(--studio-border)' }}
+                          />
+                          <input
+                            type="text"
+                            value={wrapperStyle.gradientFrom ?? '#065F46'}
+                            onChange={(e) =>
+                              handleWrapperStylePatch(
+                                { backgroundType: 'gradient', gradientFrom: e.target.value },
+                                'gradientFrom'
+                              )
+                            }
+                            className="w-full min-w-0 px-2 py-1 rounded border text-[11px] font-mono"
+                            style={{
+                              backgroundColor: 'var(--studio-surface)',
+                              borderColor: 'var(--studio-border)',
+                            }}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="flex flex-col gap-1">
+                        <span
+                          className="text-[10px] font-medium"
+                          style={{ color: 'var(--studio-text-secondary)' }}
+                        >
+                          Cor Final
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="color"
+                            value={
+                              /^#[0-9a-fA-F]{6}$/.test(wrapperStyle.gradientTo || '')
+                                ? wrapperStyle.gradientTo
+                                : '#16A34A'
+                            }
+                            onChange={(e) =>
+                              handleWrapperStylePatch(
+                                { backgroundType: 'gradient', gradientTo: e.target.value },
+                                'gradientTo'
+                              )
+                            }
+                            className="w-7 h-7 rounded border p-0.5 cursor-pointer shrink-0"
+                            style={{ borderColor: 'var(--studio-border)' }}
+                          />
+                          <input
+                            type="text"
+                            value={wrapperStyle.gradientTo ?? '#16A34A'}
+                            onChange={(e) =>
+                              handleWrapperStylePatch(
+                                { backgroundType: 'gradient', gradientTo: e.target.value },
+                                'gradientTo'
+                              )
+                            }
+                            className="w-full min-w-0 px-2 py-1 rounded border text-[11px] font-mono"
+                            style={{
+                              backgroundColor: 'var(--studio-surface)',
+                              borderColor: 'var(--studio-border)',
+                            }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className="text-[11px]"
+                        style={{ color: 'var(--studio-text-secondary)' }}
+                      >
+                        Ângulo: <strong>{wrapperStyle.gradientAngle ?? 135}°</strong>
+                      </span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={360}
+                        step={5}
+                        value={wrapperStyle.gradientAngle ?? 135}
+                        onChange={(e) =>
+                          handleWrapperStylePatch(
+                            {
+                              backgroundType: 'gradient',
+                              gradientAngle: Number(e.target.value),
+                            },
+                            'gradientAngle'
+                          )
+                        }
+                        className="w-36 accent-[#16A34A] cursor-pointer"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-4 gap-1">
+                      {GRADIENT_PRESETS.map((preset) => (
+                        <button
+                          key={preset.label}
+                          type="button"
+                          onClick={() =>
+                            handleWrapperStylePatch(
+                              {
+                                backgroundType: 'gradient',
+                                gradientFrom: preset.from,
+                                gradientTo: preset.to,
+                                gradientAngle: preset.angle,
+                              },
+                              'gradientPreset'
+                            )
+                          }
+                          className="h-6 rounded-md border text-[9px] font-semibold text-white cursor-pointer"
+                          style={{
+                            backgroundImage: `linear-gradient(${preset.angle}deg, ${preset.from}, ${preset.to})`,
+                            borderColor: 'var(--studio-border)',
+                            color: preset.from === '#F6F8F7' ? '#065F46' : '#FFFFFF',
+                          }}
+                          title={preset.label}
+                        >
+                          {preset.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {activeBgType !== 'inherit' && (
+                  <div className="flex flex-col gap-1.5">
+                    <span
+                      className="text-xs font-medium"
+                      style={{ color: 'var(--studio-text-secondary)' }}
+                    >
+                      Contraste do Texto na Seção
+                    </span>
+                    <div
+                      className="grid grid-cols-3 gap-1 p-1 rounded-xl border"
+                      style={{
+                        backgroundColor: 'var(--studio-surface-subtle)',
+                        borderColor: 'var(--studio-border)',
+                      }}
+                    >
+                      {(
+                        [
+                          { id: 'auto', label: 'Automático' },
+                          { id: 'light', label: 'Texto Escuro' },
+                          { id: 'dark', label: 'Texto Claro' },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() =>
+                            handleWrapperStylePatch({ textTone: opt.id }, 'textTone')
+                          }
+                          className="py-1 rounded-lg text-[10px] font-semibold transition-colors cursor-pointer"
+                          style={
+                            activeTextTone === opt.id
+                              ? {
+                                  backgroundColor: 'var(--studio-surface)',
+                                  color: 'var(--studio-accent-text)',
+                                  boxShadow: 'var(--studio-shadow-sm)',
+                                }
+                              : { color: 'var(--studio-text-secondary)' }
+                          }
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex flex-col gap-1.5">
+                  <span
+                    className="text-xs font-medium"
+                    style={{ color: 'var(--studio-text-secondary)' }}
+                  >
+                    Largura do Fundo da Seção
+                  </span>
+                  <div
+                    className="grid grid-cols-2 gap-1 p-1 rounded-xl border"
+                    style={{
+                      backgroundColor: 'var(--studio-surface-subtle)',
+                      borderColor: 'var(--studio-border)',
+                    }}
+                  >
+                    {(
+                      [
+                        { id: 'contained', label: 'Contido (Página)' },
+                        { id: 'full-bleed', label: 'Full-bleed (100%)' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() =>
+                          handleWrapperStylePatch(
+                            { backgroundWidth: opt.id },
+                            'backgroundWidth'
+                          )
+                        }
+                        className="py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer"
+                        style={
+                          activeBgWidth === opt.id
+                            ? {
+                                backgroundColor: 'var(--studio-surface)',
+                                color: 'var(--studio-accent-text)',
+                                boxShadow: 'var(--studio-shadow-sm)',
+                              }
+                            : { color: 'var(--studio-text-secondary)' }
+                        }
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* 2. Per-Section Granular Border Radius Overrides */}
+            {ctx && (
+              <div
+                className="flex flex-col gap-3 pt-3 border-t"
+                style={{ borderColor: 'var(--studio-border)' }}
+              >
+                <span
+                  className="text-[11px] font-semibold uppercase tracking-wider"
+                  style={{ color: 'var(--studio-accent-text)' }}
+                >
+                  Border Radius da Seção (Overrides)
+                </span>
+                <RadiusPickerControl
+                  label="Botões da Seção"
+                  value={wrapperStyle.buttonRadius}
+                  allowInherit
+                  compact
+                  onChange={(val) =>
+                    handleWrapperStylePatch(
+                      { buttonRadius: val || undefined },
+                      'buttonRadius'
+                    )
+                  }
+                />
+                <RadiusPickerControl
+                  label="Imagens da Seção"
+                  value={wrapperStyle.imageRadius}
+                  allowInherit
+                  compact
+                  onChange={(val) =>
+                    handleWrapperStylePatch(
+                      { imageRadius: val || undefined },
+                      'imageRadius'
+                    )
+                  }
+                />
+                <RadiusPickerControl
+                  label="Cards e Container"
+                  value={wrapperStyle.cardRadius}
+                  allowInherit
+                  compact
+                  onChange={(val) =>
+                    handleWrapperStylePatch(
+                      { cardRadius: val || undefined },
+                      'cardRadius'
+                    )
+                  }
+                />
+              </div>
+            )}
+
+            {/* 3. Block-Specific Style Fields */}
             {styleFields.length > 0 && (
-              <div className="flex flex-col gap-4">
+              <div
+                className="flex flex-col gap-4 pt-3 border-t"
+                style={{ borderColor: 'var(--studio-border)' }}
+              >
                 <span
                   className="text-[11px] font-semibold uppercase tracking-wider"
                   style={{ color: 'var(--studio-accent-text)' }}
@@ -558,6 +1038,7 @@ export const BuilderSidebar = ({
               </div>
             )}
 
+            {/* 4. Spacing & Content Width */}
             {ctx && (
               <div
                 className="flex flex-col gap-4 pt-3 border-t"
@@ -567,7 +1048,7 @@ export const BuilderSidebar = ({
                   className="text-[11px] font-semibold uppercase tracking-wider"
                   style={{ color: 'var(--studio-accent-text)' }}
                 >
-                  Container da Seção
+                  Espaçamento & Largura
                 </span>
                 {WRAPPER_STYLE_SCHEMA.map((field) => (
                   <SchemaFieldRenderer
@@ -576,7 +1057,12 @@ export const BuilderSidebar = ({
                     value={
                       wrapperStyle[field.key as keyof BlockWrapperStyle]
                     }
-                    onChange={(val) => handleWrapperStyleChange(field.key, val)}
+                    onChange={(val) =>
+                      handleWrapperStylePatch(
+                        { [field.key]: val } as Partial<BlockWrapperStyle>,
+                        field.key
+                      )
+                    }
                   />
                 ))}
               </div>

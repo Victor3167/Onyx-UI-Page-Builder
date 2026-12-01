@@ -2,6 +2,51 @@ import './index.css';
 
 export { OnyxBuilder, type OnyxBuilderProps } from './components/OnyxBuilder/OnyxBuilder';
 export {
+  StandaloneSitePreview,
+  buildStandalonePreviewUrl,
+  parseStandalonePreviewUrl,
+  type ParsedPreviewLocation,
+  type StandaloneSitePreviewProps,
+} from './components/OnyxBuilder/StandaloneSitePreview';
+export {
+  EditableGlobalHeader,
+  type EditableGlobalHeaderProps,
+} from './components/OnyxBuilder/header/EditableGlobalHeader';
+export {
+  CartDrawer,
+  calculateShippingOptions,
+  formatCepMask,
+  resolveCouponDiscount,
+  type CartDrawerProps,
+  type CepLocationResult,
+  type CouponEvaluationResult,
+  type ShippingOption,
+} from './components/OnyxBuilder/header/CartDrawer';
+export {
+  DEFAULT_HEADER_CONFIG,
+  DEFAULT_HEADER_COUPONS,
+  DEFAULT_DEMO_CART_ITEMS,
+  normalizeGlobalHeaderProps,
+  type EditableHeaderConfig,
+  type HeaderCoupon,
+  type HeaderCouponType,
+  type HeaderDemoCartItem,
+  type HeaderNavLink,
+  type SearchableCatalogItem,
+} from './components/OnyxBuilder/header/headerTypes';
+export {
+  StorefrontProvider,
+  useOptionalStorefront,
+  useStorefront,
+  type StorefrontAuthModalMode,
+  type StorefrontCartItem,
+  type StorefrontContextValue,
+  type StorefrontOrder,
+  type StorefrontProductInput,
+  type StorefrontUser,
+  type StorefrontWishlistItem,
+} from './components/OnyxBuilder/storefront/StorefrontContext';
+export {
   BlockPaletteSidebar,
   BLOCK_PALETTE,
   type BlockPaletteSidebarProps,
@@ -38,16 +83,23 @@ export {
 export {
   DEFAULT_SITE_THEME,
   isOnyxCoreBlockType,
+  normalizeSiteTheme,
+  resolveSectionBackgroundType,
   toExportableBlocks,
   type BlockVariant,
   type BlockWrapperStyle,
   type BuilderBlock,
   type BuilderBlockType,
   type CmsBlockType,
+  type HeaderInspectorTab,
   type InspectorTab,
   type LeftPanelTab,
+  type LegacySiteThemeInput,
   type PreviewVariantMode,
   type ReusableSymbol,
+  type SectionBackgroundType,
+  type SectionBackgroundWidth,
+  type SectionTextTone,
   type SiteThemeMode,
   type SiteThemeTokens,
   type StudioTheme,
@@ -56,6 +108,8 @@ export {
 } from './components/OnyxBuilder/store/types';
 export type { CmsRepository } from './components/OnyxBuilder/cms/repository';
 export {
+  CMS_PREVIEW_SYNC_CHANNEL,
+  CMS_PREVIEW_SYNC_STORAGE_KEY,
   LocalCmsRepository,
   MemoryCmsRepository,
 } from './components/OnyxBuilder/cms/localRepository';

@@ -1,9 +1,10 @@
 import {
-  DEFAULT_SITE_THEME,
   deepClone,
+  normalizeSiteTheme,
   type BuilderBlock,
-  type SiteThemeTokens,
+  type LegacySiteThemeInput,
 } from '../store/types';
+import { DEFAULT_HEADER_CONFIG } from '../header/headerTypes';
 import type {
   CmsCollection,
   CmsCollectionItem,
@@ -14,7 +15,7 @@ import type {
 
 export interface SeedProjectOptions {
   initialHomeBlocks?: BuilderBlock[];
-  initialTheme?: Partial<SiteThemeTokens>;
+  initialTheme?: LegacySiteThemeInput;
 }
 
 const DEFAULT_HOME_BLOCKS: BuilderBlock[] = [
@@ -573,16 +574,7 @@ export function createSeedCmsProject(
       enabled: true,
       updatedAt: now,
       props: {
-        logoText: 'ONYX',
-        logoAccent: '.',
-        links: [
-          { label: 'Home', href: '/' },
-          { label: 'Blog', href: '/blog' },
-          { label: 'Lançamentos', href: '/#seed_products_1' },
-          { label: 'Diferenciais', href: '/#seed_features_1' },
-        ],
-        cartCount: 2,
-        wishlistCount: 1,
+        ...deepClone(DEFAULT_HEADER_CONFIG),
       },
     },
     globalFooter: {
@@ -623,10 +615,7 @@ export function createSeedCmsProject(
     collections,
     collectionItems,
     media,
-    siteTheme: {
-      ...DEFAULT_SITE_THEME,
-      ...options?.initialTheme,
-    },
+    siteTheme: normalizeSiteTheme(options?.initialTheme),
     releases: [
       {
         id: 'rel_seed_home_1',

@@ -7,6 +7,7 @@ export type ViewportMode = 'desktop' | 'tablet' | 'mobile' | 'custom';
 export type ZoomMode = 75 | 100 | 'fit';
 export type LeftPanelTab = 'blocks' | 'layers' | 'symbols' | 'seo' | 'theme';
 export type InspectorTab = 'content' | 'style' | 'advanced';
+export type HeaderInspectorTab = 'content' | 'style' | 'account' | 'advanced';
 export type PreviewVariantMode = 'active' | 'A' | 'B' | 'weighted';
 
 export type CmsBlockType = 'CollectionList' | 'CollectionItemDetail';
@@ -17,7 +18,10 @@ export interface SiteThemeTokens {
   primaryColor: string;
   secondaryColor: string;
   fontFamily: string;
-  borderRadius: string;
+  buttonRadius: string;
+  cardRadius: string;
+  imageRadius: string;
+  inputRadius: string;
 }
 
 export const DEFAULT_SITE_THEME: SiteThemeTokens = {
@@ -25,16 +29,99 @@ export const DEFAULT_SITE_THEME: SiteThemeTokens = {
   primaryColor: '#16A34A',
   secondaryColor: '#065F46',
   fontFamily: 'Inter, system-ui, -apple-system, sans-serif',
-  borderRadius: '12px',
+  buttonRadius: '10px',
+  cardRadius: '16px',
+  imageRadius: '12px',
+  inputRadius: '10px',
 };
 
+export type LegacySiteThemeInput = Partial<SiteThemeTokens> & {
+  borderRadius?: string;
+};
+
+/**
+ * Normalizes site theme tokens and migrates legacy single `borderRadius`
+ * values from previously persisted projects into granular radius tokens.
+ */
+export function normalizeSiteTheme(raw?: LegacySiteThemeInput | null): SiteThemeTokens {
+  if (!raw || typeof raw !== 'object') {
+    return { ...DEFAULT_SITE_THEME };
+  }
+  const legacyRadius =
+    typeof raw.borderRadius === 'string' && raw.borderRadius.trim() !== ''
+      ? raw.borderRadius.trim()
+      : undefined;
+
+  return {
+    mode: raw.mode === 'light' || raw.mode === 'dark' ? raw.mode : DEFAULT_SITE_THEME.mode,
+    primaryColor:
+      typeof raw.primaryColor === 'string' && raw.primaryColor.trim()
+        ? raw.primaryColor
+        : DEFAULT_SITE_THEME.primaryColor,
+    secondaryColor:
+      typeof raw.secondaryColor === 'string' && raw.secondaryColor.trim()
+        ? raw.secondaryColor
+        : DEFAULT_SITE_THEME.secondaryColor,
+    fontFamily:
+      typeof raw.fontFamily === 'string' && raw.fontFamily.trim()
+        ? raw.fontFamily
+        : DEFAULT_SITE_THEME.fontFamily,
+    buttonRadius:
+      typeof raw.buttonRadius === 'string' && raw.buttonRadius.trim()
+        ? raw.buttonRadius
+        : legacyRadius ?? DEFAULT_SITE_THEME.buttonRadius,
+    cardRadius:
+      typeof raw.cardRadius === 'string' && raw.cardRadius.trim()
+        ? raw.cardRadius
+        : legacyRadius ?? DEFAULT_SITE_THEME.cardRadius,
+    imageRadius:
+      typeof raw.imageRadius === 'string' && raw.imageRadius.trim()
+        ? raw.imageRadius
+        : legacyRadius ?? DEFAULT_SITE_THEME.imageRadius,
+    inputRadius:
+      typeof raw.inputRadius === 'string' && raw.inputRadius.trim()
+        ? raw.inputRadius
+        : legacyRadius ?? DEFAULT_SITE_THEME.inputRadius,
+  };
+}
+
+export type SectionBackgroundType = 'inherit' | 'solid' | 'gradient';
+export type SectionTextTone = 'auto' | 'light' | 'dark';
+export type SectionBackgroundWidth = 'contained' | 'full-bleed';
+
 export interface BlockWrapperStyle {
+  backgroundType?: SectionBackgroundType;
   backgroundColor?: string;
+  gradientFrom?: string;
+  gradientTo?: string;
+  gradientAngle?: number;
+  textTone?: SectionTextTone;
+  backgroundWidth?: SectionBackgroundWidth;
   textColor?: string;
   paddingY?: number;
   paddingX?: number;
   maxWidth?: 'full' | '7xl' | '6xl' | '5xl';
   anchorId?: string;
+  buttonRadius?: string;
+  cardRadius?: string;
+  imageRadius?: string;
+}
+
+export function resolveSectionBackgroundType(
+  ws?: BlockWrapperStyle
+): SectionBackgroundType {
+  if (!ws) return 'inherit';
+  if (
+    ws.backgroundType === 'inherit' ||
+    ws.backgroundType === 'solid' ||
+    ws.backgroundType === 'gradient'
+  ) {
+    return ws.backgroundType;
+  }
+  if (typeof ws.backgroundColor === 'string' && ws.backgroundColor.trim() !== '') {
+    return 'solid';
+  }
+  return 'inherit';
 }
 
 export interface BlockVariant {

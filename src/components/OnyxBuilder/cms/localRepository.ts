@@ -1,4 +1,11 @@
-import { deepClone, type ReusableSymbol, type SiteThemeTokens } from '../store/types';
+import {
+  deepClone,
+  normalizeSiteTheme,
+  type LegacySiteThemeInput,
+  type ReusableSymbol,
+  type SiteThemeTokens,
+} from '../store/types';
+import { normalizeGlobalHeaderProps } from '../header/headerTypes';
 import type { CmsRepository } from './repository';
 import { createSeedCmsProject, type SeedProjectOptions } from './seedData';
 import type {
@@ -9,6 +16,23 @@ import type {
   GlobalLayoutSlot,
   MediaAsset,
 } from './types';
+
+export const CMS_PREVIEW_SYNC_CHANNEL = 'onyx-cms-preview-sync';
+export const CMS_PREVIEW_SYNC_STORAGE_KEY = 'onyx-cms:last-sync';
+
+function broadcastPreviewSync(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if ('BroadcastChannel' in window) {
+      const ch = new window.BroadcastChannel(CMS_PREVIEW_SYNC_CHANNEL);
+      ch.postMessage({ type: 'project-updated', timestamp: Date.now() });
+      ch.close();
+    }
+    window.localStorage.setItem(CMS_PREVIEW_SYNC_STORAGE_KEY, String(Date.now()));
+  } catch {
+    // Ignore broadcast/storage errors in restricted contexts
+  }
+}
 
 const IDB_NAME = 'onyx-cms-db';
 const IDB_VERSION = 1;
@@ -104,9 +128,20 @@ abstract class BaseProjectRepository implements CmsRepository {
     const stored = await this.readPersisted();
     if (stored && Array.isArray(stored.pages) && stored.pages.length > 0) {
       const seededDefaults = createSeedCmsProject(this.seedOptions);
+      const normalizedHeaderProps: Record<string, unknown> = {
+        ...normalizeGlobalHeaderProps(stored.globalHeader?.props),
+      };
       const normalized: CmsProjectData = {
         ...seededDefaults,
         ...stored,
+        globalHeader: {
+          ...seededDefaults.globalHeader,
+          ...stored.globalHeader,
+          props: normalizedHeaderProps,
+        },
+        siteTheme: normalizeSiteTheme(
+          stored.siteTheme as LegacySiteThemeInput | undefined
+        ),
         releases: Array.isArray(stored.releases) ? stored.releases : [],
         enabledPluginIds: Array.isArray(stored.enabledPluginIds)
           ? stored.enabledPluginIds
@@ -129,6 +164,7 @@ abstract class BaseProjectRepository implements CmsRepository {
     const cloned = deepClone(project);
     this.cache = cloned;
     await this.writePersisted(cloned);
+    broadcastPreviewSync();
   }
 
   async savePage(page: CmsPage): Promise<CmsPage> {

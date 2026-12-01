@@ -33,6 +33,7 @@ export interface CollectionListBlockProps {
   showCategory?: boolean;
   showDateOrPrice?: boolean;
   emptyMessage?: string;
+  imageRadius?: string;
   className?: string;
   hasTemplatePage?: boolean;
   onItemClick?: (item: CmsCollectionItem) => void;
@@ -49,6 +50,7 @@ export const OnyxCollectionListBlock = ({
   showCategory = true,
   showDateOrPrice = true,
   emptyMessage = 'Nenhum item encontrado nesta coleção.',
+  imageRadius,
   className = '',
   hasTemplatePage = false,
   onItemClick,
@@ -120,10 +122,18 @@ export const OnyxCollectionListBlock = ({
                 }`}
               >
                 {typeof imageUrl === 'string' && imageUrl && (
-                  <div className="aspect-[16/10] w-full overflow-hidden bg-zinc-950/50">
+                  <div
+                    className="onyx-card-image-frame aspect-[16/10] w-full overflow-hidden bg-zinc-950/50"
+                    style={
+                      imageRadius ? { borderRadius: imageRadius } : undefined
+                    }
+                  >
                     <img
                       src={imageUrl}
                       alt={item.title}
+                      style={
+                        imageRadius ? { borderRadius: imageRadius } : undefined
+                      }
                       className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                     />
                   </div>
@@ -188,6 +198,7 @@ export interface CollectionItemDetailBlockProps {
   item: CmsCollectionItem | null;
   showCoverImage?: boolean;
   showMetaBadge?: boolean;
+  imageRadius?: string;
   backButtonLabel?: string;
   backButtonHref?: string;
   className?: string;
@@ -240,6 +251,7 @@ export const OnyxCollectionItemDetailBlock = ({
   item,
   showCoverImage = true,
   showMetaBadge = true,
+  imageRadius,
   backButtonLabel = 'Voltar',
   backButtonHref = '/blog',
   className = '',
@@ -330,10 +342,14 @@ export const OnyxCollectionItemDetailBlock = ({
       )}
 
       {showCoverImage && typeof coverUrl === 'string' && coverUrl && (
-        <div className="rounded-2xl overflow-hidden border border-white/10 max-h-[420px]">
+        <div
+          className="onyx-card-image-frame rounded-2xl overflow-hidden border border-white/10 max-h-[420px]"
+          style={imageRadius ? { borderRadius: imageRadius } : undefined}
+        >
           <img
             src={coverUrl}
             alt={item.title}
+            style={imageRadius ? { borderRadius: imageRadius } : undefined}
             className="w-full h-full object-cover"
           />
         </div>

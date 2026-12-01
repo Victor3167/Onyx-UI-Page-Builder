@@ -1,6 +1,7 @@
 import React from 'react';
 import { Moon, Palette, RotateCcw, Sun } from 'lucide-react';
 import { useBuilder } from '../store/BuilderContext';
+import { RadiusPickerControl } from './RadiusPickerControl';
 
 const COLOR_SWATCHES = [
   '#16A34A',
@@ -20,15 +21,6 @@ const FONT_OPTIONS = [
   { label: 'Playfair Display (Editorial)', value: '"Playfair Display", Georgia, serif' },
   { label: 'JetBrains Mono (Tech)', value: '"JetBrains Mono", ui-monospace, monospace' },
   { label: 'System UI', value: 'system-ui, -apple-system, sans-serif' },
-] as const;
-
-const RADIUS_OPTIONS = [
-  { label: 'Reto', value: '0px' },
-  { label: 'Sutil', value: '4px' },
-  { label: 'Suave', value: '8px' },
-  { label: 'Padrão', value: '12px' },
-  { label: 'Arredondado', value: '16px' },
-  { label: 'Pílula', value: '24px' },
 ] as const;
 
 export const SiteThemePanel = () => {
@@ -201,50 +193,49 @@ export const SiteThemePanel = () => {
         </select>
       </div>
 
-      {/* Border Radius */}
-      <div className="flex flex-col gap-2">
-        <div className="flex items-center justify-between">
-          <label className="text-xs font-semibold" style={{ color: 'var(--studio-text-primary)' }}>
-            Border Radius
-          </label>
+      {/* Granular Border Radius Tokens */}
+      <div
+        className="flex flex-col gap-4 pt-3 border-t"
+        style={{ borderColor: 'var(--studio-border)' }}
+      >
+        <div className="flex flex-col gap-0.5">
           <span
-            className="text-[11px] font-mono px-1.5 py-0.5 rounded"
-            style={{
-              backgroundColor: 'var(--studio-surface-subtle)',
-              color: 'var(--studio-text-secondary)',
-            }}
+            className="text-xs font-semibold"
+            style={{ color: 'var(--studio-text-primary)' }}
           >
-            {siteTheme.borderRadius}
+            Arredondamento Granular (Border Radius)
+          </span>
+          <span
+            className="text-[11px]"
+            style={{ color: 'var(--studio-text-muted)' }}
+          >
+            Cada categoria de elemento possui seu próprio raio independente.
           </span>
         </div>
-        <div className="grid grid-cols-3 gap-1.5">
-          {RADIUS_OPTIONS.map((opt) => {
-            const active = siteTheme.borderRadius === opt.value;
-            return (
-              <button
-                key={opt.value}
-                type="button"
-                onClick={() => updateSiteTheme({ borderRadius: opt.value })}
-                className="py-1.5 px-2 rounded-lg border text-[11px] font-medium transition-colors cursor-pointer"
-                style={
-                  active
-                    ? {
-                        backgroundColor: 'var(--studio-accent-soft)',
-                        borderColor: 'var(--studio-accent)',
-                        color: 'var(--studio-accent-text)',
-                      }
-                    : {
-                        backgroundColor: 'var(--studio-surface)',
-                        borderColor: 'var(--studio-border)',
-                        color: 'var(--studio-text-secondary)',
-                      }
-                }
-              >
-                {opt.label}
-              </button>
-            );
-          })}
-        </div>
+
+        <RadiusPickerControl
+          label="Botões e CTAs"
+          value={siteTheme.buttonRadius}
+          onChange={(next) => updateSiteTheme({ buttonRadius: next })}
+        />
+
+        <RadiusPickerControl
+          label="Cards e Containers"
+          value={siteTheme.cardRadius}
+          onChange={(next) => updateSiteTheme({ cardRadius: next })}
+        />
+
+        <RadiusPickerControl
+          label="Imagens e Banners"
+          value={siteTheme.imageRadius}
+          onChange={(next) => updateSiteTheme({ imageRadius: next })}
+        />
+
+        <RadiusPickerControl
+          label="Inputs e Pesquisa"
+          value={siteTheme.inputRadius}
+          onChange={(next) => updateSiteTheme({ inputRadius: next })}
+        />
       </div>
 
       {/* Reset */}

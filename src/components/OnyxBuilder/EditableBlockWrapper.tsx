@@ -36,6 +36,7 @@ export interface EditableBlockWrapperProps {
   activeVariantId?: string;
   props?: Record<string, unknown>;
   canvasScale?: number;
+  isFullBleed?: boolean;
   isActive: boolean;
   onClick: (id: string) => void;
   onMoveUp: (id: string) => void;
@@ -61,6 +62,7 @@ export const EditableBlockWrapper = ({
   activeVariantId,
   props,
   canvasScale = 1,
+  isFullBleed = false,
   isActive,
   onClick,
   onMoveUp,
@@ -159,7 +161,8 @@ export const EditableBlockWrapper = ({
       ref={wrapperRef}
       data-block-id={id}
       className={cn(
-        'group relative w-full transition-all duration-200 rounded-xl',
+        'group relative w-full transition-all duration-200',
+        isFullBleed ? 'rounded-none' : 'rounded-xl',
         isActive
           ? 'ring-2 ring-[#16A34A] shadow-[0_0_0_4px_rgba(22,163,74,0.12)]'
           : 'hover:ring-2 hover:ring-[#16A34A]/70'

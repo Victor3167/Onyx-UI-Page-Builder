@@ -1,594 +1,44 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { BlockData } from 'onyx-ui-components';
 import {
-  Award,
-  CheckCircle2,
-  Clock,
   Database,
   Eye,
   Globe,
-  Headphones,
   Move,
-  Palette,
   Plus,
-  ShieldCheck,
   Sparkles,
-  Star,
-  Truck,
-  Zap,
-  type LucideIcon,
 } from 'lucide-react';
 import { Reorder, useDragControls } from 'framer-motion';
-import {
-  OnyxHeroBanner,
-  OnyxProductShowcase,
-  OnyxCategoryGrid,
-  OnyxPromoBanner,
-  OnyxTestimonialCarousel,
-  OnyxNewsletterBlock,
-  OnyxFeatureGrid,
-  OnyxCountdownTimer,
-  OnyxMarqueeBanner,
-  OnyxBrandSlider,
-  OnyxNavbar,
-  OnyxFooter,
-} from 'onyx-ui-components';
+import { OnyxFooter } from 'onyx-ui-components';
 import { EditableBlockWrapper } from './EditableBlockWrapper';
 import { useOptionalBuilder } from './store/BuilderContext';
 import {
   DEFAULT_SITE_THEME,
-  type BlockVariant,
   type BuilderBlock,
   type BuilderBlockType,
-  type PreviewVariantMode,
   type SiteThemeTokens,
   type ViewportMode,
   type ZoomMode,
 } from './store/types';
+import type { GlobalSlotKey } from './cms/types';
+import { useRegisteredPlugins } from './plugins/pluginRegistry';
 import {
-  OnyxCollectionItemDetailBlock,
-  OnyxCollectionListBlock,
-} from './cms/CollectionBlocks';
-import { interpolateTemplateProps } from './cms/templateInterpolation';
-import type {
-  CmsCollection,
-  CmsCollectionItem,
-  CmsPage,
-  GlobalSlotKey,
-} from './cms/types';
-import { getBlockSchema } from './registry/blockRegistry';
-import { resolveBlockPropsWithLoaders } from './loaders/loaderEngine';
-import type { RestLoaderCacheEntry } from './loaders/types';
+  buildSectionStyleDescriptor,
+  buildSiteThemeCssVars,
+} from './utils/sectionStyling';
 import {
-  getPluginBlockRegistration,
-  useRegisteredPlugins,
-} from './plugins/pluginRegistry';
-
-const FEATURE_ICON_MAP: Record<string, LucideIcon> = {
-  Zap,
-  Truck,
-  ShieldCheck,
-  Headphones,
-  Sparkles,
-  Palette,
-  Award,
-  Clock,
-  CheckCircle2,
-  Star,
-};
-
-function getContrastTextColor(hex: string): string {
-  const clean = hex.replace('#', '');
-  if (clean.length !== 6 && clean.length !== 3) return '#ffffff';
-  const full =
-    clean.length === 3
-      ? clean
-          .split('')
-          .map((c) => c + c)
-          .join('')
-      : clean;
-  const r = Number.parseInt(full.slice(0, 2), 16);
-  const g = Number.parseInt(full.slice(2, 4), 16);
-  const b = Number.parseInt(full.slice(4, 6), 16);
-  if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b)) return '#ffffff';
-  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-  return luminance > 0.62 ? '#09090b' : '#ffffff';
-}
-
-function getBlockSemanticClass(type: BuilderBlockType): string {
-  switch (type) {
-    case 'HeroBanner':
-      return 'onyx-block-hero';
-    case 'PromoBanner':
-      return 'onyx-block-promo';
-    case 'CategoryGrid':
-      return 'onyx-block-category';
-    case 'BrandSlider':
-      return 'onyx-block-brand-slider';
-    default:
-      return '';
-  }
-}
-
-interface RenderBlockContext {
-  collections: CmsCollection[];
-  collectionItems: CmsCollectionItem[];
-  pages: CmsPage[];
-  activeTemplateItem: CmsCollectionItem | null;
-  isPreviewMode: boolean;
-  onNavigatePreview: (href: string, itemId?: string) => void;
-  restLoaderCache: Record<string, RestLoaderCacheEntry>;
-  previewVariantMode: PreviewVariantMode;
-  previewWeightedSeed: number;
-}
-
-function pickWeightedVariant(
-  variants: BlockVariant[],
-  blockId: string,
-  seed: number
-): BlockVariant {
-  const total = variants.reduce((sum, v) => sum + Math.max(0, v.trafficPercent), 0);
-  if (total <= 0) return variants[0];
-
-  let hash = 0;
-  for (let i = 0; i < blockId.length; i += 1) {
-    hash = (hash * 31 + blockId.charCodeAt(i)) % 10000;
-  }
-  const normalized = ((seed * 10000 + hash) % 10000) / 10000;
-  const target = normalized * total;
-
-  let acc = 0;
-  for (const variant of variants) {
-    acc += Math.max(0, variant.trafficPercent);
-    if (target <= acc) return variant;
-  }
-  return variants[variants.length - 1];
-}
-
-function resolveEffectiveVariant(
-  block: BuilderBlock,
-  isPreviewMode: boolean,
-  mode: PreviewVariantMode,
-  seed: number
-): BlockVariant | null {
-  if (!block.variants || block.variants.length === 0) return null;
-  if (!isPreviewMode || mode === 'active') {
-    return (
-      block.variants.find((v) => v.id === block.activeVariantId) ??
-      block.variants[0]
-    );
-  }
-  if (mode === 'A') return block.variants[0];
-  if (mode === 'B') return block.variants[1] ?? block.variants[0];
-  return pickWeightedVariant(block.variants, block.id, seed);
-}
-
-function renderOnyxBlockComponent(
-  block: BuilderBlock,
-  cmsCtx?: RenderBlockContext
-): React.ReactNode {
-  const chosenVariant = cmsCtx
-    ? resolveEffectiveVariant(
-        block,
-        cmsCtx.isPreviewMode,
-        cmsCtx.previewVariantMode,
-        cmsCtx.previewWeightedSeed
-      )
-    : null;
-
-  const baseProps = chosenVariant ? chosenVariant.props : block.props;
-  const activeLoaders = chosenVariant ? chosenVariant.loaders : block.loaders;
-  const schema = getBlockSchema(block.type);
-
-  const loaderResolvedProps = cmsCtx
-    ? resolveBlockPropsWithLoaders(
-        block,
-        baseProps,
-        schema.fields,
-        cmsCtx.collections,
-        cmsCtx.collectionItems,
-        cmsCtx.restLoaderCache,
-        activeLoaders
-      )
-    : baseProps;
-
-  const props = cmsCtx?.activeTemplateItem
-    ? interpolateTemplateProps(loaderResolvedProps, cmsCtx.activeTemplateItem)
-    : loaderResolvedProps;
-
-  switch (block.type) {
-    case 'HeroBanner':
-      return (
-        <OnyxHeroBanner
-          title={String(props.title ?? '')}
-          description={String(props.description ?? '')}
-          buttonText={String(props.buttonText ?? 'Explore')}
-          imageUrl={String(props.imageUrl ?? '')}
-          className={
-            typeof props.className === 'string' ? props.className : undefined
-          }
-        />
-      );
-
-    case 'ProductShowcase':
-      return (
-        <OnyxProductShowcase
-          title={String(props.title ?? '')}
-          subtitle={
-            typeof props.subtitle === 'string' ? props.subtitle : undefined
-          }
-          products={Array.isArray(props.products) ? props.products : []}
-          className={
-            typeof props.className === 'string' ? props.className : undefined
-          }
-        />
-      );
-
-    case 'CategoryGrid': {
-      const cols = props.columns;
-      const validCols =
-        cols === 3 || cols === 4 || cols === 5 || cols === 6 ? cols : 4;
-      return (
-        <OnyxCategoryGrid
-          title={String(props.title ?? '')}
-          subtitle={
-            typeof props.subtitle === 'string' ? props.subtitle : undefined
-          }
-          categories={Array.isArray(props.categories) ? props.categories : []}
-          columns={validCols}
-          className={
-            typeof props.className === 'string' ? props.className : undefined
-          }
-        />
-      );
-    }
-
-    case 'PromoBanner': {
-      const variant =
-        props.variant === 'amber' ||
-        props.variant === 'rose' ||
-        props.variant === 'violet' ||
-        props.variant === 'emerald'
-          ? props.variant
-          : 'emerald';
-      return (
-        <OnyxPromoBanner
-          headline={String(props.headline ?? '')}
-          description={
-            typeof props.description === 'string'
-              ? props.description
-              : undefined
-          }
-          buttonText={String(props.buttonText ?? 'Shop Now')}
-          badge={typeof props.badge === 'string' ? props.badge : undefined}
-          imageUrl={
-            typeof props.imageUrl === 'string' ? props.imageUrl : undefined
-          }
-          variant={variant}
-          className={
-            typeof props.className === 'string' ? props.className : undefined
-          }
-        />
-      );
-    }
-
-    case 'TestimonialCarousel':
-      return (
-        <OnyxTestimonialCarousel
-          title={String(props.title ?? '')}
-          subtitle={
-            typeof props.subtitle === 'string' ? props.subtitle : undefined
-          }
-          testimonials={
-            Array.isArray(props.testimonials) ? props.testimonials : []
-          }
-          autoPlayInterval={
-            typeof props.autoPlayInterval === 'number'
-              ? props.autoPlayInterval
-              : 5000
-          }
-          className={
-            typeof props.className === 'string' ? props.className : undefined
-          }
-        />
-      );
-
-    case 'NewsletterBlock':
-      return (
-        <OnyxNewsletterBlock
-          title={String(props.title ?? '')}
-          description={
-            typeof props.description === 'string'
-              ? props.description
-              : typeof props.subtitle === 'string'
-              ? props.subtitle
-              : undefined
-          }
-          placeholder={
-            typeof props.placeholder === 'string'
-              ? props.placeholder
-              : undefined
-          }
-          buttonText={
-            typeof props.buttonText === 'string' ? props.buttonText : undefined
-          }
-          successMessage={
-            typeof props.successMessage === 'string'
-              ? props.successMessage
-              : undefined
-          }
-          className={
-            typeof props.className === 'string' ? props.className : undefined
-          }
-        />
-      );
-
-    case 'FeatureGrid': {
-      const rawFeatures = Array.isArray(props.features) ? props.features : [];
-      const resolvedFeatures = rawFeatures.map((item, idx) => {
-        const rec = (
-          typeof item === 'object' && item !== null ? item : {}
-        ) as Record<string, unknown>;
-        const rawIcon = rec.icon;
-        const resolvedIcon: LucideIcon =
-          typeof rawIcon === 'function'
-            ? (rawIcon as LucideIcon)
-            : typeof rawIcon === 'string' && FEATURE_ICON_MAP[rawIcon]
-            ? FEATURE_ICON_MAP[rawIcon]
-            : Sparkles;
-        return {
-          id: typeof rec.id === 'string' && rec.id ? rec.id : `feat-${idx}`,
-          icon: resolvedIcon,
-          title: String(rec.title ?? ''),
-          description: String(rec.description ?? ''),
-        };
-      });
-      const variant = props.variant === 'inline' ? 'inline' : 'cards';
-      return (
-        <OnyxFeatureGrid
-          title={typeof props.title === 'string' ? props.title : undefined}
-          subtitle={
-            typeof props.subtitle === 'string' ? props.subtitle : undefined
-          }
-          features={resolvedFeatures}
-          variant={variant}
-          className={
-            typeof props.className === 'string' ? props.className : undefined
-          }
-        />
-      );
-    }
-
-    case 'CountdownTimer': {
-      const size =
-        props.size === 'sm' || props.size === 'lg' || props.size === 'md'
-          ? props.size
-          : 'md';
-      return (
-        <OnyxCountdownTimer
-          targetDate={
-            typeof props.targetDate === 'string' ||
-            props.targetDate instanceof Date
-              ? props.targetDate
-              : new Date(Date.now() + 86400000).toISOString()
-          }
-          label={
-            typeof props.label === 'string'
-              ? props.label
-              : typeof props.title === 'string'
-              ? props.title
-              : undefined
-          }
-          size={size}
-          className={
-            typeof props.className === 'string' ? props.className : undefined
-          }
-        />
-      );
-    }
-
-    case 'MarqueeBanner': {
-      const variant =
-        props.variant === 'amber' ||
-        props.variant === 'rose' ||
-        props.variant === 'zinc' ||
-        props.variant === 'emerald'
-          ? props.variant
-          : 'emerald';
-      const direction = props.direction === 'right' ? 'right' : 'left';
-      return (
-        <OnyxMarqueeBanner
-          items={Array.isArray(props.items) ? props.items.map(String) : []}
-          separator={
-            typeof props.separator === 'string' ? props.separator : '•'
-          }
-          speed={typeof props.speed === 'number' ? props.speed : 20}
-          direction={direction}
-          variant={variant}
-          className={
-            typeof props.className === 'string' ? props.className : undefined
-          }
-        />
-      );
-    }
-
-    case 'BrandSlider': {
-      const rawBrands = Array.isArray(props.brands) ? props.brands : [];
-      const resolvedBrands = rawBrands.map((b, idx) => {
-        const rec = (
-          typeof b === 'object' && b !== null ? b : {}
-        ) as Record<string, unknown>;
-        const name = String(rec.name ?? `Brand ${idx + 1}`);
-        const logoUrl =
-          typeof rec.logoUrl === 'string' && rec.logoUrl
-            ? rec.logoUrl
-            : `https://placehold.co/160x48/16a34a/ffffff?text=${encodeURIComponent(
-                name.slice(0, 10)
-              )}`;
-        return {
-          id: typeof rec.id === 'string' && rec.id ? rec.id : `brand-${idx}`,
-          name,
-          logoUrl,
-        };
-      });
-      return (
-        <OnyxBrandSlider
-          title={typeof props.title === 'string' ? props.title : undefined}
-          subtitle={
-            typeof props.subtitle === 'string' ? props.subtitle : undefined
-          }
-          brands={resolvedBrands}
-          speed={typeof props.speed === 'number' ? props.speed : 30}
-          logoHeight={
-            typeof props.logoHeight === 'number' ? props.logoHeight : 40
-          }
-          className={
-            typeof props.className === 'string' ? props.className : undefined
-          }
-        />
-      );
-    }
-
-    case 'CollectionList': {
-      const collectionId = String(props.collectionId ?? '');
-      const collection = cmsCtx?.collections.find((c) => c.id === collectionId);
-      const items = (cmsCtx?.collectionItems ?? []).filter(
-        (i) => i.collectionId === collectionId
-      );
-      const templatePage = cmsCtx?.pages.find(
-        (p) =>
-          p.kind === 'collection-template' &&
-          p.boundCollectionId === collectionId
-      );
-
-      return (
-        <OnyxCollectionListBlock
-          title={typeof props.title === 'string' ? props.title : undefined}
-          subtitle={
-            typeof props.subtitle === 'string' ? props.subtitle : undefined
-          }
-          collection={collection}
-          items={items}
-          columns={typeof props.columns === 'number' ? props.columns : 3}
-          limit={typeof props.limit === 'number' ? props.limit : 6}
-          statusFilter={
-            typeof props.statusFilter === 'string'
-              ? props.statusFilter
-              : 'published'
-          }
-          showCategory={
-            typeof props.showCategory === 'boolean' ? props.showCategory : true
-          }
-          showDateOrPrice={
-            typeof props.showDateOrPrice === 'boolean'
-              ? props.showDateOrPrice
-              : true
-          }
-          emptyMessage={
-            typeof props.emptyMessage === 'string'
-              ? props.emptyMessage
-              : undefined
-          }
-          className={
-            typeof props.className === 'string' ? props.className : undefined
-          }
-          hasTemplatePage={Boolean(templatePage)}
-          onItemClick={(item) => {
-            if (cmsCtx?.isPreviewMode && templatePage) {
-              const targetRoute = templatePage.slug.replace(
-                '[slug]',
-                item.slug
-              );
-              cmsCtx.onNavigatePreview(targetRoute, item.id);
-            }
-          }}
-        />
-      );
-    }
-
-    case 'CollectionItemDetail': {
-      const collection = cmsCtx?.activeTemplateItem
-        ? cmsCtx.collections.find(
-            (c) => c.id === cmsCtx.activeTemplateItem?.collectionId
-          )
-        : undefined;
-      return (
-        <OnyxCollectionItemDetailBlock
-          collection={collection}
-          item={cmsCtx?.activeTemplateItem ?? null}
-          showCoverImage={
-            typeof props.showCoverImage === 'boolean'
-              ? props.showCoverImage
-              : true
-          }
-          showMetaBadge={
-            typeof props.showMetaBadge === 'boolean'
-              ? props.showMetaBadge
-              : true
-          }
-          backButtonLabel={
-            typeof props.backButtonLabel === 'string'
-              ? props.backButtonLabel
-              : 'Voltar'
-          }
-          backButtonHref={
-            typeof props.backButtonHref === 'string'
-              ? props.backButtonHref
-              : '/blog'
-          }
-          className={
-            typeof props.className === 'string' ? props.className : undefined
-          }
-          onBackClick={
-            cmsCtx?.isPreviewMode
-              ? (href) => cmsCtx.onNavigatePreview(href)
-              : undefined
-          }
-        />
-      );
-    }
-
-    default: {
-      const pluginBlock = getPluginBlockRegistration(block.type);
-      if (pluginBlock) {
-        return <>{pluginBlock.render(props)}</>;
-      }
-      return (
-        <div className="p-8 text-center text-red-500 bg-red-500/10 border border-red-500/20 rounded-xl">
-          Bloco desconhecido: {String(block.type)}
-        </div>
-      );
-    }
-  }
-}
-
-function getSectionWrapperStyles(block: BuilderBlock): React.CSSProperties {
-  const ws = block.wrapperStyle;
-  if (!ws) return {};
-  return {
-    ...(ws.backgroundColor ? { backgroundColor: ws.backgroundColor } : {}),
-    ...(ws.textColor ? { color: ws.textColor } : {}),
-    ...(typeof ws.paddingY === 'number'
-      ? { paddingTop: `${ws.paddingY}px`, paddingBottom: `${ws.paddingY}px` }
-      : {}),
-    ...(typeof ws.paddingX === 'number'
-      ? { paddingLeft: `${ws.paddingX}px`, paddingRight: `${ws.paddingX}px` }
-      : {}),
-  };
-}
-
-function getMaxWidthClass(maxWidth?: string): string {
-  switch (maxWidth) {
-    case '5xl':
-      return 'max-w-5xl mx-auto';
-    case '6xl':
-      return 'max-w-6xl mx-auto';
-    case '7xl':
-      return 'max-w-7xl mx-auto';
-    default:
-      return 'w-full';
-  }
-}
+  collectSearchableCatalogItems,
+  getBlockSemanticClass,
+  renderOnyxBlockComponent,
+  type RenderBlockContext,
+} from './SiteSectionRenderer';
+import { normalizeGlobalHeaderProps } from './header/headerTypes';
+import { EditableGlobalHeader } from './header/EditableGlobalHeader';
+import { CartDrawer } from './header/CartDrawer';
+import {
+  StorefrontProvider,
+  useOptionalStorefront,
+} from './storefront/StorefrontContext';
 
 interface DropZoneProps {
   index: number;
@@ -697,8 +147,8 @@ const ReorderableBlock = ({
 }: ReorderableBlockProps) => {
   const dragControls = useDragControls();
   const semanticClass = getBlockSemanticClass(block.type);
-  const wrapperStyles = getSectionWrapperStyles(block);
-  const maxWidthClass = getMaxWidthClass(block.wrapperStyle?.maxWidth);
+  const desc = buildSectionStyleDescriptor(block);
+  const isFullBleed = desc.backgroundWidth === 'full-bleed';
 
   return (
     <Reorder.Item
@@ -706,7 +156,11 @@ const ReorderableBlock = ({
       value={block}
       dragListener={false}
       dragControls={dragControls}
-      className="w-full relative"
+      className={
+        isFullBleed
+          ? 'w-full relative'
+          : 'w-full max-w-[1400px] mx-auto px-6 sm:px-8 relative'
+      }
     >
       <BlockDropZone
         index={index}
@@ -758,6 +212,7 @@ const ReorderableBlock = ({
           activeVariantId={block.activeVariantId}
           props={block.props}
           canvasScale={canvasScale}
+          isFullBleed={isFullBleed}
           isActive={activeBlockId === block.id}
           onClick={onSelectBlock}
           onMoveUp={onMoveUp}
@@ -774,10 +229,18 @@ const ReorderableBlock = ({
         >
           <div
             id={block.wrapperStyle?.anchorId || undefined}
-            className={`w-full rounded-xl transition-colors ${semanticClass}`}
-            style={wrapperStyles}
+            data-block-id={block.id}
+            data-custom-bg={desc.hasCustomBg ? 'true' : undefined}
+            data-section-tone={desc.resolvedTone}
+            className={`onyx-block-scope w-full transition-colors ${
+              isFullBleed ? 'onyx-section-full-bleed' : 'rounded-xl'
+            } ${semanticClass}`}
+            style={desc.outerStyle as React.CSSProperties}
           >
-            <div className={maxWidthClass}>
+            {desc.itemImageRadiusCss && (
+              <style>{desc.itemImageRadiusCss}</style>
+            )}
+            <div className={desc.innerContainerClass}>
               {renderOnyxBlockComponent(block, cmsRenderCtx)}
             </div>
           </div>
@@ -1112,13 +575,7 @@ export const BuilderCanvas = ({
     }
   };
 
-  const siteCssVars = {
-    '--site-primary': siteTheme.primaryColor,
-    '--site-secondary': siteTheme.secondaryColor,
-    '--site-primary-contrast': getContrastTextColor(siteTheme.primaryColor),
-    '--site-font-family': siteTheme.fontFamily,
-    '--site-radius': siteTheme.borderRadius,
-  } as React.CSSProperties;
+  const siteCssVars = buildSiteThemeCssVars(siteTheme);
 
   const isDesktopFull = viewMode === 'desktop' && scale === 1;
   const visiblePreviewBlocks = blocks.filter((b) => !b.hidden);
@@ -1139,23 +596,26 @@ export const BuilderCanvas = ({
     </span>
   );
 
-  const headerProps = ctx?.globalHeader.props ?? {};
+  const headerConfig = useMemo(
+    () => normalizeGlobalHeaderProps(ctx?.globalHeader.props),
+    [ctx?.globalHeader.props]
+  );
+  const searchableItems = useMemo(
+    () =>
+      ctx
+        ? collectSearchableCatalogItems(
+            ctx.pages,
+            ctx.collections,
+            ctx.collectionItems
+          )
+        : [],
+    [ctx]
+  );
+
   const footerProps = ctx?.globalFooter.props ?? {};
 
-  return (
-    <div
-      ref={outerRef}
-      className="flex-1 overflow-auto onyx-studio-canvas-bg studio-scrollbar p-4 sm:p-6 flex flex-col items-center relative"
-      onClick={() => {
-        if (!isPreviewMode && ctx) {
-          ctx.setActiveBlockId(null);
-          ctx.setActiveGlobalSlot(null);
-        }
-      }}
-      onDragOver={handleDragOver}
-      onDragLeave={handleDragLeave}
-      onDrop={handleDrop}
-    >
+  const sheetBody = (
+    <>
       {/* Dynamic Collection Template Item Selector Bar */}
       {ctx && activePage?.kind === 'collection-template' && (
         <div
@@ -1245,81 +705,52 @@ export const BuilderCanvas = ({
               onSelect={() => ctx.setActiveGlobalSlot('header')}
               onPreviewLinkClick={(href) => ctx.navigatePreviewToSlug(href)}
             >
-              <OnyxNavbar
-                logo={renderGlobalLogo(headerProps)}
-                links={
-                  Array.isArray(headerProps.links)
-                    ? (headerProps.links as { label: string; href: string }[])
-                    : []
+              <EditableGlobalHeader
+                config={headerConfig}
+                siteThemeMode={siteTheme.mode}
+                isInteractive={isPreviewMode}
+                searchableItems={searchableItems}
+                onNavigate={(href, itemId) =>
+                  ctx.navigatePreviewToSlug(href, itemId)
                 }
-                cartCount={
-                  typeof headerProps.cartCount === 'number'
-                    ? headerProps.cartCount
-                    : 0
-                }
-                wishlistCount={
-                  typeof headerProps.wishlistCount === 'number'
-                    ? headerProps.wishlistCount
-                    : 0
-                }
-                className="relative"
               />
             </GlobalSlotCanvasWrapper>
           )}
 
           {/* Main Page Blocks */}
-          <div className="w-full max-w-[1400px] mx-auto p-6 sm:p-8 flex flex-col gap-10 flex-1">
+          <div className="w-full py-6 sm:py-8 flex flex-col gap-10 flex-1">
             {!isPreviewMode && isDragOver && (
-              <div
-                className="w-full py-3.5 border-2 border-dashed rounded-xl flex items-center justify-center gap-2 text-xs font-semibold animate-pulse"
-                style={{
-                  borderColor: '#16A34A',
-                  backgroundColor: 'rgba(22, 163, 74, 0.12)',
-                  color: '#16A34A',
-                }}
-              >
-                <Sparkles className="w-4 h-4" />
-                <span>Solte aqui para adicionar à página</span>
+              <div className="w-full max-w-[1400px] mx-auto px-6 sm:px-8">
+                <div
+                  className="w-full py-3.5 border-2 border-dashed rounded-xl flex items-center justify-center gap-2 text-xs font-semibold animate-pulse"
+                  style={{
+                    borderColor: '#16A34A',
+                    backgroundColor: 'rgba(22, 163, 74, 0.12)',
+                    color: '#16A34A',
+                  }}
+                >
+                  <Sparkles className="w-4 h-4" />
+                  <span>Solte aqui para adicionar à página</span>
+                </div>
               </div>
             )}
 
             {isPreviewMode ? (
-              visiblePreviewBlocks.length === 0 ? (
-                <div className="py-24 text-center opacity-60 text-sm">
-                  Nenhum bloco visível para pré-visualizar.
-                </div>
-              ) : (
-                <div className="flex flex-col gap-10 w-full">
-                  {visiblePreviewBlocks.map((block) => (
-                    <div
-                      key={block.id}
-                      id={block.wrapperStyle?.anchorId || undefined}
-                      className={`w-full rounded-xl ${getBlockSemanticClass(
-                        block.type
-                      )}`}
-                      style={getSectionWrapperStyles(block)}
-                    >
-                      <div
-                        className={getMaxWidthClass(
-                          block.wrapperStyle?.maxWidth
-                        )}
-                      >
-                        {renderOnyxBlockComponent(block, cmsRenderCtx)}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )
+              <InlinePreviewBlocksList
+                blocks={visiblePreviewBlocks}
+                cmsRenderCtx={cmsRenderCtx}
+              />
             ) : blocks.length === 0 ? (
-              <div
-                className="flex flex-col items-center justify-center border-2 border-dashed rounded-2xl p-12 text-center my-8"
-                style={{
-                  borderColor:
-                    siteTheme.mode === 'light'
-                      ? '#D1D5DB'
-                      : 'rgba(255, 255, 255, 0.12)',
-                }}
-              >
+              <div className="w-full max-w-[1400px] mx-auto px-6 sm:px-8">
+                <div
+                  className="flex flex-col items-center justify-center border-2 border-dashed rounded-2xl p-12 text-center my-8"
+                  style={{
+                    borderColor:
+                      siteTheme.mode === 'light'
+                        ? '#D1D5DB'
+                        : 'rgba(255, 255, 255, 0.12)',
+                  }}
+                >
                 <div
                   className="w-14 h-14 rounded-2xl flex items-center justify-center mb-4"
                   style={{
@@ -1350,6 +781,7 @@ export const BuilderCanvas = ({
                   <Plus className="w-4 h-4" />
                   <span>Adicionar Primeiro Bloco</span>
                 </button>
+                </div>
               </div>
             ) : (
               <>
@@ -1397,7 +829,7 @@ export const BuilderCanvas = ({
                   ))}
                 </Reorder.Group>
 
-                <div className="flex justify-center pt-4 pb-8">
+                <div className="w-full max-w-[1400px] mx-auto px-6 sm:px-8 flex justify-center pt-4 pb-8">
                   <button
                     type="button"
                     onClick={handleAddBlockClick}
@@ -1472,8 +904,120 @@ export const BuilderCanvas = ({
                     );
                   })
               )}
+
+          {isPreviewMode && (
+            <>
+              <CartDrawer
+                siteThemeMode={siteTheme.mode}
+                freeShippingThreshold={headerConfig.freeShippingThreshold}
+                coupons={headerConfig.coupons}
+              />
+              <InlineStorefrontNotice />
+            </>
+          )}
         </div>
       </div>
+    </>
+  );
+
+  return (
+    <div
+      ref={outerRef}
+      className="flex-1 overflow-auto onyx-studio-canvas-bg studio-scrollbar p-4 sm:p-6 flex flex-col items-center relative"
+      onClick={() => {
+        if (!isPreviewMode && ctx) {
+          ctx.setActiveBlockId(null);
+          ctx.setActiveGlobalSlot(null);
+        }
+      }}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+    >
+      {isPreviewMode ? (
+        <StorefrontProvider initialCartItems={headerConfig.demoCartItems}>
+          {sheetBody}
+        </StorefrontProvider>
+      ) : (
+        sheetBody
+      )}
+    </div>
+  );
+};
+
+const InlineStorefrontNotice = () => {
+  const storefront = useOptionalStorefront();
+  if (!storefront?.storefrontNotice) return null;
+  return (
+    <div
+      className="fixed bottom-4 right-4 z-[135] px-4 py-2.5 rounded-xl text-xs font-semibold shadow-xl"
+      style={{
+        backgroundColor: 'var(--site-primary, #16A34A)',
+        color: 'var(--site-primary-contrast, #FFFFFF)',
+      }}
+    >
+      {storefront.storefrontNotice}
+    </div>
+  );
+};
+
+const InlinePreviewBlocksList = ({
+  blocks,
+  cmsRenderCtx,
+}: {
+  blocks: BuilderBlock[];
+  cmsRenderCtx?: RenderBlockContext;
+}) => {
+  const storefront = useOptionalStorefront();
+  const effectiveCtx: RenderBlockContext | undefined = cmsRenderCtx
+    ? {
+        ...cmsRenderCtx,
+        onAddToCart: storefront?.addToCart,
+      }
+    : undefined;
+
+  if (blocks.length === 0) {
+    return (
+      <div className="py-24 text-center opacity-60 text-sm">
+        Nenhum bloco visível para pré-visualizar.
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-10 w-full">
+      {blocks.map((block) => {
+        const desc = buildSectionStyleDescriptor(block);
+        const isFullBleed = desc.backgroundWidth === 'full-bleed';
+        return (
+          <div
+            key={block.id}
+            className={
+              isFullBleed
+                ? 'w-full'
+                : 'w-full max-w-[1400px] mx-auto px-6 sm:px-8'
+            }
+          >
+            <div
+              id={block.wrapperStyle?.anchorId || undefined}
+              data-block-id={block.id}
+              data-custom-bg={desc.hasCustomBg ? 'true' : undefined}
+              data-section-tone={desc.resolvedTone}
+              className={`onyx-block-scope w-full ${
+                isFullBleed ? 'onyx-section-full-bleed' : 'rounded-xl'
+              } ${getBlockSemanticClass(block.type)}`}
+              style={desc.outerStyle as React.CSSProperties}
+            >
+              {desc.itemImageRadiusCss && (
+                <style>{desc.itemImageRadiusCss}</style>
+              )}
+              <div className={desc.innerContainerClass}>
+                {renderOnyxBlockComponent(block, effectiveCtx)}
+              </div>
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 };
