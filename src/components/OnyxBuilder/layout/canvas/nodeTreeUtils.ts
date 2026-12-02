@@ -121,6 +121,9 @@ export function getCanvasNodeDisplayLabel(node: CanvasNode): string {
     const clean = el.label.trim();
     if (clean) return `Botão: ${clean}`;
   }
+  if (el.type === 'embedded-block') {
+    return el.label?.trim() || el.embeddedBlockType;
+  }
   const meta = ATOMIC_ELEMENT_TYPES.find((t) => t.type === el.type);
   return meta?.label ?? el.type;
 }

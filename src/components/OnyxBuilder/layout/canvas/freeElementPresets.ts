@@ -1,4 +1,5 @@
 import {
+  deepClone,
   generateBuilderId,
   type BlockWrapperStyle,
   type BuilderBlock,
@@ -21,6 +22,11 @@ export type FreeCanvasPresetId =
   | 'hero-free';
 
 export type FreeAtomicPresetType = 'heading' | 'paragraph' | 'button' | 'image';
+
+export type DraggingPaletteItem =
+  | { kind: 'free-atomic'; value: FreeAtomicPresetType }
+  | { kind: 'free-preset'; value: FreeCanvasPresetId }
+  | { kind: 'block'; value: string };
 
 export interface FreeCanvasPresetMeta {
   id: FreeCanvasPresetId;
@@ -693,6 +699,87 @@ export function resolveNextBlockInsertIndex(
   if (!activeBlockId) return undefined;
   const idx = blocks.findIndex((b) => b.id === activeBlockId);
   return idx >= 0 ? idx + 1 : undefined;
+}
+
+/**
+ * Converts a closed ready-made section block into a `LayoutContainer` in-place
+ * (same block `id`, `wrapperStyle`, `hidden`, and page position), wrapping its
+ * original component inside an `embedded-block` node alongside `newNode`.
+ */
+export function wrapBlockInLayoutWithNode(
+  sourceBlock: BuilderBlock,
+  newNode: CanvasNode,
+  position: 'above' | 'below',
+  labelFallback?: string
+): BuilderBlock {
+  if (sourceBlock.type === 'LayoutContainer') {
+    return sourceBlock;
+  }
+
+  const embeddedElId = generateBuilderId('el');
+  const displayLabel =
+    sourceBlock.customLabel || labelFallback || String(sourceBlock.type);
+
+  const embeddedLeaf: CanvasLeafNode = {
+    kind: 'leaf',
+    id: embeddedElId,
+    label: displayLabel,
+    position: 'relative',
+    sizing: { widthMode: 'fill' },
+    element: {
+      id: embeddedElId,
+      type: 'embedded-block',
+      embeddedBlockType: String(sourceBlock.type),
+      embeddedProps: deepClone(sourceBlock.props),
+      label: displayLabel,
+    },
+  };
+
+  const wrapperFrame: CanvasFrameNode = {
+    kind: 'frame',
+    id: generateBuilderId('frame'),
+    label: displayLabel,
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    gap: 20,
+    position: 'relative',
+    sizing: { widthMode: 'fill' },
+    children:
+      position === 'above' ? [newNode, embeddedLeaf] : [embeddedLeaf, newNode],
+  };
+
+  const root: CanvasFrameNode = {
+    kind: 'frame',
+    id: generateBuilderId('root'),
+    label: 'Section Root',
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    gap: 16,
+    position: 'relative',
+    sizing: { widthMode: 'fill' },
+    children: [wrapperFrame],
+  };
+
+  const props = baseContainerConfig(root, {
+    layoutPreset: '1-col',
+    gap: 20,
+    maxWidth: 'full',
+  });
+
+  return {
+    id: sourceBlock.id,
+    type: 'LayoutContainer',
+    props,
+    ...(sourceBlock.wrapperStyle
+      ? { wrapperStyle: deepClone(sourceBlock.wrapperStyle) }
+      : {}),
+    ...(sourceBlock.hidden ? { hidden: sourceBlock.hidden } : {}),
+    customLabel: displayLabel,
+    ...(sourceBlock.symbolId ? { symbolId: sourceBlock.symbolId } : {}),
+    ...(sourceBlock.loaders ? { loaders: deepClone(sourceBlock.loaders) } : {}),
+  };
 }
 
 /**

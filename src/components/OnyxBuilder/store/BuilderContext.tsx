@@ -39,7 +39,10 @@ import {
   undoHistory,
   type HistoryState,
 } from './history';
-import { getDefaultPropsForBlock } from '../registry/blockRegistry';
+import {
+  getBlockSchema,
+  getDefaultPropsForBlock,
+} from '../registry/blockRegistry';
 import {
   normalizePageSlug,
   slugify,
@@ -82,6 +85,7 @@ import {
   buildCanvasRootFromColumns,
   findCanvasNode,
   type CanvasFrameNode,
+  type CanvasNode,
   type CanvasSimulateState,
 } from '../layout/canvas/canvasTypes';
 import {
@@ -90,7 +94,9 @@ import {
   buildFreeNodeForAtomic,
   buildFreeNodeForPreset,
   resolveNextBlockInsertIndex,
+  wrapBlockInLayoutWithNode,
   type BuiltFreeCanvasNode,
+  type DraggingPaletteItem,
   type FreeAtomicPresetType,
   type FreeCanvasPresetId,
 } from '../layout/canvas/freeElementPresets';
@@ -213,6 +219,13 @@ type HistoryAction =
   | { type: 'DUPLICATE_BLOCK'; id: string; newId: string }
   | { type: 'MOVE_BLOCK'; id: string; direction: 'up' | 'down' }
   | { type: 'REORDER_BLOCKS'; orderedIds: string[] }
+  | {
+      type: 'WRAP_BLOCK_IN_LAYOUT_WITH_NODE';
+      blockId: string;
+      newNode: CanvasNode;
+      position: 'above' | 'below';
+      labelFallback?: string;
+    }
   | { type: 'SAVE_AS_SYMBOL'; blockId: string; symbolId: string; name: string }
   | { type: 'INSERT_SYMBOL'; symbolId: string; index?: number; newId: string }
   | { type: 'DETACH_SYMBOL'; blockId: string }
@@ -476,6 +489,22 @@ function reduceHistory(
       if (nextBlocks.length !== present.blocks.length) return state;
       const unchanged = nextBlocks.every((b, i) => b.id === present.blocks[i]?.id);
       if (unchanged) return state;
+      return pushHistory(state, { ...present, blocks: nextBlocks });
+    }
+
+    case 'WRAP_BLOCK_IN_LAYOUT_WITH_NODE': {
+      const targetIdx = present.blocks.findIndex((b) => b.id === action.blockId);
+      if (targetIdx === -1) return state;
+      const target = present.blocks[targetIdx];
+      if (target.type === 'LayoutContainer') return state;
+      const wrapped = wrapBlockInLayoutWithNode(
+        target,
+        action.newNode,
+        action.position,
+        action.labelFallback
+      );
+      const nextBlocks = [...present.blocks];
+      nextBlocks[targetIdx] = wrapped;
       return pushHistory(state, { ...present, blocks: nextBlocks });
     }
 
@@ -1606,6 +1635,15 @@ export interface BuilderContextValue {
   addBlock: (type: BuilderBlockType, index?: number) => void;
   insertFreePreset: (presetId: FreeCanvasPresetId, index?: number) => void;
   insertFreeAtomicElement: (elementType: FreeAtomicPresetType, index?: number) => void;
+  wrapBlockWithFreePayload: (
+    blockId: string,
+    position: 'above' | 'below',
+    payload:
+      | { kind: 'atomic'; atomicType: FreeAtomicPresetType }
+      | { kind: 'preset'; presetId: FreeCanvasPresetId }
+  ) => void;
+  draggingPaletteItem: DraggingPaletteItem | null;
+  setDraggingPaletteItem: (item: DraggingPaletteItem | null) => void;
   resetDemoProject: () => Promise<void>;
   updateBlockProps: (
     id: string,
@@ -1715,6 +1753,8 @@ export const BuilderProvider = ({
   const [canvasSimulateState, setCanvasSimulateStateState] =
     useState<CanvasSimulateState>('none');
   const [isInlineCanvasEditing, setIsInlineCanvasEditing] = useState(false);
+  const [draggingPaletteItem, setDraggingPaletteItem] =
+    useState<DraggingPaletteItem | null>(null);
   const [activeGlobalSlot, setActiveGlobalSlotState] =
     useState<GlobalSlotKey | null>(null);
   const [previewItemId, setPreviewItemId] = useState<string | null>(null);
@@ -2345,6 +2385,17 @@ export const BuilderProvider = ({
     }
   };
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const clearDragItem = () => setDraggingPaletteItem(null);
+    window.addEventListener('dragend', clearDragItem);
+    window.addEventListener('drop', clearDragItem);
+    return () => {
+      window.removeEventListener('dragend', clearDragItem);
+      window.removeEventListener('drop', clearDragItem);
+    };
+  }, []);
+
   const value: BuilderContextValue = {
     pages: state.project.pages,
     activePageId: activePage.id,
@@ -2686,52 +2737,70 @@ export const BuilderProvider = ({
       dispatch({ type: 'ADD_BLOCK', blockType, index, newId });
       setActiveBlockId(newId);
     },
+    draggingPaletteItem,
+    setDraggingPaletteItem,
+    wrapBlockWithFreePayload: (blockId, position, payload) => {
+      const target = blocks.find((b) => b.id === blockId);
+      if (!target) return;
+      const builtNode: BuiltFreeCanvasNode =
+        payload.kind === 'atomic'
+          ? buildFreeNodeForAtomic(payload.atomicType)
+          : buildFreeNodeForPreset(payload.presetId);
+      const schemaLabel = getBlockSchema(target.type)?.label;
+      dispatch({
+        type: 'WRAP_BLOCK_IN_LAYOUT_WITH_NODE',
+        blockId,
+        newNode: builtNode.node,
+        position,
+        labelFallback: schemaLabel,
+      });
+      setDraggingPaletteItem(null);
+      setActiveLayoutNode(blockId, builtNode.focusNodeId);
+      setInspectorTab('style');
+    },
     insertFreePreset: (presetId, index) => {
-      const insertIntoSelected =
-        index === undefined && selectedBlock?.type === 'LayoutContainer';
-      if (insertIntoSelected && selectedBlock) {
-        const builtNode: BuiltFreeCanvasNode = buildFreeNodeForPreset(presetId);
+      const isContextualClick = index === undefined;
+      if (isContextualClick && selectedBlock?.type === 'LayoutContainer') {
+        const builtNode = buildFreeNodeForPreset(presetId);
         const layoutCfg = normalizeLayoutContainerProps(selectedBlock.props);
         const canvasRoot =
           layoutCfg.canvasRoot ?? buildCanvasRootFromColumns(layoutCfg);
-        let nextRoot: CanvasFrameNode;
-        if (activeLayoutNodeId) {
-          const hit = findCanvasNode(canvasRoot, activeLayoutNodeId);
-          if (hit?.node.kind === 'frame') {
-            nextRoot = insertNodeRelativeToTarget(
-              canvasRoot,
-              hit.node.id,
-              'inside',
-              builtNode.node
-            );
-          } else if (hit?.node.kind === 'leaf') {
-            nextRoot = insertNodeRelativeToTarget(
-              canvasRoot,
-              hit.node.id,
-              'below',
-              builtNode.node
-            );
-          } else {
-            nextRoot = insertNodeRelativeToTarget(
-              canvasRoot,
-              resolveDefaultContainerFrameId(canvasRoot),
-              'inside',
-              builtNode.node
-            );
-          }
-        } else {
-          nextRoot = insertNodeRelativeToTarget(
-            canvasRoot,
-            resolveDefaultContainerFrameId(canvasRoot),
-            'inside',
-            builtNode.node
-          );
-        }
+        const hit = activeLayoutNodeId
+          ? findCanvasNode(canvasRoot, activeLayoutNodeId)
+          : null;
+        const targetId = hit
+          ? hit.node.id
+          : resolveDefaultContainerFrameId(canvasRoot);
+        const edge =
+          hit?.node.kind === 'leaf'
+            ? 'below'
+            : 'inside';
+        const nextRoot = insertNodeRelativeToTarget(
+          canvasRoot,
+          targetId,
+          edge,
+          builtNode.node
+        );
         const nextCfg = commitLayoutCanvasRoot(layoutCfg, nextRoot);
         dispatch({
           type: 'UPDATE_BLOCK_PROPS',
           id: selectedBlock.id,
           props: { ...selectedBlock.props, ...nextCfg },
+        });
+        setActiveLayoutNode(selectedBlock.id, builtNode.focusNodeId);
+        setInspectorTab('style');
+        return;
+      }
+
+      if (isContextualClick && selectedBlock) {
+        const builtNode = buildFreeNodeForPreset(presetId);
+        const schemaLabel = getBlockSchema(selectedBlock.type)?.label;
+        dispatch({
+          type: 'WRAP_BLOCK_IN_LAYOUT_WITH_NODE',
+          blockId: selectedBlock.id,
+          newNode: builtNode.node,
+          position: 'below',
+          labelFallback: schemaLabel,
         });
         setActiveLayoutNode(selectedBlock.id, builtNode.focusNodeId);
         setInspectorTab('style');
@@ -2754,51 +2823,48 @@ export const BuilderProvider = ({
       setInspectorTab('style');
     },
     insertFreeAtomicElement: (elementType, index) => {
-      const insertIntoSelected =
-        index === undefined && selectedBlock?.type === 'LayoutContainer';
-      if (insertIntoSelected && selectedBlock) {
-        const builtNode: BuiltFreeCanvasNode = buildFreeNodeForAtomic(elementType);
+      const isContextualClick = index === undefined;
+      if (isContextualClick && selectedBlock?.type === 'LayoutContainer') {
+        const builtNode = buildFreeNodeForAtomic(elementType);
         const layoutCfg = normalizeLayoutContainerProps(selectedBlock.props);
         const canvasRoot =
           layoutCfg.canvasRoot ?? buildCanvasRootFromColumns(layoutCfg);
-        let nextRoot: CanvasFrameNode;
-        if (activeLayoutNodeId) {
-          const hit = findCanvasNode(canvasRoot, activeLayoutNodeId);
-          if (hit?.node.kind === 'frame') {
-            nextRoot = insertNodeRelativeToTarget(
-              canvasRoot,
-              hit.node.id,
-              'inside',
-              builtNode.node
-            );
-          } else if (hit?.node.kind === 'leaf') {
-            nextRoot = insertNodeRelativeToTarget(
-              canvasRoot,
-              hit.node.id,
-              'below',
-              builtNode.node
-            );
-          } else {
-            nextRoot = insertNodeRelativeToTarget(
-              canvasRoot,
-              resolveDefaultContainerFrameId(canvasRoot),
-              'inside',
-              builtNode.node
-            );
-          }
-        } else {
-          nextRoot = insertNodeRelativeToTarget(
-            canvasRoot,
-            resolveDefaultContainerFrameId(canvasRoot),
-            'inside',
-            builtNode.node
-          );
-        }
+        const hit = activeLayoutNodeId
+          ? findCanvasNode(canvasRoot, activeLayoutNodeId)
+          : null;
+        const targetId = hit
+          ? hit.node.id
+          : resolveDefaultContainerFrameId(canvasRoot);
+        const edge =
+          hit?.node.kind === 'leaf'
+            ? 'below'
+            : 'inside';
+        const nextRoot = insertNodeRelativeToTarget(
+          canvasRoot,
+          targetId,
+          edge,
+          builtNode.node
+        );
         const nextCfg = commitLayoutCanvasRoot(layoutCfg, nextRoot);
         dispatch({
           type: 'UPDATE_BLOCK_PROPS',
           id: selectedBlock.id,
           props: { ...selectedBlock.props, ...nextCfg },
+        });
+        setActiveLayoutNode(selectedBlock.id, builtNode.focusNodeId);
+        setInspectorTab('style');
+        return;
+      }
+
+      if (isContextualClick && selectedBlock) {
+        const builtNode = buildFreeNodeForAtomic(elementType);
+        const schemaLabel = getBlockSchema(selectedBlock.type)?.label;
+        dispatch({
+          type: 'WRAP_BLOCK_IN_LAYOUT_WITH_NODE',
+          blockId: selectedBlock.id,
+          newNode: builtNode.node,
+          position: 'below',
+          labelFallback: schemaLabel,
         });
         setActiveLayoutNode(selectedBlock.id, builtNode.focusNodeId);
         setInspectorTab('style');

@@ -750,6 +750,25 @@ export const LayoutContainerInspector = ({
             />
           </div>
         );
+
+      case 'embedded-block':
+        return (
+          <div
+            className="p-3 rounded-xl border text-xs flex flex-col gap-1"
+            style={{
+              backgroundColor: 'var(--studio-surface-subtle)',
+              borderColor: 'var(--studio-border)',
+            }}
+          >
+            <span className="font-semibold">
+              Componente Incorporado: {el.label || el.embeddedBlockType}
+            </span>
+            <span className="text-[11px] opacity-75">
+              Bloco Onyx preservado dentro deste Frame. Você pode mover ou
+              adicionar outros elementos livres acima/abaixo dele.
+            </span>
+          </div>
+        );
     }
   };
 

@@ -22,7 +22,8 @@ export type AtomicElementType =
   | 'video'
   | 'divider'
   | 'spacer'
-  | 'embed';
+  | 'embed'
+  | 'embedded-block';
 
 export type LayoutAlign = 'left' | 'center' | 'right';
 export type LayoutVerticalAlign = 'start' | 'center' | 'end' | 'stretch';
@@ -98,6 +99,14 @@ export interface EmbedAtomicElement {
   heightPx?: number;
 }
 
+export interface EmbeddedBlockAtomicElement {
+  id: string;
+  type: 'embedded-block';
+  embeddedBlockType: string;
+  embeddedProps: Record<string, unknown>;
+  label?: string;
+}
+
 export type AtomicElement =
   | HeadingAtomicElement
   | ParagraphAtomicElement
@@ -106,7 +115,8 @@ export type AtomicElement =
   | VideoAtomicElement
   | DividerAtomicElement
   | SpacerAtomicElement
-  | EmbedAtomicElement;
+  | EmbedAtomicElement
+  | EmbeddedBlockAtomicElement;
 
 export interface LayoutColumn {
   id: string;
@@ -270,6 +280,14 @@ export function createDefaultAtomicElement(
         type: 'embed',
         html: '<div style="padding: 16px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.12); text-align: center;">Widget / Embed HTML customizado</div>',
         heightPx: 140,
+      };
+    case 'embedded-block':
+      return {
+        id,
+        type: 'embedded-block',
+        embeddedBlockType: 'FeatureGrid',
+        embeddedProps: {},
+        label: 'Componente Incorporado',
       };
   }
 }
@@ -465,6 +483,24 @@ export function normalizeAtomicElement(raw: unknown): AtomicElement | null {
         html: typeof raw.html === 'string' ? raw.html : '',
         heightPx: typeof raw.heightPx === 'number' ? raw.heightPx : undefined,
       };
+    case 'embedded-block': {
+      const embeddedType =
+        typeof raw.embeddedBlockType === 'string'
+          ? raw.embeddedBlockType.trim()
+          : '';
+      if (!embeddedType || embeddedType === 'LayoutContainer') {
+        return null;
+      }
+      return {
+        id,
+        type: 'embedded-block',
+        embeddedBlockType: embeddedType,
+        embeddedProps: isRecord(raw.embeddedProps)
+          ? ({ ...raw.embeddedProps } as Record<string, unknown>)
+          : {},
+        label: typeof raw.label === 'string' ? raw.label : undefined,
+      };
+    }
     default:
       return null;
   }

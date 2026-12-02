@@ -17,6 +17,7 @@ import {
 import {
   buildFreeNodeForAtomic,
   buildFreeNodeForPreset,
+  type DraggingPaletteItem,
 } from './canvas/freeElementPresets';
 import {
   insertNodeRelativeToTarget,
@@ -39,6 +40,12 @@ export interface LayoutContainerBlockProps {
   activeBreakpoint?: ResponsiveBreakpoint;
   activeLayoutNodeId?: string | null;
   canvasSimulateState?: CanvasSimulateState;
+  draggingPaletteItem?: DraggingPaletteItem | null;
+  onClearDraggingPaletteItem?: () => void;
+  renderEmbeddedBlock?: (
+    blockType: string,
+    props: Record<string, unknown>
+  ) => React.ReactNode;
   onSelectLayoutNode?: (blockId: string, nodeId: string) => void;
   onLayoutPropsChange?: (nextProps: Record<string, unknown>) => void;
   onInlineEditingChange?: (isEditing: boolean) => void;
@@ -61,6 +68,9 @@ export const LayoutContainerBlock = ({
   activeBreakpoint,
   activeLayoutNodeId = null,
   canvasSimulateState = 'none',
+  draggingPaletteItem = null,
+  onClearDraggingPaletteItem,
+  renderEmbeddedBlock,
   onSelectLayoutNode,
   onLayoutPropsChange,
   onInlineEditingChange,
@@ -116,6 +126,7 @@ export const LayoutContainerBlock = ({
     const nextConfig = commitLayoutCanvasRoot(config, nextRoot);
     onLayoutPropsChange?.({ ...rawProps, ...nextConfig });
     setActiveDropTarget(null);
+    onClearDraggingPaletteItem?.();
     if (blockId && onSelectLayoutNode) {
       onSelectLayoutNode(blockId, built.focusNodeId);
     }
@@ -132,6 +143,8 @@ export const LayoutContainerBlock = ({
           stackOnMobile: config.stackOnMobile,
           activeBreakpoint,
           rootIsGrid: true,
+          draggingPaletteItem,
+          renderEmbeddedBlock,
           onNavigatePreview,
           onSelectNode: (nodeId) => onSelectLayoutNode(blockId, nodeId),
           onDoubleClickTextNode: openInline,
@@ -148,9 +161,17 @@ export const LayoutContainerBlock = ({
           stackOnMobile: config.stackOnMobile,
           activeBreakpoint,
           rootIsGrid: true,
+          renderEmbeddedBlock,
           onNavigatePreview,
           onSelectNode: () => {},
         };
+
+  let containsEmbeddedBlock = false;
+  walkCanvasNodes(canvasRoot, ({ node }) => {
+    if (node.kind === 'leaf' && node.element.type === 'embedded-block') {
+      containsEmbeddedBlock = true;
+    }
+  });
 
   const scopedNodesCss = useMemo(() => {
     const parts: string[] = [];
@@ -184,7 +205,9 @@ export const LayoutContainerBlock = ({
       : null;
 
   return (
-    <section className={`py-6 ${maxWidthClass}`}>
+    <section
+      className={`${containsEmbeddedBlock ? 'py-0' : 'py-6'} ${maxWidthClass}`}
+    >
       {scopedNodesCss && <style>{scopedNodesCss}</style>}
       <div className="w-full relative" data-layout-canvas-root="true">
         <CanvasNodeView node={canvasRoot} edit={editCtx} />

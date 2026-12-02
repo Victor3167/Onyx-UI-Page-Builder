@@ -159,11 +159,17 @@ export const BlockPaletteSidebar = ({
         : ctx.selectedBlock.customLabel || 'Layout Container';
     }
   }
-  const hasClosedLibraryBlockSelected = Boolean(
+  const closedSectionLabel =
     ctx?.selectedBlock && ctx.selectedBlock.type !== 'LayoutContainer'
-  );
+      ? ctx.selectedBlock.customLabel ||
+        getAllBlockSchemas(ctx.enabledPluginIds).find(
+          (s) => s.type === ctx.selectedBlock?.type
+        )?.label ||
+        String(ctx.selectedBlock.type)
+      : null;
 
   const handleDragStartBlock = (e: React.DragEvent, type: BuilderBlockType) => {
+    ctx?.setDraggingPaletteItem({ kind: 'block', value: String(type) });
     e.dataTransfer.setData('text/plain', type);
     e.dataTransfer.setData('application/x-onyx-block', type);
     e.dataTransfer.effectAllowed = 'copy';
@@ -173,6 +179,7 @@ export const BlockPaletteSidebar = ({
     e: React.DragEvent,
     presetId: FreeCanvasPresetId
   ) => {
+    ctx?.setDraggingPaletteItem({ kind: 'free-preset', value: presetId });
     e.dataTransfer.setData('application/x-onyx-free-preset', presetId);
     e.dataTransfer.effectAllowed = 'copy';
   };
@@ -181,8 +188,13 @@ export const BlockPaletteSidebar = ({
     e: React.DragEvent,
     atomicType: FreeAtomicPresetType
   ) => {
+    ctx?.setDraggingPaletteItem({ kind: 'free-atomic', value: atomicType });
     e.dataTransfer.setData('application/x-onyx-free-atomic', atomicType);
     e.dataTransfer.effectAllowed = 'copy';
+  };
+
+  const handlePaletteDragEnd = () => {
+    ctx?.setDraggingPaletteItem(null);
   };
 
   const allSchemas = getAllBlockSchemas(ctx?.enabledPluginIds);
@@ -305,7 +317,19 @@ export const BlockPaletteSidebar = ({
                           >
                             Clique insere dentro de: {activeTargetFrameLabel}
                           </div>
-                        ) : hasClosedLibraryBlockSelected ? (
+                        ) : closedSectionLabel ? (
+                          <div
+                            className="px-2.5 py-1.5 rounded-lg text-[10px] font-semibold leading-snug border"
+                            style={{
+                              backgroundColor: 'var(--studio-accent-soft)',
+                              borderColor: 'var(--studio-accent)',
+                              color: 'var(--studio-accent-text)',
+                            }}
+                            title={`Clique ou arraste converte esta seção em container livre mantendo "${closedSectionLabel}"`}
+                          >
+                            Clique ou arraste insere dentro de: {closedSectionLabel}
+                          </div>
+                        ) : (
                           <div
                             className="px-2.5 py-1.5 rounded-lg text-[10px] leading-snug border"
                             style={{
@@ -314,10 +338,10 @@ export const BlockPaletteSidebar = ({
                               color: 'var(--studio-text-secondary)',
                             }}
                           >
-                            Bloco pronto da biblioteca — clique cria nova seção
-                            abaixo (ou arraste para um Frame livre)
+                            Selecione uma seção ou arraste sobre qualquer bloco
+                            para inserir dentro dele
                           </div>
-                        ) : null}
+                        )}
                       </div>
 
                       {filteredFreePresets.length > 0 && (
@@ -329,9 +353,16 @@ export const BlockPaletteSidebar = ({
                                 key={preset.id}
                                 type="button"
                                 draggable
+                                onMouseDown={(e) => {
+                                  // Keep canvas selection intact when clicking palette buttons
+                                  if (!e.currentTarget.draggable) {
+                                    e.preventDefault();
+                                  }
+                                }}
                                 onDragStart={(e) =>
                                   handleDragStartFreePreset(e, preset.id)
                                 }
+                                onDragEnd={handlePaletteDragEnd}
                                 onClick={() => {
                                   if (ctx) ctx.insertFreePreset(preset.id);
                                   else onAddBlock('LayoutContainer');
@@ -383,6 +414,7 @@ export const BlockPaletteSidebar = ({
                                   onDragStart={(e) =>
                                     handleDragStartFreeAtomic(e, atom.type)
                                   }
+                                  onDragEnd={handlePaletteDragEnd}
                                   onClick={() => {
                                     if (ctx) {
                                       ctx.insertFreeAtomicElement(atom.type);
@@ -461,6 +493,7 @@ export const BlockPaletteSidebar = ({
                                 onDragStart={(e) =>
                                   handleDragStartBlock(e, block.type)
                                 }
+                                onDragEnd={handlePaletteDragEnd}
                                 onClick={() => onAddBlock(block.type)}
                                 className="group flex items-center justify-between p-2.5 rounded-xl border cursor-grab active:cursor-grabbing transition-all hover:shadow-xs"
                                 style={{

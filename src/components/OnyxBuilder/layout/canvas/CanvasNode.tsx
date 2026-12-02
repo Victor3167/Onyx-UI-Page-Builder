@@ -14,6 +14,7 @@ import {
 import { renderLayoutAtomicElement } from './layoutAtomicRender';
 import { sanitizeCustomClasses } from '../../utils/sectionStyling';
 import type {
+  DraggingPaletteItem,
   FreeAtomicPresetType,
   FreeCanvasPresetId,
 } from './freeElementPresets';
@@ -39,6 +40,11 @@ export interface CanvasNodeEditContext {
   activeBreakpoint?: ResponsiveBreakpoint;
   stackOnMobile?: boolean;
   rootIsGrid?: boolean;
+  draggingPaletteItem?: DraggingPaletteItem | null;
+  renderEmbeddedBlock?: (
+    blockType: string,
+    props: Record<string, unknown>
+  ) => React.ReactNode;
   activeDropTarget?: CanvasDropTargetState | null;
   onDragHoverTarget?: (target: CanvasDropTargetState | null) => void;
   onDropFreePayload?: (
@@ -53,15 +59,25 @@ interface CanvasNodeProps {
   edit?: CanvasNodeEditContext;
 }
 
-function hasFreeDragPayload(dt: DataTransfer): boolean {
-  const types = Array.from(dt.types ?? []);
-  return (
-    types.includes('application/x-onyx-free-atomic') ||
-    types.includes('application/x-onyx-free-preset')
+export function isFreePaletteItem(
+  item?: DraggingPaletteItem | null
+): boolean {
+  return Boolean(
+    item && (item.kind === 'free-atomic' || item.kind === 'free-preset')
   );
 }
 
-function extractFreeDragPayload(dt: DataTransfer): CanvasFreeDropPayload | null {
+export function resolveFreeDropPayload(
+  dt: DataTransfer | null | undefined,
+  draggingItem?: DraggingPaletteItem | null
+): CanvasFreeDropPayload | null {
+  if (draggingItem?.kind === 'free-atomic') {
+    return { kind: 'atomic', atomicType: draggingItem.value };
+  }
+  if (draggingItem?.kind === 'free-preset') {
+    return { kind: 'preset', presetId: draggingItem.value };
+  }
+  if (!dt) return null;
   const atomicType = dt.getData('application/x-onyx-free-atomic');
   if (
     atomicType === 'heading' ||
@@ -81,6 +97,18 @@ function extractFreeDragPayload(dt: DataTransfer): CanvasFreeDropPayload | null 
     return { kind: 'preset', presetId };
   }
   return null;
+}
+
+function hasFreeDragPayload(
+  dt: DataTransfer,
+  draggingItem?: DraggingPaletteItem | null
+): boolean {
+  if (isFreePaletteItem(draggingItem)) return true;
+  const types = Array.from(dt.types ?? []);
+  return (
+    types.includes('application/x-onyx-free-atomic') ||
+    types.includes('application/x-onyx-free-preset')
+  );
 }
 
 function selectionRing(
@@ -121,7 +149,9 @@ export const CanvasNodeView = ({ node, edit }: CanvasNodeProps) => {
   };
 
   const handleLeafDragOver = (e: React.DragEvent<HTMLDivElement>) => {
-    if (!isEdit || !edit || !hasFreeDragPayload(e.dataTransfer)) return;
+    if (!isEdit || !edit || !hasFreeDragPayload(e.dataTransfer, edit.draggingPaletteItem)) {
+      return;
+    }
     e.preventDefault();
     e.stopPropagation();
     e.dataTransfer.dropEffect = 'copy';
@@ -137,7 +167,9 @@ export const CanvasNodeView = ({ node, edit }: CanvasNodeProps) => {
   };
 
   const handleFrameDragOver = (e: React.DragEvent<HTMLDivElement>) => {
-    if (!isEdit || !edit || !hasFreeDragPayload(e.dataTransfer)) return;
+    if (!isEdit || !edit || !hasFreeDragPayload(e.dataTransfer, edit.draggingPaletteItem)) {
+      return;
+    }
     e.preventDefault();
     e.stopPropagation();
     e.dataTransfer.dropEffect = 'copy';
@@ -160,7 +192,7 @@ export const CanvasNodeView = ({ node, edit }: CanvasNodeProps) => {
 
   const handleLeafDrop = (e: React.DragEvent<HTMLDivElement>) => {
     if (!isEdit || !edit) return;
-    const payload = extractFreeDragPayload(e.dataTransfer);
+    const payload = resolveFreeDropPayload(e.dataTransfer, edit.draggingPaletteItem);
     if (!payload) return;
     e.preventDefault();
     e.stopPropagation();
@@ -173,7 +205,7 @@ export const CanvasNodeView = ({ node, edit }: CanvasNodeProps) => {
 
   const handleFrameDrop = (e: React.DragEvent<HTMLDivElement>) => {
     if (!isEdit || !edit) return;
-    const payload = extractFreeDragPayload(e.dataTransfer);
+    const payload = resolveFreeDropPayload(e.dataTransfer, edit.draggingPaletteItem);
     if (!payload) return;
     e.preventDefault();
     e.stopPropagation();
@@ -233,6 +265,7 @@ export const CanvasNodeView = ({ node, edit }: CanvasNodeProps) => {
           isPreviewMode: edit?.isPreviewMode ?? false,
           onNavigatePreview: edit?.onNavigatePreview,
           simulateState: simulateOnNode,
+          renderEmbeddedBlock: edit?.renderEmbeddedBlock,
         })}
 
         {dropPos === 'below' && (

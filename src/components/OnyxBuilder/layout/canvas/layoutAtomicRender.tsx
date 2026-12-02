@@ -45,13 +45,17 @@ export interface LayoutAtomicRenderOptions {
   isPreviewMode: boolean;
   onNavigatePreview?: (href: string) => void;
   simulateState?: 'hover' | 'active' | 'focus';
+  renderEmbeddedBlock?: (
+    blockType: string,
+    props: Record<string, unknown>
+  ) => React.ReactNode;
 }
 
 export function renderLayoutAtomicElement(
   el: AtomicElement,
   opts: LayoutAtomicRenderOptions
 ): React.ReactNode {
-  const { isPreviewMode, onNavigatePreview, simulateState } = opts;
+  const { isPreviewMode, onNavigatePreview, simulateState, renderEmbeddedBlock } = opts;
   const stateClass =
     simulateState === 'hover'
       ? 'opacity-90 scale-[1.01]'
@@ -246,6 +250,24 @@ export function renderLayoutAtomicElement(
           }
           dangerouslySetInnerHTML={{ __html: cleanHtml }}
         />
+      );
+    }
+
+    case 'embedded-block': {
+      if (el.embeddedBlockType === 'LayoutContainer') {
+        return null;
+      }
+      if (!renderEmbeddedBlock) {
+        return (
+          <div className="p-4 rounded-xl border border-dashed border-zinc-500/40 text-xs opacity-60 text-center">
+            Componente incorporado: {el.label || el.embeddedBlockType}
+          </div>
+        );
+      }
+      return (
+        <div className="w-full min-w-0">
+          {renderEmbeddedBlock(el.embeddedBlockType, el.embeddedProps)}
+        </div>
       );
     }
   }
