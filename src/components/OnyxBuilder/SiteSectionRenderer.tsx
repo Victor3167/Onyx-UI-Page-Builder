@@ -92,11 +92,13 @@ export interface RenderBlockContext {
   onSubmitLead?: (payload: FormBuilderSubmitPayload) => void | Promise<void>;
   activeLayoutNodeId?: string | null;
   canvasSimulateState?: CanvasSimulateState;
+  useExternalLayoutOverlay?: boolean;
   onSelectLayoutNode?: (blockId: string, nodeId: string) => void;
   onLayoutBlockPropsChange?: (
     blockId: string,
     nextProps: Record<string, unknown>
   ) => void;
+  onLayoutInlineEditingChange?: (isEditing: boolean) => void;
 }
 
 export function pickWeightedVariant(
@@ -776,12 +778,14 @@ export function renderOnyxBlockComponent(
           activeBreakpoint={cmsCtx?.activeBreakpoint}
           activeLayoutNodeId={cmsCtx?.activeLayoutNodeId}
           canvasSimulateState={cmsCtx?.canvasSimulateState}
+          useExternalOverlay={cmsCtx?.useExternalLayoutOverlay}
           onSelectLayoutNode={cmsCtx?.onSelectLayoutNode}
           onLayoutPropsChange={
             cmsCtx?.onLayoutBlockPropsChange
               ? (next) => cmsCtx.onLayoutBlockPropsChange!(block.id, next)
               : undefined
           }
+          onInlineEditingChange={cmsCtx?.onLayoutInlineEditingChange}
         />
       );
 

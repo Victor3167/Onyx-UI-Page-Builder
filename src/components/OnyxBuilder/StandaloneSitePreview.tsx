@@ -801,7 +801,7 @@ const StandaloneBlocksView = ({
                   : isEdgeToEdge
                   ? 'onyx-section-full-bleed'
                   : 'rounded-xl'
-              } ${getBlockSemanticClass(block.type)}`}
+              } ${getBlockSemanticClass(block.type)} ${desc.customClassName}`.trim()}
               style={desc.outerStyle as React.CSSProperties}
             >
               {scopedCss && <style>{scopedCss}</style>}

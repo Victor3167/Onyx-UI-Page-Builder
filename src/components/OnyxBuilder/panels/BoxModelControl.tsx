@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link2, Lock, RotateCcw, Unlink2 } from 'lucide-react';
 import type { BlockWrapperStyle } from '../store/types';
 
 type LockMode = 'all' | 'axis' | 'independent';
+type ScrubPhase = 'start' | 'move' | 'end';
 
 function cycleLockMode(current: LockMode): LockMode {
   if (current === 'all') return 'axis';
@@ -16,34 +17,132 @@ function getLockLabel(mode: LockMode): string {
   return 'Lados independentes';
 }
 
+interface FourSideValues {
+  top?: number;
+  right?: number;
+  bottom?: number;
+  left?: number;
+}
+
 interface FourSideRowProps {
   title: string;
-  values: {
-    top?: number;
-    right?: number;
-    bottom?: number;
-    left?: number;
-  };
+  values: FourSideValues;
+  minValue: number;
+  maxValue: number;
   lockMode: LockMode;
   onToggleLock: () => void;
   onChangeSide: (side: 'top' | 'right' | 'bottom' | 'left', val: number | undefined) => void;
+  onScrubSide: (
+    side: 'top' | 'right' | 'bottom' | 'left',
+    val: number,
+    baseValues: FourSideValues,
+    modifiers: { altKey: boolean; shiftKey: boolean },
+    phase: ScrubPhase
+  ) => void;
   accentTint: string;
 }
 
 const FourSideRow = ({
   title,
   values,
+  minValue,
+  maxValue,
   lockMode,
   onToggleLock,
   onChangeSide,
+  onScrubSide,
   accentTint,
 }: FourSideRowProps) => {
+  const [scrubbingSide, setScrubbingSide] = useState<string | null>(null);
+  const cleanupRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    return () => {
+      cleanupRef.current?.();
+    };
+  }, []);
+
   const sides: readonly { key: 'top' | 'right' | 'bottom' | 'left'; label: string }[] = [
     { key: 'top', label: 'Topo' },
     { key: 'right', label: 'Dir.' },
     { key: 'bottom', label: 'Base' },
     { key: 'left', label: 'Esq.' },
   ];
+
+  const startScrub = (
+    e: React.PointerEvent<HTMLElement>,
+    side: 'top' | 'right' | 'bottom' | 'left'
+  ) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const initialVal = typeof values[side] === 'number' ? values[side] : 0;
+    const baseSnapshot: FourSideValues = {
+      top: values.top,
+      right: values.right,
+      bottom: values.bottom,
+      left: values.left,
+    };
+    const prevUserSelect = document.body.style.userSelect;
+    let started = false;
+    let lastVal = initialVal;
+    let lastMods = { altKey: e.altKey, shiftKey: e.shiftKey };
+
+    const cleanup = () => {
+      window.removeEventListener('pointermove', handleMove);
+      window.removeEventListener('pointerup', handleUp);
+      window.removeEventListener('pointercancel', handleUp);
+      document.body.style.userSelect = prevUserSelect;
+      setScrubbingSide(null);
+      cleanupRef.current = null;
+    };
+
+    const computeVal = (ev: PointerEvent) => {
+      const dx = ev.clientX - startX;
+      const dy = ev.clientY - startY;
+      const raw =
+        (side === 'top' || side === 'bottom') && Math.abs(dy) > Math.abs(dx)
+          ? side === 'top'
+            ? -dy
+            : dy
+          : dx;
+      const deltaPx = Math.round(raw / 2);
+      return Math.max(minValue, Math.min(maxValue, initialVal + deltaPx));
+    };
+
+    const handleMove = (ev: PointerEvent) => {
+      const dist = Math.hypot(ev.clientX - startX, ev.clientY - startY);
+      if (!started && dist < 3) return;
+
+      lastMods = { altKey: ev.altKey, shiftKey: ev.shiftKey };
+      lastVal = computeVal(ev);
+
+      if (!started) {
+        started = true;
+        document.body.style.userSelect = 'none';
+        setScrubbingSide(side);
+        onScrubSide(side, lastVal, baseSnapshot, lastMods, 'start');
+      } else {
+        onScrubSide(side, lastVal, baseSnapshot, lastMods, 'move');
+      }
+    };
+
+    const handleUp = (ev: PointerEvent) => {
+      const finalMods = { altKey: ev.altKey, shiftKey: ev.shiftKey };
+      if (started) {
+        onScrubSide(side, lastVal, baseSnapshot, finalMods, 'end');
+      }
+      cleanup();
+    };
+
+    cleanupRef.current?.();
+    cleanupRef.current = cleanup;
+    window.addEventListener('pointermove', handleMove);
+    window.addEventListener('pointerup', handleUp);
+    window.addEventListener('pointercancel', handleUp);
+  };
 
   return (
     <div
@@ -96,30 +195,51 @@ const FourSideRow = ({
       <div className="grid grid-cols-4 gap-1.5">
         {sides.map((s) => {
           const val = values[s.key];
+          const isVertical = s.key === 'top' || s.key === 'bottom';
+          const isActiveScrub = scrubbingSide === s.key;
           return (
             <div key={s.key} className="flex flex-col gap-0.5">
               <span
-                className="text-[9px] text-center font-medium"
-                style={{ color: 'var(--studio-text-muted)' }}
+                onPointerDown={(e) => startScrub(e, s.key)}
+                className={`text-[9px] text-center font-semibold select-none rounded py-0.5 transition-colors ${
+                  isVertical ? 'cursor-ns-resize' : 'cursor-ew-resize'
+                }`}
+                style={{
+                  color: isActiveScrub
+                    ? 'var(--studio-accent-text)'
+                    : 'var(--studio-text-muted)',
+                  backgroundColor: isActiveScrub
+                    ? 'var(--studio-accent-soft)'
+                    : 'transparent',
+                }}
+                title="Arraste para ajustar · Alt: opostos · Shift: 4 lados"
               >
                 {s.label}
               </span>
               <input
                 type="number"
-                min={0}
-                max={240}
+                min={minValue}
+                max={maxValue}
                 step={2}
                 value={typeof val === 'number' ? val : ''}
                 placeholder="0"
                 onChange={(e) => {
                   const raw = e.target.value;
-                  const parsed = raw === '' ? undefined : Math.max(0, Number(raw));
-                  onChangeSide(s.key, Number.isNaN(parsed as number) ? undefined : parsed);
+                  const parsed =
+                    raw === ''
+                      ? undefined
+                      : Math.max(minValue, Math.min(maxValue, Number(raw)));
+                  onChangeSide(
+                    s.key,
+                    Number.isNaN(parsed as number) ? undefined : parsed
+                  );
                 }}
                 className="w-full px-1.5 py-1 rounded-lg border text-[11px] font-mono text-center focus:outline-none focus:ring-2 focus:ring-[#16A34A]/40"
                 style={{
                   backgroundColor: 'var(--studio-surface)',
-                  borderColor: 'var(--studio-border)',
+                  borderColor: isActiveScrub
+                    ? '#16A34A'
+                    : 'var(--studio-border)',
                   color: 'var(--studio-text-primary)',
                 }}
               />
@@ -134,9 +254,14 @@ const FourSideRow = ({
 export interface BoxModelControlProps {
   wrapperStyle: BlockWrapperStyle;
   onPatch: (patch: Partial<BlockWrapperStyle>, coalesceSuffix: string) => void;
+  onScrubPatch?: (patch: Partial<BlockWrapperStyle>, phase: ScrubPhase) => void;
 }
 
-export const BoxModelControl = ({ wrapperStyle, onPatch }: BoxModelControlProps) => {
+export const BoxModelControl = ({
+  wrapperStyle,
+  onPatch,
+  onScrubPatch,
+}: BoxModelControlProps) => {
   const [marginLock, setMarginLock] = useState<LockMode>('axis');
   const [paddingLock, setPaddingLock] = useState<LockMode>('axis');
 
@@ -172,25 +297,27 @@ export const BoxModelControl = ({ wrapperStyle, onPatch }: BoxModelControlProps)
       typeof wrapperStyle.buttonPaddingY === 'number'
   );
 
-  const handlePaddingSide = (
+  const buildPaddingPatch = (
     side: 'top' | 'right' | 'bottom' | 'left',
-    val: number | undefined
-  ) => {
+    val: number | undefined,
+    baseValues: FourSideValues,
+    effectiveMode: LockMode
+  ): Partial<BlockWrapperStyle> => {
     const base: Partial<BlockWrapperStyle> = {
       paddingY: undefined,
       paddingX: undefined,
-      paddingTop: resolvedPadding.top,
-      paddingRight: resolvedPadding.right,
-      paddingBottom: resolvedPadding.bottom,
-      paddingLeft: resolvedPadding.left,
+      paddingTop: baseValues.top,
+      paddingRight: baseValues.right,
+      paddingBottom: baseValues.bottom,
+      paddingLeft: baseValues.left,
     };
 
-    if (paddingLock === 'all') {
+    if (effectiveMode === 'all') {
       base.paddingTop = val;
       base.paddingRight = val;
       base.paddingBottom = val;
       base.paddingLeft = val;
-    } else if (paddingLock === 'axis') {
+    } else if (effectiveMode === 'axis') {
       if (side === 'top' || side === 'bottom') {
         base.paddingTop = val;
         base.paddingBottom = val;
@@ -204,27 +331,28 @@ export const BoxModelControl = ({ wrapperStyle, onPatch }: BoxModelControlProps)
       if (side === 'bottom') base.paddingBottom = val;
       if (side === 'left') base.paddingLeft = val;
     }
-
-    onPatch(base, `box-padding-${side}`);
+    return base;
   };
 
-  const handleMarginSide = (
+  const buildMarginPatch = (
     side: 'top' | 'right' | 'bottom' | 'left',
-    val: number | undefined
-  ) => {
+    val: number | undefined,
+    baseValues: FourSideValues,
+    effectiveMode: LockMode
+  ): Partial<BlockWrapperStyle> => {
     const base: Partial<BlockWrapperStyle> = {
-      marginTop: resolvedMargin.top,
-      marginRight: resolvedMargin.right,
-      marginBottom: resolvedMargin.bottom,
-      marginLeft: resolvedMargin.left,
+      marginTop: baseValues.top,
+      marginRight: baseValues.right,
+      marginBottom: baseValues.bottom,
+      marginLeft: baseValues.left,
     };
 
-    if (marginLock === 'all') {
+    if (effectiveMode === 'all') {
       base.marginTop = val;
       base.marginRight = val;
       base.marginBottom = val;
       base.marginLeft = val;
-    } else if (marginLock === 'axis') {
+    } else if (effectiveMode === 'axis') {
       if (side === 'top' || side === 'bottom') {
         base.marginTop = val;
         base.marginBottom = val;
@@ -238,8 +366,69 @@ export const BoxModelControl = ({ wrapperStyle, onPatch }: BoxModelControlProps)
       if (side === 'bottom') base.marginBottom = val;
       if (side === 'left') base.marginLeft = val;
     }
+    return base;
+  };
 
-    onPatch(base, `box-margin-${side}`);
+  const handlePaddingSide = (
+    side: 'top' | 'right' | 'bottom' | 'left',
+    val: number | undefined
+  ) => {
+    onPatch(
+      buildPaddingPatch(side, val, resolvedPadding, paddingLock),
+      `box-padding-${side}`
+    );
+  };
+
+  const handleMarginSide = (
+    side: 'top' | 'right' | 'bottom' | 'left',
+    val: number | undefined
+  ) => {
+    onPatch(
+      buildMarginPatch(side, val, resolvedMargin, marginLock),
+      `box-margin-${side}`
+    );
+  };
+
+  const emitScrub = (
+    patch: Partial<BlockWrapperStyle>,
+    phase: ScrubPhase,
+    suffix: string
+  ) => {
+    if (onScrubPatch) {
+      onScrubPatch(patch, phase);
+    } else {
+      onPatch(patch, suffix);
+    }
+  };
+
+  const handleScrubPaddingSide = (
+    side: 'top' | 'right' | 'bottom' | 'left',
+    val: number,
+    baseValues: FourSideValues,
+    mods: { altKey: boolean; shiftKey: boolean },
+    phase: ScrubPhase
+  ) => {
+    const mode: LockMode = mods.shiftKey
+      ? 'all'
+      : mods.altKey
+      ? 'axis'
+      : paddingLock;
+    emitScrub(buildPaddingPatch(side, val, baseValues, mode), phase, `scrub-pad-${side}`);
+  };
+
+  const handleScrubMarginSide = (
+    side: 'top' | 'right' | 'bottom' | 'left',
+    val: number,
+    baseValues: FourSideValues,
+    mods: { altKey: boolean; shiftKey: boolean },
+    phase: ScrubPhase
+  ) => {
+    const mode: LockMode = mods.shiftKey
+      ? 'all'
+      : mods.altKey
+      ? 'axis'
+      : marginLock;
+    emitScrub(buildMarginPatch(side, val, baseValues, mode), phase, `scrub-mar-${side}`);
   };
 
   const handleResetAll = () => {
@@ -291,9 +480,12 @@ export const BoxModelControl = ({ wrapperStyle, onPatch }: BoxModelControlProps)
       <FourSideRow
         title="Margin (Externo · px)"
         values={resolvedMargin}
+        minValue={-120}
+        maxValue={240}
         lockMode={marginLock}
         onToggleLock={() => setMarginLock((m) => cycleLockMode(m))}
         onChangeSide={handleMarginSide}
+        onScrubSide={handleScrubMarginSide}
         accentTint="var(--studio-surface-subtle)"
       />
 
@@ -301,11 +493,21 @@ export const BoxModelControl = ({ wrapperStyle, onPatch }: BoxModelControlProps)
       <FourSideRow
         title="Padding (Interno da Seção · px)"
         values={resolvedPadding}
+        minValue={0}
+        maxValue={240}
         lockMode={paddingLock}
         onToggleLock={() => setPaddingLock((m) => cycleLockMode(m))}
         onChangeSide={handlePaddingSide}
+        onScrubSide={handleScrubPaddingSide}
         accentTint="color-mix(in srgb, var(--studio-accent-soft) 45%, var(--studio-surface-subtle))"
       />
+
+      <p
+        className="text-[10px] px-0.5"
+        style={{ color: 'var(--studio-text-muted)' }}
+      >
+        Arraste os rótulos Topo/Dir./Base/Esq. para ajustar · Alt: opostos · Shift: 4 lados
+      </p>
 
       {/* Element Internal Spacing */}
       <div

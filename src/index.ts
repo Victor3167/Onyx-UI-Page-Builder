@@ -367,8 +367,20 @@ export {
   hasBreakpointOverride,
   isBlockHiddenOnBreakpoint,
   resolveBoxShadowCss,
+  resolveSectionPropertyCascade,
   resolveViewportBreakpoint,
+  sanitizeClassToken,
+  sanitizeCustomClasses,
+  type CascadeResolution,
 } from './components/OnyxBuilder/utils/sectionStyling';
+export {
+  canvasNodeToTailwindClasses,
+  parseTailwindClassToNodePatch,
+  parseTailwindClassToWrapperPatch,
+  wrapperStyleToTailwindClasses,
+  type ParsedNodeClassResult,
+  type ParsedWrapperClassResult,
+} from './components/OnyxBuilder/utils/tailwindMapper';
 export {
   buildCanvasRootFromColumns,
   ensureLayoutRootRelative,
@@ -393,6 +405,8 @@ export {
   type NodeVisualStyle,
 } from './components/OnyxBuilder/layout/canvas/canvasTypes';
 export {
+  calcTreeDropPosition,
+  canDropCanvasNode,
   cloneCanvasNodeWithNewIds,
   createEmptyFrameNode,
   createLeafNodeFromType,
@@ -402,11 +416,15 @@ export {
   getCanvasNodeDisplayLabel,
   getCanvasNodeIndexes,
   insertCanvasNodeInTree,
+  isCanvasDescendant,
   moveCanvasNodeInTree,
   removeCanvasNodeFromTree,
+  reparentCanvasNodeInTree,
   updateCanvasNodeInTree,
   wrapCanvasNodeInFrame,
+  type TreeDropPosition,
 } from './components/OnyxBuilder/layout/canvas/nodeTreeUtils';
+export { replacePresentHistory } from './components/OnyxBuilder/store/history';
 export {
   ProductDetailBlock,
   type ProductDetailBlockProps,

@@ -55,6 +55,21 @@ export function pushHistory<T>(
   };
 }
 
+/**
+ * Replaces the current snapshot in-place without pushing a new undo entry
+ * (used during pointer scrubbing so a drag collapses to a single undo step).
+ */
+export function replacePresentHistory<T>(
+  state: HistoryState<T>,
+  next: T
+): HistoryState<T> {
+  return {
+    ...state,
+    present: next,
+    future: [],
+  };
+}
+
 export function undoHistory<T>(state: HistoryState<T>): HistoryState<T> {
   if (state.past.length === 0) return state;
   const previous = state.past[state.past.length - 1];

@@ -76,6 +76,7 @@ export interface NodeVisualStyle {
   effects?: EffectsStyle;
   transform?: TransformStyle;
   interactiveStates?: InteractiveStatesConfig;
+  customClasses?: string[];
   responsive?: Partial<Record<ResponsiveBreakpoint, NodeResponsiveOverride>>;
 }
 
@@ -305,6 +306,12 @@ function parseNodeVisualStyle(raw: unknown): NodeVisualStyle | undefined {
   }
   if (isRecord(raw.responsive)) {
     out.responsive = raw.responsive as NodeVisualStyle['responsive'];
+  }
+  if (Array.isArray(raw.customClasses)) {
+    const clean = raw.customClasses
+      .filter((c): c is string => typeof c === 'string' && c.trim().length > 0)
+      .map((c) => c.trim());
+    if (clean.length > 0) out.customClasses = clean;
   }
   return Object.keys(out).length > 0 ? out : undefined;
 }

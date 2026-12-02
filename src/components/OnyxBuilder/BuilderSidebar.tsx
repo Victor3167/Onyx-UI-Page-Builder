@@ -59,6 +59,14 @@ import { InteractiveStateControl } from './panels/InteractiveStateControl';
 import { BorderControl } from './panels/BorderControl';
 import { EffectsControl } from './panels/EffectsControl';
 import { PositionControl } from './panels/PositionControl';
+import { CascadePropertyLabel } from './panels/CascadePropertyLabel';
+import { TailwindClassesPanel } from './panels/TailwindClassesPanel';
+import {
+  canvasNodeToTailwindClasses,
+  parseTailwindClassToNodePatch,
+  parseTailwindClassToWrapperPatch,
+  wrapperStyleToTailwindClasses,
+} from './utils/tailwindMapper';
 import { LayoutContainerInspector } from './layout/LayoutContainerInspector';
 import {
   commitLayoutCanvasRoot,
@@ -1250,6 +1258,54 @@ export const BuilderSidebar = ({
                             }}
                           />
                         )}
+
+                        <TailwindClassesPanel
+                          generatedClasses={canvasNodeToTailwindClasses(targetNode)}
+                          customClasses={nodeStyle.customClasses}
+                          onAddClass={(rawToken) => {
+                            const parsed = parseTailwindClassToNodePatch(
+                              rawToken,
+                              targetNode
+                            );
+                            if (parsed.recognized) {
+                              commitNodeUpdate((curr) => {
+                                const mergedStyle = parsed.stylePatch
+                                  ? { ...curr.style, ...parsed.stylePatch }
+                                  : curr.style;
+                                return {
+                                  ...curr,
+                                  ...parsed.nodePatch,
+                                  ...(mergedStyle ? { style: mergedStyle } : {}),
+                                } as CanvasNode;
+                              });
+                            } else if (parsed.customClass) {
+                              const prevCustom = nodeStyle.customClasses ?? [];
+                              if (!prevCustom.includes(parsed.customClass)) {
+                                patchNodeVisualStyle(
+                                  {
+                                    customClasses: [
+                                      ...prevCustom,
+                                      parsed.customClass,
+                                    ],
+                                  },
+                                  'customClasses'
+                                );
+                              }
+                            }
+                          }}
+                          onRemoveCustomClass={(token) => {
+                            const nextCustom = (nodeStyle.customClasses ?? []).filter(
+                              (c) => c !== token
+                            );
+                            patchNodeVisualStyle(
+                              {
+                                customClasses:
+                                  nextCustom.length > 0 ? nextCustom : undefined,
+                              },
+                              'customClasses'
+                            );
+                          }}
+                        />
                       </>
                     )}
                   </div>
@@ -1469,15 +1525,16 @@ export const BuilderSidebar = ({
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between gap-2">
-                  <span
-                    className="text-[11px]"
-                    style={{ color: 'var(--studio-text-secondary)' }}
-                  >
-                    Alinhamento ({activeBreakpoint})
-                  </span>
+                <div className="grid grid-cols-3 items-center gap-2">
+                  <CascadePropertyLabel
+                    label={`Alinhamento (${activeBreakpoint})`}
+                    property="textAlign"
+                    wrapperStyle={wrapperStyle}
+                    activeBreakpoint={activeBreakpoint}
+                    activeState={activeVisualState}
+                  />
                   <div
-                    className="flex items-center gap-0.5 p-0.5 rounded-lg border"
+                    className="col-span-2 flex items-center justify-end gap-0.5 p-0.5 rounded-lg border"
                     style={{
                       backgroundColor: 'var(--studio-surface)',
                       borderColor: 'var(--studio-border)',
@@ -2072,6 +2129,26 @@ export const BuilderSidebar = ({
                 <BoxModelControl
                   wrapperStyle={wrapperStyle}
                   onPatch={handleWrapperStylePatch}
+                  onScrubPatch={(patch, phase) => {
+                    const nextWrapper: BlockWrapperStyle = {
+                      ...wrapperStyle,
+                      ...patch,
+                    };
+                    if (phase === 'start') {
+                      ctx.updateBlockMeta(
+                        selectedBlock.id,
+                        { wrapperStyle: nextWrapper },
+                        'box-scrub-session'
+                      );
+                    } else {
+                      ctx.updateBlockMeta(
+                        selectedBlock.id,
+                        { wrapperStyle: nextWrapper },
+                        undefined,
+                        { replacePresent: true }
+                      );
+                    }
+                  }}
                 />
                 {WRAPPER_STYLE_SCHEMA.map((field) => (
                   <SchemaFieldRenderer
@@ -2250,6 +2327,40 @@ export const BuilderSidebar = ({
                   </div>
                 )}
               </div>
+            )}
+
+            {/* Tailwind Classes Inspector for Section */}
+            {ctx && (
+              <TailwindClassesPanel
+                generatedClasses={wrapperStyleToTailwindClasses(wrapperStyle)}
+                customClasses={wrapperStyle.customClasses}
+                onAddClass={(rawToken) => {
+                  const parsed = parseTailwindClassToWrapperPatch(
+                    rawToken,
+                    wrapperStyle
+                  );
+                  if (parsed.recognized && parsed.patch) {
+                    handleWrapperStylePatch(parsed.patch, 'tailwindAdd');
+                  } else if (parsed.customClass) {
+                    const prevCustom = wrapperStyle.customClasses ?? [];
+                    if (!prevCustom.includes(parsed.customClass)) {
+                      handleWrapperStylePatch(
+                        { customClasses: [...prevCustom, parsed.customClass] },
+                        'customClasses'
+                      );
+                    }
+                  }
+                }}
+                onRemoveCustomClass={(token) => {
+                  const nextCustom = (wrapperStyle.customClasses ?? []).filter(
+                    (c) => c !== token
+                  );
+                  handleWrapperStylePatch(
+                    { customClasses: nextCustom.length > 0 ? nextCustom : undefined },
+                    'customClasses'
+                  );
+                }}
+              />
             )}
               </>
             )}

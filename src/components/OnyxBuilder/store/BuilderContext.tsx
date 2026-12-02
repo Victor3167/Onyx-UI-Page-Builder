@@ -35,6 +35,7 @@ import {
   createHistory,
   pushHistory,
   redoHistory,
+  replacePresentHistory,
   undoHistory,
   type HistoryState,
 } from './history';
@@ -142,6 +143,7 @@ type HistoryAction =
       id: string;
       patch: BuilderBlockMetaPatch;
       coalesceKey?: string;
+      replacePresent?: boolean;
     }
   | { type: 'DELETE_BLOCK'; id: string }
   | { type: 'DUPLICATE_BLOCK'; id: string; newId: string }
@@ -353,9 +355,14 @@ function reduceHistory(
             )
           : present.symbols;
 
+      const nextSnapshot = { ...present, blocks: nextBlocks, symbols: nextSymbols };
+      if (action.replacePresent) {
+        return replacePresentHistory(state, nextSnapshot);
+      }
+
       return pushHistory(
         state,
-        { ...present, blocks: nextBlocks, symbols: nextSymbols },
+        nextSnapshot,
         action.coalesceKey
       );
     }
@@ -1514,6 +1521,8 @@ export interface BuilderContextValue {
   setActiveLayoutNode: (blockId: string, nodeId: string | null) => void;
   canvasSimulateState: CanvasSimulateState;
   setCanvasSimulateState: (state: CanvasSimulateState) => void;
+  isInlineCanvasEditing: boolean;
+  setIsInlineCanvasEditing: (editing: boolean) => void;
   setStudioTheme: (theme: StudioTheme) => void;
   toggleStudioTheme: () => void;
   setViewMode: (mode: ViewportMode) => void;
@@ -1535,7 +1544,8 @@ export interface BuilderContextValue {
   updateBlockMeta: (
     id: string,
     patch: BuilderBlockMetaPatch,
-    coalesceKey?: string
+    coalesceKey?: string,
+    options?: { replacePresent?: boolean }
   ) => void;
   deleteBlock: (id: string) => void;
   duplicateBlock: (id: string) => void;
@@ -1623,6 +1633,7 @@ export const BuilderProvider = ({
   );
   const [canvasSimulateState, setCanvasSimulateStateState] =
     useState<CanvasSimulateState>('none');
+  const [isInlineCanvasEditing, setIsInlineCanvasEditing] = useState(false);
   const [activeGlobalSlot, setActiveGlobalSlotState] =
     useState<GlobalSlotKey | null>(null);
   const [previewItemId, setPreviewItemId] = useState<string | null>(null);
@@ -2544,6 +2555,8 @@ export const BuilderProvider = ({
     setActiveLayoutNode,
     canvasSimulateState,
     setCanvasSimulateState,
+    isInlineCanvasEditing,
+    setIsInlineCanvasEditing,
     setStudioTheme,
     toggleStudioTheme,
     setViewMode,
@@ -2552,6 +2565,7 @@ export const BuilderProvider = ({
     setIsPreviewMode: (preview) => {
       setIsPreviewMode(preview);
       setCanvasSimulateStateState('none');
+      setIsInlineCanvasEditing(false);
       if (preview) {
         setActiveLayoutNodeIdState(null);
       } else {
@@ -2572,8 +2586,14 @@ export const BuilderProvider = ({
     updateBlockProps: (id, props, coalesceKey) => {
       dispatch({ type: 'UPDATE_BLOCK_PROPS', id, props, coalesceKey });
     },
-    updateBlockMeta: (id, patch, coalesceKey) => {
-      dispatch({ type: 'UPDATE_BLOCK_META', id, patch, coalesceKey });
+    updateBlockMeta: (id, patch, coalesceKey, options) => {
+      dispatch({
+        type: 'UPDATE_BLOCK_META',
+        id,
+        patch,
+        coalesceKey,
+        replacePresent: options?.replacePresent,
+      });
     },
     deleteBlock: (id) => {
       dispatch({ type: 'DELETE_BLOCK', id });

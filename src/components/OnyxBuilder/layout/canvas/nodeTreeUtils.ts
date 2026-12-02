@@ -279,3 +279,112 @@ export function wrapCanvasNodeInFrame(
 
   return { root: visit(root), wrapperFrameId: createdFrameId };
 }
+
+export type TreeDropPosition = 'above' | 'below' | 'inside';
+
+/**
+ * Checks whether `candidateId` is inside `ancestorId`'s subtree.
+ */
+export function isCanvasDescendant(
+  root: CanvasFrameNode,
+  ancestorId: string,
+  candidateId: string
+): boolean {
+  const { nodeMap, parentMap } = getCanvasNodeIndexes(root);
+  if (!nodeMap.has(ancestorId) || !nodeMap.has(candidateId)) return false;
+
+  let cursor = parentMap.get(candidateId) ?? null;
+  const guard = new Set<string>();
+  while (cursor && !guard.has(cursor)) {
+    if (cursor === ancestorId) return true;
+    guard.add(cursor);
+    cursor = parentMap.get(cursor) ?? null;
+  }
+  return false;
+}
+
+/**
+ * Calculates 3-zone drop position (above / inside / below) for a container
+ * and 2-zone (above / below) for leaf nodes based on cursor relative Y (0..1).
+ */
+export function calcTreeDropPosition(
+  relativeY: number,
+  isContainer: boolean,
+  hasVisibleChildren: boolean
+): TreeDropPosition {
+  if (isContainer) {
+    const edge = hasVisibleChildren ? 0.18 : 0.22;
+    if (relativeY < edge) return 'above';
+    if (relativeY > 1 - edge) return 'below';
+    return 'inside';
+  }
+  return relativeY < 0.5 ? 'above' : 'below';
+}
+
+/**
+ * Validates tree reparenting: blocks cycles (ancestor -> descendant), self-drops,
+ * root moves, and dropping inside leaf nodes.
+ */
+export function canDropCanvasNode(
+  root: CanvasFrameNode,
+  draggedId: string,
+  targetId: string,
+  position: TreeDropPosition
+): boolean {
+  if (!draggedId || !targetId) return false;
+  if (draggedId === root.id) return false;
+  if (draggedId === targetId) return false;
+
+  const { nodeMap } = getCanvasNodeIndexes(root);
+  const dragged = nodeMap.get(draggedId);
+  const target = nodeMap.get(targetId);
+  if (!dragged || !target) return false;
+
+  if (targetId === root.id && position !== 'inside') return false;
+  if (position === 'inside' && target.kind !== 'frame') return false;
+  if (dragged.kind === 'frame' && isCanvasDescendant(root, draggedId, targetId)) {
+    return false;
+  }
+
+  return true;
+}
+
+/**
+ * Moves a node in the canvas tree to `above` / `below` a sibling or `inside` a frame.
+ */
+export function reparentCanvasNodeInTree(
+  root: CanvasFrameNode,
+  draggedId: string,
+  targetId: string,
+  position: TreeDropPosition
+): CanvasFrameNode {
+  if (!canDropCanvasNode(root, draggedId, targetId, position)) return root;
+
+  const { nodeMap } = getCanvasNodeIndexes(root);
+  const draggedNode = nodeMap.get(draggedId);
+  if (!draggedNode) return root;
+
+  const withoutDragged = removeCanvasNodeFromTree(root, draggedId);
+
+  if (position === 'inside') {
+    return insertCanvasNodeInTree(withoutDragged, targetId, draggedNode);
+  }
+
+  const insertRelative = (frame: CanvasFrameNode): CanvasFrameNode => {
+    const targetIdx = frame.children.findIndex((c) => c.id === targetId);
+    if (targetIdx !== -1) {
+      const insertAt = position === 'above' ? targetIdx : targetIdx + 1;
+      const nextChildren = [...frame.children];
+      nextChildren.splice(insertAt, 0, draggedNode);
+      return { ...frame, children: nextChildren };
+    }
+    return {
+      ...frame,
+      children: frame.children.map((c) =>
+        c.kind === 'frame' ? insertRelative(c) : c
+      ),
+    };
+  };
+
+  return insertRelative(withoutDragged);
+}

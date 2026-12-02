@@ -52,6 +52,7 @@ import {
   StorefrontProvider,
   useOptionalStorefront,
 } from './storefront/StorefrontContext';
+import { NodeSelectionOverlay } from './layout/canvas/NodeSelectionOverlay';
 
 interface DropZoneProps {
   index: number;
@@ -319,7 +320,7 @@ const ReorderableBlock = ({
                   : isEdgeToEdge
                   ? 'onyx-section-full-bleed'
                   : 'rounded-xl'
-              } ${semanticClass}`}
+              } ${semanticClass} ${desc.customClassName}`.trim()}
               style={desc.outerStyle as React.CSSProperties}
             >
               {desc.isHiddenOnBreakpoint && (
@@ -586,10 +587,14 @@ export const BuilderCanvas = ({
         activeBreakpoint,
         activeLayoutNodeId: isPreviewMode ? null : ctx.activeLayoutNodeId,
         canvasSimulateState: isPreviewMode ? 'none' : ctx.canvasSimulateState,
+        useExternalLayoutOverlay: !isPreviewMode,
         onSelectLayoutNode: isPreviewMode ? undefined : ctx.setActiveLayoutNode,
         onLayoutBlockPropsChange: isPreviewMode
           ? undefined
           : (blockId, nextProps) => ctx.updateBlockProps(blockId, nextProps),
+        onLayoutInlineEditingChange: isPreviewMode
+          ? undefined
+          : ctx.setIsInlineCanvasEditing,
         onSubmitLead: isPreviewMode
           ? async (payload) => {
               await ctx.addLead({
@@ -1145,6 +1150,21 @@ export const BuilderCanvas = ({
             </>
           )}
         </div>
+
+        {/* Decoupled Ycode-style NodeSelectionOverlay (Edit Mode only, hides in inline text edit) */}
+        {ctx && !isPreviewMode && (
+          <NodeSelectionOverlay
+            sheetRef={sheetRef}
+            scrollContainerRef={outerRef}
+            activeBlockId={activeBlockId}
+            activeNodeId={ctx.activeLayoutNodeId}
+            activeBlock={ctx.selectedBlock}
+            simulateState={ctx.canvasSimulateState}
+            scale={scale}
+            isHidden={isPreviewMode || ctx.isInlineCanvasEditing}
+            onSelectNode={ctx.setActiveLayoutNode}
+          />
+        )}
       </div>
     </>
   );
@@ -1384,7 +1404,7 @@ const InlinePreviewBlocksList = ({
                   : isEdgeToEdge
                   ? 'onyx-section-full-bleed'
                   : 'rounded-xl'
-              } ${getBlockSemanticClass(block.type)}`}
+              } ${getBlockSemanticClass(block.type)} ${desc.customClassName}`.trim()}
               style={desc.outerStyle as React.CSSProperties}
             >
               {scopedCss && <style>{scopedCss}</style>}

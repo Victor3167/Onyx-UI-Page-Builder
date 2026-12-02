@@ -21,12 +21,14 @@ export interface LayoutContainerBlockProps {
   rawProps: Record<string, unknown>;
   blockId?: string;
   isPreviewMode?: boolean;
+  useExternalOverlay?: boolean;
   onNavigatePreview?: (href: string) => void;
   activeBreakpoint?: ResponsiveBreakpoint;
   activeLayoutNodeId?: string | null;
   canvasSimulateState?: CanvasSimulateState;
   onSelectLayoutNode?: (blockId: string, nodeId: string) => void;
   onLayoutPropsChange?: (nextProps: Record<string, unknown>) => void;
+  onInlineEditingChange?: (isEditing: boolean) => void;
 }
 
 const MAX_WIDTH_CLASS: Record<string, string> = {
@@ -41,12 +43,14 @@ export const LayoutContainerBlock = ({
   rawProps,
   blockId,
   isPreviewMode = false,
+  useExternalOverlay = false,
   onNavigatePreview,
   activeBreakpoint,
   activeLayoutNodeId = null,
   canvasSimulateState = 'none',
   onSelectLayoutNode,
   onLayoutPropsChange,
+  onInlineEditingChange,
 }: LayoutContainerBlockProps) => {
   const config = useMemo(
     () => normalizeLayoutContainerProps(rawProps),
@@ -58,6 +62,16 @@ export const LayoutContainerBlock = ({
 
   const [inlineEditNodeId, setInlineEditNodeId] = useState<string | null>(null);
 
+  const openInline = (nodeId: string) => {
+    setInlineEditNodeId(nodeId);
+    onInlineEditingChange?.(true);
+  };
+
+  const closeInline = () => {
+    setInlineEditNodeId(null);
+    onInlineEditingChange?.(false);
+  };
+
   const editCtx: CanvasNodeEditContext | undefined =
     blockId && onSelectLayoutNode
       ? {
@@ -65,18 +79,20 @@ export const LayoutContainerBlock = ({
           activeNodeId: activeLayoutNodeId,
           simulateState: isPreviewMode ? 'none' : canvasSimulateState,
           isPreviewMode,
+          useExternalOverlay,
           stackOnMobile: config.stackOnMobile,
           activeBreakpoint,
           rootIsGrid: true,
           onNavigatePreview,
           onSelectNode: (nodeId) => onSelectLayoutNode(blockId, nodeId),
-          onDoubleClickTextNode: (nodeId) => setInlineEditNodeId(nodeId),
+          onDoubleClickTextNode: openInline,
         }
       : {
           blockId: blockId ?? 'layout',
           activeNodeId: null,
           simulateState: 'none',
           isPreviewMode,
+          useExternalOverlay,
           stackOnMobile: config.stackOnMobile,
           activeBreakpoint,
           rootIsGrid: true,
@@ -97,8 +113,6 @@ export const LayoutContainerBlock = ({
     });
     return parts.join('\n');
   }, [canvasRoot]);
-
-  const closeInline = () => setInlineEditNodeId(null);
 
   const applyElementPatch = (nodeId: string, patch: Partial<AtomicElement>) => {
     const hit = findCanvasNode(canvasRoot, nodeId);

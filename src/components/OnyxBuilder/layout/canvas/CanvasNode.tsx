@@ -9,12 +9,14 @@ import { isTextEditableLeaf } from './canvasTypes';
 import { frameNodeStyle, leafNodeStyle } from './canvasNodeStyles';
 import { getCanvasNodeDisplayLabel } from './nodeTreeUtils';
 import { renderLayoutAtomicElement } from './layoutAtomicRender';
+import { sanitizeCustomClasses } from '../../utils/sectionStyling';
 
 export interface CanvasNodeEditContext {
   blockId: string;
   activeNodeId: string | null;
   simulateState: CanvasSimulateState;
   isPreviewMode: boolean;
+  useExternalOverlay?: boolean;
   onSelectNode: (nodeId: string) => void;
   onDoubleClickTextNode?: (nodeId: string) => void;
   onNavigatePreview?: (href: string) => void;
@@ -28,8 +30,12 @@ interface CanvasNodeProps {
   edit?: CanvasNodeEditContext;
 }
 
-function selectionRing(isActive: boolean, isEdit: boolean): string {
-  if (!isEdit) return '';
+function selectionRing(
+  isActive: boolean,
+  isEdit: boolean,
+  useExternalOverlay?: boolean
+): string {
+  if (!isEdit || useExternalOverlay) return '';
   return isActive
     ? 'outline outline-2 outline-[#16A34A] outline-offset-2 z-[2]'
     : 'hover:outline hover:outline-1 hover:outline-[#16A34A]/55 hover:outline-offset-1';
@@ -62,17 +68,22 @@ export const CanvasNodeView = ({ node, edit }: CanvasNodeProps) => {
   };
 
   if (node.kind === 'leaf') {
+    const customCls = sanitizeCustomClasses(node.style?.customClasses).join(' ');
     return (
       <div
         data-canvas-node-id={node.id}
         data-canvas-node-kind="leaf"
         data-simulate-state={simulateOnNode}
-        className={`w-full min-w-0 relative ${selectionRing(Boolean(isActive), isEdit)}`}
+        className={`w-full min-w-0 relative ${selectionRing(
+          Boolean(isActive),
+          isEdit,
+          edit?.useExternalOverlay
+        )} ${customCls}`.trim()}
         style={leafNodeStyle(node)}
         onClick={handleClick}
         onDoubleClick={handleDoubleClick}
       >
-        {isActive && !edit?.isPreviewMode && (
+        {isActive && !edit?.isPreviewMode && !edit?.useExternalOverlay && (
           <span
             data-builder-ui="true"
             data-inline-ignore="true"
@@ -92,6 +103,7 @@ export const CanvasNodeView = ({ node, edit }: CanvasNodeProps) => {
   }
 
   const frame = node as CanvasFrameNode;
+  const customCls = sanitizeCustomClasses(frame.style?.customClasses).join(' ');
   const stackClass =
     isRootFrame &&
     edit?.stackOnMobile &&
@@ -105,13 +117,22 @@ export const CanvasNodeView = ({ node, edit }: CanvasNodeProps) => {
       data-canvas-node-kind="frame"
       data-simulate-state={simulateOnNode}
       className={`min-w-0 relative ${stackClass} ${
-        isRootFrame ? '' : selectionRing(Boolean(isActive), isEdit)
-      }`}
+        isRootFrame
+          ? ''
+          : selectionRing(
+              Boolean(isActive),
+              isEdit,
+              edit?.useExternalOverlay
+            )
+      } ${customCls}`.trim()}
       style={frameNodeStyle(frame)}
       onClick={handleClick}
       onDoubleClick={handleDoubleClick}
     >
-      {isActive && !isRootFrame && !edit?.isPreviewMode && (
+      {isActive &&
+        !isRootFrame &&
+        !edit?.isPreviewMode &&
+        !edit?.useExternalOverlay && (
         <span
           data-builder-ui="true"
           data-inline-ignore="true"

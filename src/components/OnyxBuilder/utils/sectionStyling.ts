@@ -16,6 +16,7 @@ import {
   type SiteThemeTokens,
   type TransformStyle,
   type ViewportMode,
+  type VisualInteractionState,
 } from '../store/types';
 
 export function getContrastTextColor(hex: string): string {
@@ -576,6 +577,108 @@ export function buildInteractiveStateCss(
   return rules.join('\n');
 }
 
+export function sanitizeClassToken(token: string): string | null {
+  const clean = token.trim().replace(/[^\w\-:[\]/#%.()!,]/g, '');
+  return clean.length > 0 ? clean : null;
+}
+
+export function sanitizeCustomClasses(list?: readonly string[]): string[] {
+  if (!Array.isArray(list)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of list) {
+    if (typeof raw !== 'string') continue;
+    const token = sanitizeClassToken(raw);
+    if (token && !seen.has(token)) {
+      seen.add(token);
+      out.push(token);
+    }
+  }
+  return out;
+}
+
+export interface CascadeResolution {
+  valuePresent: boolean;
+  origin:
+    | 'default'
+    | 'desktop'
+    | 'tablet'
+    | 'mobile'
+    | 'hover'
+    | 'active'
+    | 'focus'
+    | 'unset';
+  label: string;
+  isInherited: boolean;
+}
+
+export function resolveSectionPropertyCascade(
+  ws: BlockWrapperStyle | undefined,
+  property: string,
+  activeBreakpoint: ResponsiveBreakpoint,
+  activeState: VisualInteractionState = 'default'
+): CascadeResolution {
+  if (!ws) {
+    return { valuePresent: false, origin: 'unset', label: 'Padrão', isInherited: false };
+  }
+
+  if (activeState !== 'default') {
+    const stateObj = ws.interactiveStates?.[activeState];
+    const stateRec = stateObj as Record<string, unknown> | undefined;
+    if (stateRec && stateRec[property] !== undefined && stateRec[property] !== '') {
+      const cap = activeState.charAt(0).toUpperCase() + activeState.slice(1);
+      return {
+        valuePresent: true,
+        origin: activeState,
+        label: `Definido em ${cap}`,
+        isInherited: false,
+      };
+    }
+  }
+
+  const bpOrder: ResponsiveBreakpoint[] =
+    activeBreakpoint === 'mobile'
+      ? ['mobile', 'tablet', 'desktop']
+      : activeBreakpoint === 'tablet'
+      ? ['tablet', 'desktop']
+      : ['desktop'];
+
+  for (const bp of bpOrder) {
+    const ov = ws.responsive?.[bp] as Record<string, unknown> | undefined;
+    if (ov && ov[property] !== undefined && ov[property] !== '') {
+      const isInherited = bp !== activeBreakpoint;
+      const bpName =
+        bp === 'desktop' ? 'Desktop' : bp === 'tablet' ? 'Tablet' : 'Mobile';
+      return {
+        valuePresent: true,
+        origin: bp,
+        label: isInherited ? `Herdado de ${bpName}` : `Definido em ${bpName}`,
+        isInherited,
+      };
+    }
+  }
+
+  const baseRec = ws as Record<string, unknown>;
+  if (baseRec[property] !== undefined && baseRec[property] !== '') {
+    return {
+      valuePresent: true,
+      origin: 'default',
+      label:
+        activeBreakpoint === 'desktop' && activeState === 'default'
+          ? 'Definido na Seção'
+          : 'Herdado do Default',
+      isInherited: activeBreakpoint !== 'desktop' || activeState !== 'default',
+    };
+  }
+
+  return {
+    valuePresent: false,
+    origin: 'unset',
+    label: 'Não definido (padrão do tema)',
+    isInherited: false,
+  };
+}
+
 export interface SectionStyleDescriptor {
   hasCustomBg: boolean;
   backgroundType: 'inherit' | 'solid' | 'gradient';
@@ -591,6 +694,7 @@ export interface SectionStyleDescriptor {
   activeBreakpointColumnsCss: string;
   responsiveMediaCss: string;
   interactiveStateCss: string;
+  customClassName: string;
   sectionDataAttrs: Record<string, string | undefined>;
   outerStyle: Record<string, string | number | undefined>;
   innerContainerClass: string;
@@ -918,6 +1022,7 @@ export function buildSectionStyleDescriptor(
         ws?.interactiveStates
       )
     : '';
+  const customClassName = sanitizeCustomClasses(ws?.customClasses).join(' ');
 
   return {
     hasCustomBg,
@@ -934,6 +1039,7 @@ export function buildSectionStyleDescriptor(
     activeBreakpointColumnsCss,
     responsiveMediaCss: buildResponsiveMediaQueryCss(block),
     interactiveStateCss,
+    customClassName,
     sectionDataAttrs,
     outerStyle,
     innerContainerClass,

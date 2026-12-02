@@ -331,6 +331,7 @@ export interface BlockWrapperStyle {
   position?: PositionStyle;
   transform?: TransformStyle;
   interactiveStates?: InteractiveStatesConfig;
+  customClasses?: string[];
   entranceAnimation?: SectionEntranceAnimation;
   animationDurationMs?: number;
   animationDelayMs?: number;

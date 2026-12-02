@@ -30,11 +30,15 @@ import {
   type CanvasNode,
 } from '../layout/canvas/canvasTypes';
 import {
+  calcTreeDropPosition,
+  canDropCanvasNode,
   duplicateCanvasNodeInTree,
   getCanvasNodeDisplayLabel,
   moveCanvasNodeInTree,
   removeCanvasNodeFromTree,
+  reparentCanvasNodeInTree,
   wrapCanvasNodeInFrame,
+  type TreeDropPosition,
 } from '../layout/canvas/nodeTreeUtils';
 
 function extractItemLabel(item: unknown, labelKey: string | undefined, index: number): string {
@@ -71,6 +75,16 @@ export const LayerNavigator = () => {
   const [expandedFrames, setExpandedFrames] = useState<Record<string, boolean>>({});
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
+  const [canvasDrag, setCanvasDrag] = useState<{
+    blockId: string;
+    nodeId: string;
+  } | null>(null);
+  const [canvasDropTarget, setCanvasDropTarget] = useState<{
+    blockId: string;
+    nodeId: string;
+    position: TreeDropPosition;
+    valid: boolean;
+  } | null>(null);
 
   const toggleSection = (id: string) => {
     setExpandedSections((prev) => ({ ...prev, [id]: !(prev[id] ?? true) }));
@@ -362,26 +376,149 @@ export const LayerNavigator = () => {
                           node.kind === 'frame' && node.id === rootFrame.id;
                         const frameKey = `${block.id}:${node.id}`;
                         const isFrameOpen = expandedFrames[frameKey] ?? true;
+                        const isDropHere =
+                          canvasDropTarget?.blockId === block.id &&
+                          canvasDropTarget.nodeId === node.id;
+                        const dropPos = isDropHere ? canvasDropTarget.position : null;
+                        const dropValid = isDropHere ? canvasDropTarget.valid : false;
 
                         return (
                           <div key={node.id} className="flex flex-col gap-0.5">
                             <div
+                              draggable={!isRootNode}
+                              onDragStart={(e) => {
+                                if (isRootNode) return;
+                                e.stopPropagation();
+                                setCanvasDrag({ blockId: block.id, nodeId: node.id });
+                                e.dataTransfer.effectAllowed = 'move';
+                                e.dataTransfer.setData(
+                                  'application/x-onyx-canvas-node',
+                                  node.id
+                                );
+                              }}
+                              onDragOver={(e) => {
+                                if (!canvasDrag || canvasDrag.blockId !== block.id) {
+                                  return;
+                                }
+                                e.preventDefault();
+                                e.stopPropagation();
+                                const rect = e.currentTarget.getBoundingClientRect();
+                                const relativeY =
+                                  rect.height > 0
+                                    ? (e.clientY - rect.top) / rect.height
+                                    : 0.5;
+                                const isContainer = node.kind === 'frame';
+                                const hasChildren =
+                                  isContainer &&
+                                  isFrameOpen &&
+                                  node.children.length > 0;
+                                const pos = calcTreeDropPosition(
+                                  relativeY,
+                                  isContainer,
+                                  hasChildren
+                                );
+                                const valid = canDropCanvasNode(
+                                  rootFrame,
+                                  canvasDrag.nodeId,
+                                  node.id,
+                                  pos
+                                );
+                                e.dataTransfer.dropEffect = valid ? 'move' : 'none';
+                                if (
+                                  !canvasDropTarget ||
+                                  canvasDropTarget.nodeId !== node.id ||
+                                  canvasDropTarget.position !== pos ||
+                                  canvasDropTarget.valid !== valid
+                                ) {
+                                  setCanvasDropTarget({
+                                    blockId: block.id,
+                                    nodeId: node.id,
+                                    position: pos,
+                                    valid,
+                                  });
+                                }
+                              }}
+                              onDragLeave={(e) => {
+                                e.stopPropagation();
+                                if (canvasDropTarget?.nodeId === node.id) {
+                                  setCanvasDropTarget(null);
+                                }
+                              }}
+                              onDrop={(e) => {
+                                if (!canvasDrag || canvasDrag.blockId !== block.id) {
+                                  return;
+                                }
+                                e.preventDefault();
+                                e.stopPropagation();
+                                if (
+                                  canvasDropTarget &&
+                                  canvasDropTarget.nodeId === node.id &&
+                                  canvasDropTarget.valid
+                                ) {
+                                  const nextRoot = reparentCanvasNodeInTree(
+                                    rootFrame,
+                                    canvasDrag.nodeId,
+                                    node.id,
+                                    canvasDropTarget.position
+                                  );
+                                  commitNextRoot(nextRoot);
+                                  setActiveLayoutNode(block.id, canvasDrag.nodeId);
+                                }
+                                setCanvasDrag(null);
+                                setCanvasDropTarget(null);
+                              }}
+                              onDragEnd={(e) => {
+                                e.stopPropagation();
+                                setCanvasDrag(null);
+                                setCanvasDropTarget(null);
+                              }}
                               onClick={(e) => {
                                 e.stopPropagation();
                                 setActiveLayoutNode(block.id, node.id);
                               }}
-                              className="group/node flex items-center justify-between gap-1 px-1.5 py-1 rounded text-[11px] cursor-pointer transition-colors"
+                              className="group/node relative flex items-center justify-between gap-1 px-1.5 py-1 rounded text-[11px] cursor-pointer transition-colors"
                               style={{
                                 paddingLeft: `${6 + depth * 12}px`,
-                                backgroundColor: isNodeSelected
-                                  ? 'var(--studio-accent-soft)'
-                                  : 'transparent',
+                                backgroundColor:
+                                  isDropHere && dropPos === 'inside' && dropValid
+                                    ? 'rgba(22, 163, 74, 0.16)'
+                                    : isNodeSelected
+                                    ? 'var(--studio-accent-soft)'
+                                    : 'transparent',
                                 color: isNodeSelected
                                   ? 'var(--studio-accent-text)'
                                   : 'var(--studio-text-secondary)',
+                                border:
+                                  isDropHere && dropPos === 'inside'
+                                    ? dropValid
+                                      ? '1px solid #16A34A'
+                                      : '1px dashed #EF4444'
+                                    : '1px solid transparent',
+                                borderTopColor:
+                                  isDropHere && dropPos === 'above'
+                                    ? dropValid
+                                      ? '#16A34A'
+                                      : '#EF4444'
+                                    : undefined,
+                                borderTopWidth:
+                                  isDropHere && dropPos === 'above' ? '2px' : undefined,
+                                borderBottomColor:
+                                  isDropHere && dropPos === 'below'
+                                    ? dropValid
+                                      ? '#16A34A'
+                                      : '#EF4444'
+                                    : undefined,
+                                borderBottomWidth:
+                                  isDropHere && dropPos === 'below' ? '2px' : undefined,
                               }}
                             >
                               <div className="flex items-center gap-1 min-w-0 flex-1">
+                                {!isRootNode && (
+                                  <GripVertical
+                                    className="w-2.5 h-2.5 shrink-0 opacity-40 cursor-grab"
+                                    style={{ color: 'var(--studio-text-muted)' }}
+                                  />
+                                )}
                                 {node.kind === 'frame' ? (
                                   <button
                                     type="button"
@@ -408,6 +545,11 @@ export const LayerNavigator = () => {
                                 <span className="truncate font-medium">
                                   {getCanvasNodeDisplayLabel(node)}
                                 </span>
+                                {isDropHere && dropPos === 'inside' && dropValid && (
+                                  <span className="ml-1 px-1 py-0.2 rounded text-[9px] font-semibold bg-[#16A34A] text-white shrink-0">
+                                    Dentro
+                                  </span>
+                                )}
                               </div>
 
                               {!isRootNode && (

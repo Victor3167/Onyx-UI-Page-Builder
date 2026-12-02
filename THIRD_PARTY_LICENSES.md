@@ -2,7 +2,7 @@
 
 ## Ycode (reference implementation)
 
-Parts of the Onyx layout canvas (recursive frame tree, flex/grid/sizing controls, responsive/state cascade heuristics, and layer tree navigation patterns) were informed by study of the open-source **Ycode** project (`https://github.com/ycode/ycode.git`). Ycode is distributed under the **MIT License**.
+Parts of the Onyx layout canvas (recursive frame tree, flex/grid/sizing controls, 3-zone tree drag-and-drop thresholds, detached selection overlay outline pattern, responsive/state cascade heuristics, and layer tree navigation patterns) were informed by study of the open-source **Ycode** project (`https://github.com/ycode/ycode.git`). Ycode is distributed under the **MIT License**.
 
 ```text
 MIT License

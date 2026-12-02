@@ -18,19 +18,32 @@ import {
   type EditableFooterConfig,
 } from '../footer/footerTypes';
 import {
-  getGridTemplateForPreset,
   normalizeLayoutContainerProps,
   resolveVideoEmbedUrl,
   sanitizeEmbedHtml,
   type AtomicElement,
 } from '../layout/layoutTypes';
+import {
+  buildCanvasRootFromColumns,
+  walkCanvasNodes,
+  type CanvasNode,
+} from '../layout/canvas/canvasTypes';
+import {
+  frameNodeStyle,
+  leafNodeStyle,
+} from '../layout/canvas/canvasNodeStyles';
 import { resolveProductDetailData } from '../ecommerce/productDetailTypes';
 import { normalizeFormBuilderProps } from '../forms/formTypes';
 import type { BuilderBlock, SiteThemeTokens } from '../store/types';
 import {
+  buildInteractiveStateCss,
   buildSectionStyleDescriptor,
   buildSiteThemeCssVars,
 } from '../utils/sectionStyling';
+import {
+  canvasNodeToTailwindClasses,
+  wrapperStyleToTailwindClasses,
+} from '../utils/tailwindMapper';
 import { getAnimationVariants } from '../AnimatedSectionWrapper';
 import {
   buildGoogleFontsStylesheetUrl,
@@ -371,9 +384,60 @@ function renderAtomicElementTsx(el: AtomicElement): string {
   }
 }
 
+function serializeInlineStyleObj(styleObj: Record<string, unknown>): string {
+  const entries = Object.entries(styleObj).filter(
+    ([, val]) => val !== undefined && val !== ''
+  );
+  if (entries.length === 0) return '';
+  const pairs = entries
+    .map(([k, v]) => `${JSON.stringify(k)}: ${JSON.stringify(v)}`)
+    .join(', ');
+  return ` style={{ ${pairs} }}`;
+}
+
+function renderCanvasNodeTsx(
+  node: CanvasNode,
+  isRoot: boolean,
+  stackOnMobile: boolean,
+  indent = '        '
+): string {
+  const clsTokens = canvasNodeToTailwindClasses(node);
+  if (isRoot && stackOnMobile) {
+    clsTokens.push('max-md:!grid-cols-1');
+  }
+  const className = clsTokens.join(' ');
+
+  if (node.kind === 'leaf') {
+    const styleAttr = serializeInlineStyleObj(
+      leafNodeStyle(node) as Record<string, unknown>
+    );
+    return `${indent}<div data-canvas-node-id=${JSON.stringify(node.id)} className=${JSON.stringify(
+      className
+    )}${styleAttr}>
+${indent}  ${renderAtomicElementTsx(node.element)}
+${indent}</div>`;
+  }
+
+  const styleAttr = serializeInlineStyleObj(
+    frameNodeStyle(node) as Record<string, unknown>
+  );
+  const rootAttr = isRoot ? ' data-layout-grid="true"' : '';
+  const childrenMarkup = node.children
+    .map((child) =>
+      renderCanvasNodeTsx(child, false, stackOnMobile, `${indent}  `)
+    )
+    .join('\n');
+
+  return `${indent}<div data-canvas-node-id=${JSON.stringify(
+    node.id
+  )}${rootAttr} className=${JSON.stringify(className)}${styleAttr}>
+${childrenMarkup}
+${indent}</div>`;
+}
+
 function renderLayoutContainerTsx(props: Record<string, unknown>): string {
   const cfg = normalizeLayoutContainerProps(props);
-  const gridTemplate = getGridTemplateForPreset(cfg.layoutPreset);
+  const canvasRoot = cfg.canvasRoot ?? buildCanvasRootFromColumns(cfg);
   const maxWidthClassMap: Record<string, string> = {
     full: 'w-full',
     '7xl': 'max-w-7xl mx-auto w-full',
@@ -381,23 +445,33 @@ function renderLayoutContainerTsx(props: Record<string, unknown>): string {
     '5xl': 'max-w-5xl mx-auto w-full',
     '4xl': 'max-w-4xl mx-auto w-full',
   };
-  const colsMarkup = cfg.columns
-    .map((col) => {
-      const els = col.elements
-        .map((el) => `            <div className="w-full">\n              ${renderAtomicElementTsx(el)}\n            </div>`)
-        .join('\n');
-      return `          <div className="flex flex-col gap-4 w-full min-w-0">\n${els}\n          </div>`;
-    })
-    .join('\n');
 
-  return `<section className=${JSON.stringify(`py-6 ${maxWidthClassMap[cfg.maxWidth] ?? 'w-full'}`)}>
-        <div
-          data-layout-grid="true"
-          className=${JSON.stringify(`grid w-full${cfg.stackOnMobile ? ' max-md:!grid-cols-1' : ''}`)}
-          style={{ gridTemplateColumns: ${JSON.stringify(gridTemplate)}, gap: ${JSON.stringify(`${cfg.gap}px`)}, alignItems: ${JSON.stringify(cfg.verticalAlign)} }}
-        >
-${colsMarkup}
-        </div>
+  const nodeStateRules: string[] = [];
+  walkCanvasNodes(canvasRoot, ({ node }) => {
+    const safeId = node.id.replace(/[^a-zA-Z0-9_-]/g, '');
+    if (!safeId) return;
+    const css = buildInteractiveStateCss(
+      `[data-canvas-node-id="${safeId}"]`,
+      node.style?.interactiveStates
+    );
+    if (css) nodeStateRules.push(css);
+  });
+
+  const styleTag =
+    nodeStateRules.length > 0
+      ? `\n        <style>{${JSON.stringify(nodeStateRules.join('\n'))}}</style>`
+      : '';
+  const rootMarkup = renderCanvasNodeTsx(
+    canvasRoot,
+    true,
+    cfg.stackOnMobile,
+    '        '
+  );
+
+  return `<section className=${JSON.stringify(
+    `relative py-6 ${maxWidthClassMap[cfg.maxWidth] ?? 'w-full'}`
+  )}>${styleTag}
+${rootMarkup}
       </section>`;
 }
 
@@ -415,17 +489,31 @@ function serializeSectionStyleAttrs(block: BuilderBlock): {
     : 'w-full max-w-[1400px] mx-auto px-6 sm:px-8';
   const outerClass = `${baseOuterClass} ${desc.responsiveVisibilityClass}`.trim();
 
+  const visTokens = new Set(desc.responsiveVisibilityClass.split(' ').filter(Boolean));
+  const wrapperTwClasses = wrapperStyleToTailwindClasses(block.wrapperStyle).filter(
+    (cls) => !visTokens.has(cls)
+  );
+  const scopeClassParts = [
+    'onyx-block-scope',
+    'w-full',
+    isFullLine
+      ? 'onyx-section-full-line'
+      : isEdgeToEdge
+      ? 'onyx-section-full-bleed'
+      : 'rounded-xl',
+    ...wrapperTwClasses,
+  ];
+  if (desc.customClassName) {
+    for (const token of desc.customClassName.split(' ')) {
+      if (token && !scopeClassParts.includes(token)) {
+        scopeClassParts.push(token);
+      }
+    }
+  }
+
   const attrParts: string[] = [
     `data-block-id=${JSON.stringify(block.id)}`,
-    `className=${JSON.stringify(
-      `onyx-block-scope w-full ${
-        isFullLine
-          ? 'onyx-section-full-line'
-          : isEdgeToEdge
-          ? 'onyx-section-full-bleed'
-          : 'rounded-xl'
-      }`
-    )}`,
+    `className=${JSON.stringify(scopeClassParts.join(' '))}`,
   ];
 
   if (block.wrapperStyle?.anchorId) {
@@ -466,7 +554,11 @@ function serializeSectionStyleAttrs(block: BuilderBlock): {
     attrParts.push(`style={{ ${styleObjStr} }}`);
   }
 
-  const combinedScopedCss = [desc.itemImageRadiusCss, desc.responsiveMediaCss]
+  const combinedScopedCss = [
+    desc.itemImageRadiusCss,
+    desc.responsiveMediaCss,
+    desc.interactiveStateCss,
+  ]
     .filter(Boolean)
     .join('\n');
   const scopedStyleTag = combinedScopedCss
