@@ -818,13 +818,7 @@ export default function ${componentName}() {
           : 'onyx-page-canvas min-h-screen bg-zinc-950 text-zinc-100'
       )}
     >
-${headerJsx}      <main className=${JSON.stringify(
-        visibleBlocks[0] &&
-          (visibleBlocks[0].wrapperStyle?.backgroundWidth === 'full-bleed' ||
-            visibleBlocks[0].wrapperStyle?.backgroundWidth === 'full-line')
-          ? 'w-full pt-0 pb-8 flex flex-col gap-10'
-          : 'w-full py-8 flex flex-col gap-10'
-      )}>
+${headerJsx}      <main className="w-full py-0 flex flex-col gap-0">
 ${jsxSections.join('\n\n')}
       </main>${footerJsx}${bodyScriptsComment}
     </div>

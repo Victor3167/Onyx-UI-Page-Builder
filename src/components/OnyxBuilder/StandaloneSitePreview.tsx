@@ -364,11 +364,6 @@ export const StandaloneSitePreview = ({
     (b) => b.variants && b.variants.length > 1
   );
   const hasPublished = activePage.publishedContent !== null;
-  const startsEdgeToEdge = Boolean(
-    blocks[0] &&
-      (blocks[0].wrapperStyle?.backgroundWidth === 'full-bleed' ||
-        blocks[0].wrapperStyle?.backgroundWidth === 'full-line')
-  );
 
   return (
     <StorefrontProvider initialCartItems={headerConfig.demoCartItems}>
@@ -394,11 +389,7 @@ export const StandaloneSitePreview = ({
           </div>
         )}
 
-        <main
-          className={`w-full ${
-            startsEdgeToEdge ? 'pt-0 pb-8' : 'py-6 sm:py-8'
-          } flex flex-col gap-10 flex-1`}
-        >
+        <main className="w-full py-0 flex flex-col gap-0 flex-1">
           <StandaloneBlocksView
             blocks={blocks}
             project={project}
@@ -653,7 +644,7 @@ const StandaloneBlocksView = ({
   }
 
   return (
-    <div className="flex flex-col gap-10 w-full">
+    <div className="flex flex-col gap-0 w-full">
       {blocks.map((block) => {
         const desc = buildSectionStyleDescriptor(block);
         const isEdgeToEdge = desc.isEdgeToEdge;

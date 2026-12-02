@@ -168,12 +168,16 @@
   overflow: hidden;
 }
 
-/* Full-line edge-to-edge banners/images without rounded corners unless explicitly overridden */
+/* Full-line edge-to-edge banners/marquees/images without rounded corners unless explicitly overridden */
 .onyx-page-canvas .onyx-block-scope.onyx-section-full-line.onyx-block-hero section,
 .onyx-page-canvas .onyx-block-scope.onyx-section-full-line.onyx-block-hero .rounded-3xl,
 .onyx-page-canvas .onyx-block-scope.onyx-section-full-line.onyx-block-promo > div > section,
 .onyx-page-canvas .onyx-block-scope.onyx-section-full-line.onyx-block-promo .rounded-2xl,
-.onyx-page-canvas .onyx-block-scope.onyx-section-full-line img:not([data-avatar-circle="true"]) {
+.onyx-page-canvas .onyx-block-scope.onyx-section-full-line.onyx-block-hero img:not([data-avatar-circle="true"]),
+.onyx-page-canvas .onyx-block-scope.onyx-section-full-line.onyx-block-promo img:not([data-avatar-circle="true"]),
+.onyx-page-canvas .onyx-block-scope.onyx-section-full-line.onyx-block-marquee,
+.onyx-page-canvas .onyx-block-scope.onyx-section-full-line.onyx-block-marquee > div,
+.onyx-page-canvas .onyx-block-scope.onyx-section-full-line.onyx-block-marquee > div > div {
   border-radius: var(--block-radius-image, 0px) !important;
   border-left-width: 0 !important;
   border-right-width: 0 !important;

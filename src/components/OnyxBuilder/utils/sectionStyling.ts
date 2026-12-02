@@ -328,11 +328,11 @@ export function buildSectionStyleDescriptor(
   const safeBlockId = block.id.replace(/[^a-zA-Z0-9_-]/g, '');
   const backgroundType = resolveSectionBackgroundType(ws);
   const backgroundWidth: SectionBackgroundWidth =
-    ws?.backgroundWidth === 'full-line'
-      ? 'full-line'
+    ws?.backgroundWidth === 'contained'
+      ? 'contained'
       : ws?.backgroundWidth === 'full-bleed'
       ? 'full-bleed'
-      : 'contained';
+      : 'full-line';
   const isEdgeToEdge =
     backgroundWidth === 'full-bleed' || backgroundWidth === 'full-line';
   const hasCustomBg = backgroundType !== 'inherit';
@@ -386,9 +386,6 @@ export function buildSectionStyleDescriptor(
   if (blockCardRadius) outerStyle['--block-radius-card'] = blockCardRadius;
   if (blockImageRadius) outerStyle['--block-radius-image'] = blockImageRadius;
 
-  const isBannerBlock =
-    block.type === 'HeroBanner' || block.type === 'PromoBanner';
-
   const desktopOverride = ws?.responsive?.desktop;
   const activeOverride = activeBreakpoint
     ? ws?.responsive?.[activeBreakpoint]
@@ -415,28 +412,21 @@ export function buildSectionStyleDescriptor(
     outerStyle.textAlign = effectiveTextAlign;
   }
 
-  if (typeof effectivePaddingY === 'number') {
-    if (effectivePaddingY > 0) {
-      outerStyle.paddingTop = `${effectivePaddingY}px`;
-      outerStyle.paddingBottom = `${effectivePaddingY}px`;
-    }
-  } else if (hasCustomBg && !isBannerBlock && backgroundWidth !== 'full-line') {
-    outerStyle.paddingTop = '28px';
-    outerStyle.paddingBottom = '28px';
+  if (typeof effectivePaddingY === 'number' && effectivePaddingY > 0) {
+    outerStyle.paddingTop = `${effectivePaddingY}px`;
+    outerStyle.paddingBottom = `${effectivePaddingY}px`;
   }
 
-  if (typeof effectivePaddingX === 'number') {
-    if (effectivePaddingX > 0) {
-      outerStyle.paddingLeft = `${effectivePaddingX}px`;
-      outerStyle.paddingRight = `${effectivePaddingX}px`;
-    }
-  } else if (
-    hasCustomBg &&
-    backgroundWidth === 'contained' &&
-    !isBannerBlock
-  ) {
-    outerStyle.paddingLeft = '24px';
-    outerStyle.paddingRight = '24px';
+  if (typeof effectivePaddingX === 'number' && effectivePaddingX > 0) {
+    outerStyle.paddingLeft = `${effectivePaddingX}px`;
+    outerStyle.paddingRight = `${effectivePaddingX}px`;
+  }
+
+  if (typeof ws?.marginTop === 'number' && ws.marginTop > 0) {
+    outerStyle.marginTop = `${ws.marginTop}px`;
+  }
+  if (typeof ws?.marginBottom === 'number' && ws.marginBottom > 0) {
+    outerStyle.marginBottom = `${ws.marginBottom}px`;
   }
 
   const effectiveColumns =
@@ -458,7 +448,9 @@ export function buildSectionStyleDescriptor(
   const innerMax = getMaxWidthClass(ws?.maxWidth);
   const innerContainerClass =
     backgroundWidth === 'full-line'
-      ? 'w-full'
+      ? ws?.maxWidth && ws.maxWidth !== 'full'
+        ? innerMax
+        : 'w-full'
       : backgroundWidth === 'full-bleed'
       ? `w-full max-w-[1400px] mx-auto px-6 sm:px-8 ${
           ws?.maxWidth && ws.maxWidth !== 'full' ? innerMax : ''

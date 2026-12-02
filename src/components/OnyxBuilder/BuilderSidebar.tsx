@@ -115,7 +115,7 @@ const WRAPPER_STYLE_SCHEMA: readonly SchemaField[] = [
   },
   {
     key: 'paddingY',
-    label: 'Espaçamento Vertical (px)',
+    label: 'Espaçamento Interno Vertical (px)',
     type: 'number',
     tab: 'style',
     min: 0,
@@ -125,11 +125,31 @@ const WRAPPER_STYLE_SCHEMA: readonly SchemaField[] = [
   },
   {
     key: 'paddingX',
-    label: 'Espaçamento Horizontal (px)',
+    label: 'Espaçamento Interno Horizontal (px)',
     type: 'number',
     tab: 'style',
     min: 0,
     max: 96,
+    step: 4,
+    defaultValue: 0,
+  },
+  {
+    key: 'marginTop',
+    label: 'Espaço Externo Acima (px)',
+    type: 'number',
+    tab: 'style',
+    min: 0,
+    max: 160,
+    step: 4,
+    defaultValue: 0,
+  },
+  {
+    key: 'marginBottom',
+    label: 'Espaço Externo Abaixo (px)',
+    type: 'number',
+    tab: 'style',
+    min: 0,
+    max: 160,
     step: 4,
     defaultValue: 0,
   },
@@ -424,11 +444,11 @@ export const BuilderSidebar = ({
 
   const activeBgType = resolveSectionBackgroundType(wrapperStyle);
   const activeBgWidth: SectionBackgroundWidth =
-    wrapperStyle.backgroundWidth === 'full-line'
-      ? 'full-line'
+    wrapperStyle.backgroundWidth === 'contained'
+      ? 'contained'
       : wrapperStyle.backgroundWidth === 'full-bleed'
       ? 'full-bleed'
-      : 'contained';
+      : 'full-line';
   const activeTextTone: SectionTextTone =
     wrapperStyle.textTone === 'light' || wrapperStyle.textTone === 'dark'
       ? wrapperStyle.textTone
@@ -1354,9 +1374,9 @@ export const BuilderSidebar = ({
                   >
                     {(
                       [
-                        { id: 'contained', label: 'Com laterais' },
+                        { id: 'full-line', label: '100% Ponta a Ponta' },
                         { id: 'full-bleed', label: 'Fundo 100%' },
-                        { id: 'full-line', label: 'Full-line' },
+                        { id: 'contained', label: 'Com laterais' },
                       ] as const
                     ).map((opt) => (
                       <button
@@ -1387,7 +1407,7 @@ export const BuilderSidebar = ({
                     className="text-[10px] leading-snug"
                     style={{ color: 'var(--studio-text-muted)' }}
                   >
-                    &quot;Com laterais&quot; mantém o recuo padrão; &quot;Fundo 100%&quot; expande só o fundo; &quot;Full-line&quot; expande imagem e conteúdo de ponta a ponta.
+                    Por padrão todas as seções ocupam 100% de ponta a ponta; ajuste os espaçamentos ou limites abaixo quando quiser.
                   </span>
                 </div>
               </div>

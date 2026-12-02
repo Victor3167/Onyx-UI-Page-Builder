@@ -61,6 +61,8 @@ export function getBlockSemanticClass(type: BuilderBlockType): string {
       return 'onyx-block-category';
     case 'BrandSlider':
       return 'onyx-block-brand-slider';
+    case 'MarqueeBanner':
+      return 'onyx-block-marquee';
     case 'NewsletterBlock':
       return 'onyx-block-newsletter';
     default:

@@ -160,6 +160,8 @@ export interface BlockWrapperStyle {
   textAlign?: SectionTextAlign;
   paddingY?: number;
   paddingX?: number;
+  marginTop?: number;
+  marginBottom?: number;
   maxWidth?: 'full' | '7xl' | '6xl' | '5xl';
   anchorId?: string;
   buttonRadius?: string;

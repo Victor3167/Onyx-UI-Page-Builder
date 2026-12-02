@@ -679,14 +679,6 @@ export const BuilderCanvas = ({
     [ctx]
   );
 
-  const firstActiveBlock = isPreviewMode ? visiblePreviewBlocks[0] : blocks[0];
-  const startsEdgeToEdge = Boolean(
-    firstActiveBlock &&
-      !firstActiveBlock.hidden &&
-      (firstActiveBlock.wrapperStyle?.backgroundWidth === 'full-bleed' ||
-        firstActiveBlock.wrapperStyle?.backgroundWidth === 'full-line')
-  );
-
   const sheetBody = (
     <>
       {/* Dynamic Collection Template Item Selector Bar */}
@@ -796,11 +788,7 @@ export const BuilderCanvas = ({
           )}
 
           {/* Main Page Blocks */}
-          <div
-            className={`w-full ${
-              startsEdgeToEdge ? 'pt-0 pb-6 sm:pb-8' : 'py-6 sm:py-8'
-            } flex flex-col gap-10 flex-1`}
-          >
+          <div className="w-full py-0 flex flex-col gap-0 flex-1">
             {!isPreviewMode && isDragOver && (
               <div className="w-full max-w-[1400px] mx-auto px-6 sm:px-8">
                 <div
@@ -872,7 +860,7 @@ export const BuilderCanvas = ({
                   axis="y"
                   values={blocks}
                   onReorder={handleReorder}
-                  className="flex flex-col gap-10 w-full"
+                  className="flex flex-col gap-0 w-full"
                 >
                   {blocks.map((block, index) => (
                     <ReorderableBlock
@@ -1104,7 +1092,7 @@ const InlinePreviewBlocksList = ({
   }
 
   return (
-    <div className="flex flex-col gap-10 w-full">
+    <div className="flex flex-col gap-0 w-full">
       {blocks.map((block) => {
         const desc = buildSectionStyleDescriptor(block, activeBreakpoint);
         const isEdgeToEdge = desc.isEdgeToEdge;
