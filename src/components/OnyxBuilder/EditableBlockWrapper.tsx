@@ -4,10 +4,12 @@ import {
   ArrowUp,
   BookmarkPlus,
   Check,
+  ClipboardPaste,
   Copy,
   FlaskConical,
   GripVertical,
   Link2,
+  Paintbrush,
   Trash2,
   Unlink,
   X,
@@ -49,6 +51,10 @@ export interface EditableBlockWrapperProps {
   onSelectVariant?: (id: string, variantId: string) => void;
   onInlineUpdateProps?: (id: string, nextProps: Record<string, unknown>) => void;
   onInlineFallback?: (id: string, fieldKey: string) => void;
+  hasCopiedStyle?: boolean;
+  onCopyStyle?: (id: string) => void;
+  onPasteStyle?: (id: string) => void;
+  onOpenContextMenu?: (id: string, x: number, y: number) => void;
   dragControls?: DragControls;
   children: React.ReactNode;
 }
@@ -75,6 +81,10 @@ export const EditableBlockWrapper = ({
   onSelectVariant,
   onInlineUpdateProps,
   onInlineFallback,
+  hasCopiedStyle = false,
+  onCopyStyle,
+  onPasteStyle,
+  onOpenContextMenu,
   dragControls,
   children,
 }: EditableBlockWrapperProps) => {
@@ -178,10 +188,20 @@ export const EditableBlockWrapper = ({
         onClick(id);
       }}
       onDoubleClickCapture={handleDoubleClickCapture}
+      onContextMenu={(e) => {
+        if (!onOpenContextMenu) return;
+        const targetEl = e.target as HTMLElement | null;
+        if (targetEl?.closest('[data-inline-ignore="true"]')) return;
+        e.preventDefault();
+        e.stopPropagation();
+        onClick(id);
+        onOpenContextMenu(id, e.clientX, e.clientY);
+      }}
     >
       {/* Floating Green Toolbar & Component Badge */}
       <div
         data-inline-ignore="true"
+        data-builder-ui="true"
         className={cn(
           'absolute -top-4 left-3 z-50 flex items-center gap-1 rounded-lg px-2 py-1 border shadow-lg transition-all duration-150',
           isActive || isSymbolPopoverOpen
@@ -256,6 +276,45 @@ export const EditableBlockWrapper = ({
           <Copy className="w-3.5 h-3.5" />
         </button>
 
+        {onCopyStyle && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onCopyStyle(id);
+            }}
+            className="p-1 rounded hover:bg-black/5 transition-colors cursor-pointer"
+            style={{ color: 'var(--studio-text-secondary)' }}
+            title="Copiar estilo da seção"
+          >
+            <Paintbrush className="w-3.5 h-3.5" />
+          </button>
+        )}
+
+        {onPasteStyle && (
+          <button
+            type="button"
+            disabled={!hasCopiedStyle}
+            onClick={(e) => {
+              e.stopPropagation();
+              if (hasCopiedStyle) onPasteStyle(id);
+            }}
+            className="p-1 rounded hover:bg-black/5 transition-colors cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+            style={{
+              color: hasCopiedStyle
+                ? '#16A34A'
+                : 'var(--studio-text-secondary)',
+            }}
+            title={
+              hasCopiedStyle
+                ? 'Colar estilo copiado nesta seção'
+                : 'Copie o estilo de uma seção primeiro'
+            }
+          >
+            <ClipboardPaste className="w-3.5 h-3.5" />
+          </button>
+        )}
+
         {symbolId && onDetachSymbol ? (
           <button
             type="button"
@@ -326,6 +385,7 @@ export const EditableBlockWrapper = ({
       {variants && variants.length > 1 && onSelectVariant && (
         <div
           data-inline-ignore="true"
+          data-builder-ui="true"
           className="absolute -top-4 right-3 z-50 flex items-center gap-1 rounded-lg px-1.5 py-1 border shadow-md"
           style={{
             backgroundColor: 'var(--studio-surface)',
@@ -365,6 +425,7 @@ export const EditableBlockWrapper = ({
       {isSymbolPopoverOpen && (
         <div
           data-inline-ignore="true"
+          data-builder-ui="true"
           onClick={(e) => e.stopPropagation()}
           className="absolute top-6 left-3 z-[60] w-64 p-3 rounded-xl border shadow-xl flex flex-col gap-2"
           style={{

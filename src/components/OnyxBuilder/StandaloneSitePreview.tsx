@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Dices, FlaskConical, RefreshCw, X } from 'lucide-react';
 import {
   CMS_PREVIEW_SYNC_CHANNEL,
@@ -11,6 +12,11 @@ import { normalizePageSlug } from './cms/types';
 import { generateBuilderId, type PreviewVariantMode } from './store/types';
 import type { FormBuilderSubmitPayload } from './forms/FormBuilderBlock';
 import { buildSectionStyleDescriptor, buildSiteThemeCssVars } from './utils/sectionStyling';
+import {
+  collectThemeGoogleFonts,
+  syncGoogleFontsInDocumentHead,
+} from './utils/googleFontsLoader';
+import { AnimatedSectionWrapper } from './AnimatedSectionWrapper';
 import {
   collectSearchableCatalogItems,
   getBlockSemanticClass,
@@ -33,6 +39,11 @@ import {
 import type { RestApiLoaderConfig, RestLoaderCacheEntry } from './loaders/types';
 import { useRegisteredPlugins } from './plugins/pluginRegistry';
 import './plugins/builtinPlugins';
+import { syncCustomPluginsRegistry } from './plugins/customPluginEngine';
+import {
+  injectCustomHtmlScripts,
+  scopeCustomCssToCanvas,
+} from './plugins/customCodeUtils';
 
 export interface ParsedPreviewLocation {
   pageSlug: string;
@@ -158,6 +169,14 @@ export const StandaloneSitePreview = ({
   const [restLoaderCache, setRestLoaderCache] = useState<
     Record<string, RestLoaderCacheEntry>
   >({});
+  const registeredCustomPluginIdsRef = useRef<string[]>([]);
+
+  useEffect(() => {
+    registeredCustomPluginIdsRef.current = syncCustomPluginsRegistry(
+      project.customPlugins ?? [],
+      registeredCustomPluginIdsRef.current
+    );
+  }, [project.customPlugins]);
 
   const reloadProjectFromStorage = useCallback(async () => {
     try {
@@ -253,6 +272,7 @@ export const StandaloneSitePreview = ({
 
   // Hydrate REST API loaders present on the page
   useEffect(() => {
+    const apiConnections = project.apiConnections ?? [];
     const pending: RestApiLoaderConfig[] = [];
     for (const blk of blocks) {
       if (!blk.loaders) continue;
@@ -261,13 +281,13 @@ export const StandaloneSitePreview = ({
       }
     }
     for (const cfg of pending) {
-      const key = buildRestLoaderCacheKey(cfg);
+      const key = buildRestLoaderCacheKey(cfg, apiConnections);
       if (restLoaderCache[key]) continue;
       setRestLoaderCache((prev) => ({
         ...prev,
         [key]: { status: 'loading', fetchedAt: Date.now() },
       }));
-      void fetchRestApiLoader(cfg).then((res) => {
+      void fetchRestApiLoader(cfg, apiConnections).then((res) => {
         setRestLoaderCache((prev) => ({
           ...prev,
           [key]: res.ok
@@ -276,7 +296,7 @@ export const StandaloneSitePreview = ({
         }));
       });
     }
-  }, [blocks, restLoaderCache]);
+  }, [blocks, restLoaderCache, project.apiConnections]);
 
   const navigateStandalone = useCallback(
     (href: string, targetItemId?: string) => {
@@ -336,6 +356,108 @@ export const StandaloneSitePreview = ({
 
   const siteTheme = project.siteTheme;
   const siteCssVars = useMemo(() => buildSiteThemeCssVars(siteTheme), [siteTheme]);
+
+  useEffect(() => {
+    const fonts = collectThemeGoogleFonts(siteTheme, blocks);
+    syncGoogleFontsInDocumentHead(fonts);
+  }, [siteTheme, blocks]);
+
+  // Execute Custom Code <head> & </body> scripts ONLY when explicitly enabled in Standalone Preview
+  useEffect(() => {
+    const isCustomCodeActive = project.enabledPluginIds.includes('custom-code');
+    const cfg = project.pluginSettings['custom-code'];
+    const allowExec = Boolean(cfg?.executeScriptsInStandalonePreview);
+    if (!isCustomCodeActive || !allowExec) return;
+
+    const cleanupHead = injectCustomHtmlScripts(
+      String(cfg?.headCode ?? ''),
+      'head',
+      'onyx-custom-head'
+    );
+    const cleanupBody = injectCustomHtmlScripts(
+      String(cfg?.bodyEndCode ?? ''),
+      'body',
+      'onyx-custom-body'
+    );
+    return () => {
+      cleanupHead();
+      cleanupBody();
+    };
+  }, [project.enabledPluginIds, project.pluginSettings]);
+
+  const scopedCustomCss =
+    project.enabledPluginIds.includes('custom-code') &&
+    project.pluginSettings['custom-code']?.customCss
+      ? scopeCustomCssToCanvas(
+          String(project.pluginSettings['custom-code'].customCss)
+        )
+      : '';
+
+  const hasBottomLeftWidget =
+    (project.enabledPluginIds.includes('whatsapp-widget') &&
+      project.pluginSettings['whatsapp-widget']?.position === 'bottom-left') ||
+    (project.enabledPluginIds.includes('lgpd-cookies') &&
+      project.pluginSettings['lgpd-cookies']?.layout === 'bottom-left-card');
+
+  const topBarPluginWidgets = registeredPlugins
+    .filter((p) => project.enabledPluginIds.includes(p.id))
+    .flatMap((plugin) =>
+      (plugin.scripts ?? [])
+        .filter(
+          (script) =>
+            script.placement === 'top-bar' && Boolean(script.renderWidget)
+        )
+        .map((script) => {
+          const settings = {
+            ...plugin.defaultSettings,
+            ...project.pluginSettings[plugin.id],
+          };
+          return (
+            <React.Fragment key={`topbar-${plugin.id}-${script.id}`}>
+              {script.renderWidget?.({
+                isPreviewMode: true,
+                isStandalonePreview: true,
+                siteThemeMode: siteTheme.mode,
+                settings,
+                pages: project.pages,
+                onNavigate: navigateStandalone,
+              })}
+            </React.Fragment>
+          );
+        })
+    );
+
+  const floatingPluginWidgets = registeredPlugins
+    .filter((p) => project.enabledPluginIds.includes(p.id))
+    .flatMap((plugin) =>
+      (plugin.scripts ?? [])
+        .filter(
+          (script) =>
+            (script.placement === 'body-end' ||
+              script.placement === 'overlay') &&
+            Boolean(script.renderWidget)
+        )
+        .map((script) => {
+          const settings = {
+            ...plugin.defaultSettings,
+            ...project.pluginSettings[plugin.id],
+          };
+          return (
+            <React.Fragment key={`${plugin.id}-${script.id}`}>
+              {script.renderWidget?.({
+                isPreviewMode: true,
+                isStandalonePreview: true,
+                siteThemeMode: siteTheme.mode,
+                settings,
+                placementMode: 'viewport-fixed',
+                pages: project.pages,
+                onNavigate: navigateStandalone,
+                onCaptureLead: handleCaptureLead,
+              })}
+            </React.Fragment>
+          );
+        })
+    );
   const headerConfig = useMemo(
     () => normalizeGlobalHeaderProps(project.globalHeader.props),
     [project.globalHeader.props]
@@ -377,6 +499,10 @@ export const StandaloneSitePreview = ({
         className="onyx-page-canvas w-full min-h-screen flex flex-col relative"
         style={siteCssVars}
       >
+        {scopedCustomCss && (
+          <style id="onyx-custom-global-css">{scopedCustomCss}</style>
+        )}
+        {topBarPluginWidgets}
         {showHeader && (
           <div className="onyx-global-header w-full">
             <EditableGlobalHeader
@@ -420,28 +546,11 @@ export const StandaloneSitePreview = ({
           </div>
         )}
 
-        {/* Active Plugin Visual Widgets */}
-        {registeredPlugins
-          .filter((p) => project.enabledPluginIds.includes(p.id))
-          .flatMap((plugin) =>
-            (plugin.scripts ?? [])
-              .filter((script) => Boolean(script.renderWidget))
-              .map((script) => {
-                const settings = {
-                  ...plugin.defaultSettings,
-                  ...project.pluginSettings[plugin.id],
-                };
-                return (
-                  <React.Fragment key={`${plugin.id}-${script.id}`}>
-                    {script.renderWidget?.({
-                      isPreviewMode: true,
-                      siteThemeMode: siteTheme.mode,
-                      settings,
-                    })}
-                  </React.Fragment>
-                );
-              })
-          )}
+        {/* Active Plugin Visual Widgets portaled to document.body for true viewport position: fixed */}
+        {floatingPluginWidgets.length > 0 &&
+          (typeof document !== 'undefined'
+            ? createPortal(floatingPluginWidgets, document.body)
+            : floatingPluginWidgets)}
 
         <CartDrawer
           siteThemeMode={siteTheme.mode}
@@ -457,10 +566,12 @@ export const StandaloneSitePreview = ({
 
         <StandaloneStorefrontNotice />
 
-        {/* Discreet Collapsible Preview Pill (bottom-left) */}
+        {/* Discreet Collapsible Preview Pill (bottom-left, automatically shifts up if bottom-left widget is active) */}
         {!pillDismissed && (
           <div
-            className="fixed bottom-4 left-4 z-[120] flex flex-wrap items-center gap-1.5 px-2.5 py-1.5 rounded-full border shadow-xl backdrop-blur-md text-[11px]"
+            className={`fixed ${
+              hasBottomLeftWidget ? 'bottom-16' : 'bottom-4'
+            } left-4 z-[120] flex flex-wrap items-center gap-1.5 px-2.5 py-1.5 rounded-full border shadow-xl backdrop-blur-md text-[11px]`}
             style={{
               backgroundColor:
                 siteTheme.mode === 'light'
@@ -629,6 +740,8 @@ const StandaloneBlocksView = ({
     isPreviewMode: true,
     onNavigatePreview: onNavigate,
     restLoaderCache,
+    apiConnections: project.apiConnections,
+    enabledPluginIds: project.enabledPluginIds,
     previewVariantMode: variantMode,
     previewWeightedSeed: weightedSeed,
     onAddToCart: storefront?.addToCart,
@@ -653,8 +766,12 @@ const StandaloneBlocksView = ({
           .filter(Boolean)
           .join('\n');
         return (
-          <div
+          <AnimatedSectionWrapper
             key={block.id}
+            isPreviewMode
+            animation={block.wrapperStyle?.entranceAnimation}
+            durationMs={block.wrapperStyle?.animationDurationMs}
+            delayMs={block.wrapperStyle?.animationDelayMs}
             className={`${
               isEdgeToEdge
                 ? 'w-full'
@@ -673,6 +790,7 @@ const StandaloneBlocksView = ({
               data-custom-subtext-color={desc.hasCustomSubtextColor ? 'true' : undefined}
               data-custom-icon-color={desc.hasCustomIconColor ? 'true' : undefined}
               data-custom-icon-bg={desc.hasCustomIconBgColor ? 'true' : undefined}
+              {...desc.sectionDataAttrs}
               className={`onyx-block-scope w-full ${
                 isFullLine
                   ? 'onyx-section-full-line'
@@ -687,7 +805,7 @@ const StandaloneBlocksView = ({
                 {renderOnyxBlockComponent(block, renderCtx)}
               </div>
             </div>
-          </div>
+          </AnimatedSectionWrapper>
         );
       })}
     </div>

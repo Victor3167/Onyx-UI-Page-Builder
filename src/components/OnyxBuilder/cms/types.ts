@@ -119,6 +119,64 @@ export interface CmsLead {
   webhookStatus?: 'sent' | 'failed' | 'skipped';
 }
 
+export type ApiAuthType =
+  | 'none'
+  | 'bearer'
+  | 'api-key-header'
+  | 'api-key-query'
+  | 'basic';
+
+export interface ApiHeaderEntry {
+  key: string;
+  value: string;
+}
+
+export interface ApiConnection {
+  id: string;
+  name: string;
+  baseUrl: string;
+  description?: string;
+  authType: ApiAuthType;
+  authHeaderName?: string;
+  authQueryParamName?: string;
+  authValue?: string;
+  defaultHeaders: ApiHeaderEntry[];
+  corsProxyUrl?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type CustomPluginFieldType =
+  | 'text'
+  | 'textarea'
+  | 'color'
+  | 'image'
+  | 'url';
+
+export interface CustomPluginFieldDef {
+  key: string;
+  label: string;
+  type: CustomPluginFieldType;
+  defaultValue?: string;
+}
+
+export interface CustomPluginDefinition {
+  id: string;
+  name: string;
+  version: string;
+  description: string;
+  blockType?: string;
+  blockLabel?: string;
+  blockDescription?: string;
+  fields: CustomPluginFieldDef[];
+  htmlTemplate: string;
+  cssTemplate: string;
+  headCode?: string;
+  bodyEndCode?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface CmsProjectData {
   pages: CmsPage[];
   globalHeader: GlobalLayoutSlot;
@@ -132,6 +190,8 @@ export interface CmsProjectData {
   enabledPluginIds: string[];
   pluginSettings: Record<string, Record<string, unknown>>;
   leads: CmsLead[];
+  apiConnections: ApiConnection[];
+  customPlugins: CustomPluginDefinition[];
 }
 
 export function slugify(input: string): string {

@@ -42,11 +42,13 @@ import { getDefaultPropsForBlock } from '../registry/blockRegistry';
 import {
   normalizePageSlug,
   slugify,
+  type ApiConnection,
   type CmsCollection,
   type CmsCollectionItem,
   type CmsLead,
   type CmsPage,
   type CmsProjectData,
+  type CustomPluginDefinition,
   type GlobalLayoutSlot,
   type GlobalSlotKey,
   type MediaAsset,
@@ -55,6 +57,7 @@ import {
   type PageSeoMetadata,
   type PreviewSource,
 } from '../cms/types';
+import { syncCustomPluginsRegistry } from '../plugins/customPluginEngine';
 import type { CmsRepository } from '../cms/repository';
 import {
   CMS_LEADS_SYNC_STORAGE_KEY,
@@ -209,7 +212,11 @@ type CmsStoreAction =
   | { type: 'DELETE_MEDIA'; id: string }
   | { type: 'HYDRATE_LEADS'; leads: CmsLead[] }
   | { type: 'ADD_LEAD'; lead: CmsLead }
-  | { type: 'DELETE_LEAD'; id: string };
+  | { type: 'DELETE_LEAD'; id: string }
+  | { type: 'SAVE_API_CONNECTION'; connection: ApiConnection }
+  | { type: 'DELETE_API_CONNECTION'; connectionId: string }
+  | { type: 'SAVE_CUSTOM_PLUGIN'; plugin: CustomPluginDefinition }
+  | { type: 'DELETE_CUSTOM_PLUGIN'; pluginId: string };
 
 function blocksDiffer(a: BuilderBlock[], b: BuilderBlock[] | null): boolean {
   if (!b) return true;
@@ -1236,6 +1243,71 @@ function cmsReducer(state: CmsEditorState, action: CmsStoreAction): CmsEditorSta
         },
       };
 
+    case 'SAVE_API_CONNECTION': {
+      const existing = state.project.apiConnections ?? [];
+      const idx = existing.findIndex((c) => c.id === action.connection.id);
+      const next =
+        idx === -1
+          ? [deepClone(action.connection), ...existing]
+          : existing.map((c) =>
+              c.id === action.connection.id ? deepClone(action.connection) : c
+            );
+      return {
+        ...state,
+        project: {
+          ...state.project,
+          apiConnections: next,
+        },
+      };
+    }
+
+    case 'DELETE_API_CONNECTION':
+      return {
+        ...state,
+        project: {
+          ...state.project,
+          apiConnections: (state.project.apiConnections ?? []).filter(
+            (c) => c.id !== action.connectionId
+          ),
+        },
+      };
+
+    case 'SAVE_CUSTOM_PLUGIN': {
+      const existing = state.project.customPlugins ?? [];
+      const idx = existing.findIndex((p) => p.id === action.plugin.id);
+      const next =
+        idx === -1
+          ? [deepClone(action.plugin), ...existing]
+          : existing.map((p) =>
+              p.id === action.plugin.id ? deepClone(action.plugin) : p
+            );
+      const enabledIds = state.project.enabledPluginIds.includes(action.plugin.id)
+        ? state.project.enabledPluginIds
+        : [...state.project.enabledPluginIds, action.plugin.id];
+      return {
+        ...state,
+        project: {
+          ...state.project,
+          customPlugins: next,
+          enabledPluginIds: enabledIds,
+        },
+      };
+    }
+
+    case 'DELETE_CUSTOM_PLUGIN':
+      return {
+        ...state,
+        project: {
+          ...state.project,
+          customPlugins: (state.project.customPlugins ?? []).filter(
+            (p) => p.id !== action.pluginId
+          ),
+          enabledPluginIds: state.project.enabledPluginIds.filter(
+            (id) => id !== action.pluginId
+          ),
+        },
+      };
+
     default: {
       const nextHistory = reduceHistory(state.history, action);
       if (nextHistory === state.history) return state;
@@ -1324,6 +1396,18 @@ export interface BuilderContextValue {
   ) => void;
   isPluginsModalOpen: boolean;
   setIsPluginsModalOpen: (open: boolean) => void;
+  customPlugins: CustomPluginDefinition[];
+  saveCustomPlugin: (plugin: CustomPluginDefinition) => void;
+  deleteCustomPlugin: (pluginId: string) => void;
+  pluginTestNonceMap: Record<string, number>;
+  triggerPluginTest: (pluginId: string) => void;
+
+  // External API Connections
+  apiConnections: ApiConnection[];
+  saveApiConnection: (connection: ApiConnection) => void;
+  deleteApiConnection: (connectionId: string) => void;
+  isApiConnectionsModalOpen: boolean;
+  setIsApiConnectionsModalOpen: (open: boolean) => void;
 
   // AI Copilot
   isAiCopilotOpen: boolean;
@@ -1399,6 +1483,15 @@ export interface BuilderContextValue {
   setIsAuditModalOpen: (open: boolean) => void;
   isBackupModalOpen: boolean;
   setIsBackupModalOpen: (open: boolean) => void;
+  isGoogleFontsModalOpen: boolean;
+  setIsGoogleFontsModalOpen: (open: boolean) => void;
+  copiedWrapperStyle: BlockWrapperStyle | null;
+  copyBlockStyle: (blockId: string) => void;
+  pasteBlockStyle: (blockId: string) => void;
+  animationReplayMap: Record<string, number>;
+  triggerSectionAnimationPreview: (blockId: string) => void;
+  studioToast: string | null;
+  showStudioToast: (msg: string) => void;
   exportProjectBackup: () => void;
   importProjectBackup: (project: CmsProjectData) => Promise<void>;
   leads: CmsLead[];
@@ -1552,6 +1645,31 @@ export const BuilderProvider = ({
   const [isAuditModalOpen, setIsAuditModalOpen] = useState(false);
   const [isBackupModalOpen, setIsBackupModalOpen] = useState(false);
   const [isLeadsModalOpen, setIsLeadsModalOpen] = useState(false);
+  const [isGoogleFontsModalOpen, setIsGoogleFontsModalOpen] = useState(false);
+  const [isApiConnectionsModalOpen, setIsApiConnectionsModalOpen] =
+    useState(false);
+  const [pluginTestNonceMap, setPluginTestNonceMap] = useState<
+    Record<string, number>
+  >({});
+  const registeredCustomPluginIdsRef = useRef<string[]>([]);
+  const [copiedWrapperStyle, setCopiedWrapperStyle] =
+    useState<BlockWrapperStyle | null>(null);
+  const [animationReplayMap, setAnimationReplayMap] = useState<
+    Record<string, number>
+  >({});
+  const [studioToast, setStudioToast] = useState<string | null>(null);
+  const studioToastTimerRef = useRef<number | null>(null);
+
+  const showStudioToast = (msg: string) => {
+    setStudioToast(msg);
+    if (studioToastTimerRef.current !== null) {
+      window.clearTimeout(studioToastTimerRef.current);
+    }
+    studioToastTimerRef.current = window.setTimeout(() => {
+      studioToastTimerRef.current = null;
+      setStudioToast(null);
+    }, 2400);
+  };
   const [previewVariantMode, setPreviewVariantMode] =
     useState<PreviewVariantMode>('active');
   const [previewWeightedSeed, setPreviewWeightedSeed] = useState<number>(() =>
@@ -1689,16 +1807,24 @@ export const BuilderProvider = ({
   ]);
 
   useEffect(() => {
+    registeredCustomPluginIdsRef.current = syncCustomPluginsRegistry(
+      state.project.customPlugins ?? [],
+      registeredCustomPluginIdsRef.current
+    );
+  }, [state.project.customPlugins]);
+
+  useEffect(() => {
     onThemeChange?.(siteTheme);
   }, [siteTheme, onThemeChange]);
 
   const refreshRestLoader = async (config: RestApiLoaderConfig) => {
-    const key = buildRestLoaderCacheKey(config);
+    const apiConnections = state.project.apiConnections ?? [];
+    const key = buildRestLoaderCacheKey(config, apiConnections);
     setRestLoaderCache((prev) => ({
       ...prev,
       [key]: { status: 'loading', fetchedAt: Date.now() },
     }));
-    const res = await fetchRestApiLoader(config);
+    const res = await fetchRestApiLoader(config, apiConnections);
     setRestLoaderCache((prev) => ({
       ...prev,
       [key]: res.ok
@@ -1709,6 +1835,7 @@ export const BuilderProvider = ({
 
   // Auto-fetch REST Loaders bound on the active page respecting cacheTtlSeconds
   useEffect(() => {
+    const apiConnections = state.project.apiConnections ?? [];
     const restConfigs: RestApiLoaderConfig[] = [];
     for (const block of blocks) {
       if (!block.loaders) continue;
@@ -1719,7 +1846,7 @@ export const BuilderProvider = ({
       }
     }
     for (const cfg of restConfigs) {
-      const key = buildRestLoaderCacheKey(cfg);
+      const key = buildRestLoaderCacheKey(cfg, apiConnections);
       const existing = restLoaderCache[key];
       const ttlMs = (cfg.cacheTtlSeconds ?? 60) * 1000;
       const isStale = !existing || Date.now() - existing.fetchedAt > ttlMs;
@@ -1727,7 +1854,7 @@ export const BuilderProvider = ({
         void refreshRestLoader(cfg);
       }
     }
-  }, [blocks, restLoaderCache]);
+  }, [blocks, restLoaderCache, state.project.apiConnections]);
 
   const setActiveBlockId = (id: string | null) => {
     setActiveBlockIdState(id);
@@ -2153,6 +2280,33 @@ export const BuilderProvider = ({
     },
     isPluginsModalOpen,
     setIsPluginsModalOpen,
+    customPlugins: state.project.customPlugins ?? [],
+    saveCustomPlugin: (plugin) => {
+      dispatch({ type: 'SAVE_CUSTOM_PLUGIN', plugin });
+      showStudioToast(`Plugin "${plugin.name}" salvo!`);
+    },
+    deleteCustomPlugin: (pluginId) => {
+      dispatch({ type: 'DELETE_CUSTOM_PLUGIN', pluginId });
+      showStudioToast('Plugin customizado excluído.');
+    },
+    pluginTestNonceMap,
+    triggerPluginTest: (pluginId) => {
+      setPluginTestNonceMap((prev) => ({
+        ...prev,
+        [pluginId]: (prev[pluginId] ?? 0) + 1,
+      }));
+    },
+    apiConnections: state.project.apiConnections ?? [],
+    saveApiConnection: (connection) => {
+      dispatch({ type: 'SAVE_API_CONNECTION', connection });
+      showStudioToast(`Conexão "${connection.name}" salva!`);
+    },
+    deleteApiConnection: (connectionId) => {
+      dispatch({ type: 'DELETE_API_CONNECTION', connectionId });
+      showStudioToast('Conexão de API removida.');
+    },
+    isApiConnectionsModalOpen,
+    setIsApiConnectionsModalOpen,
 
     isAiCopilotOpen,
     setIsAiCopilotOpen,
@@ -2277,6 +2431,46 @@ export const BuilderProvider = ({
     setIsAuditModalOpen,
     isBackupModalOpen,
     setIsBackupModalOpen,
+    isGoogleFontsModalOpen,
+    setIsGoogleFontsModalOpen,
+    copiedWrapperStyle,
+    copyBlockStyle: (blockId) => {
+      const target = blocks.find((b) => b.id === blockId);
+      if (!target) return;
+      const cloned = target.wrapperStyle
+        ? deepClone(target.wrapperStyle)
+        : ({} as BlockWrapperStyle);
+      delete cloned.anchorId;
+      setCopiedWrapperStyle(cloned);
+      showStudioToast('Estilo da seção copiado!');
+    },
+    pasteBlockStyle: (blockId) => {
+      if (!copiedWrapperStyle) return;
+      const target = blocks.find((b) => b.id === blockId);
+      if (!target) return;
+      const existingAnchor = target.wrapperStyle?.anchorId;
+      const nextStyle: BlockWrapperStyle = deepClone(copiedWrapperStyle);
+      if (existingAnchor) {
+        nextStyle.anchorId = existingAnchor;
+      } else {
+        delete nextStyle.anchorId;
+      }
+      dispatch({
+        type: 'UPDATE_BLOCK_META',
+        id: blockId,
+        patch: { wrapperStyle: nextStyle },
+      });
+      showStudioToast('Estilo colado na seção!');
+    },
+    animationReplayMap,
+    triggerSectionAnimationPreview: (blockId) => {
+      setAnimationReplayMap((prev) => ({
+        ...prev,
+        [blockId]: (prev[blockId] ?? 0) + 1,
+      }));
+    },
+    studioToast,
+    showStudioToast,
     exportProjectBackup: () => {
       downloadProjectBackup(latestProjectRef.current);
     },

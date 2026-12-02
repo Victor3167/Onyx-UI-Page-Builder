@@ -11,7 +11,8 @@ import {
   Zap,
 } from 'lucide-react';
 import type { SchemaField } from '../registry/schemaTypes';
-import type { CmsCollection } from '../cms/types';
+import type { ApiConnection, CmsCollection } from '../cms/types';
+import { joinBaseAndPath } from '../cms/apiConnectionUtils';
 import type {
   CollectionLoaderConfig,
   FieldMappingRule,
@@ -24,9 +25,11 @@ interface LoaderBindingPopoverProps {
   field: SchemaField;
   binding?: PropLoaderBinding;
   collections: readonly CmsCollection[];
+  apiConnections?: readonly ApiConnection[];
   restStatus?: RestLoaderCacheEntry;
   onSave: (binding: PropLoaderBinding | null) => void;
   onRefreshRest?: (config: RestApiLoaderConfig) => void;
+  onOpenApiConnections?: () => void;
   onClose: () => void;
 }
 
@@ -34,9 +37,11 @@ export const LoaderBindingPopover = ({
   field,
   binding,
   collections,
+  apiConnections = [],
   restStatus,
   onSave,
   onRefreshRest,
+  onOpenApiConnections,
   onClose,
 }: LoaderBindingPopoverProps) => {
   const [sourceType, setSourceType] = useState<'collection' | 'rest-api'>(
@@ -62,6 +67,22 @@ export const LoaderBindingPopover = ({
   );
 
   // REST API state
+  const [restMode, setRestMode] = useState<'connection' | 'url'>(() => {
+    if (binding?.sourceType === 'rest-api') {
+      return binding.apiConnectionId ? 'connection' : 'url';
+    }
+    return apiConnections.length > 0 ? 'connection' : 'url';
+  });
+  const [apiConnectionId, setApiConnectionId] = useState<string>(
+    binding?.sourceType === 'rest-api' && binding.apiConnectionId
+      ? binding.apiConnectionId
+      : apiConnections[0]?.id ?? ''
+  );
+  const [relativePath, setRelativePath] = useState<string>(
+    binding?.sourceType === 'rest-api' && binding.relativePath
+      ? binding.relativePath
+      : ''
+  );
   const [endpointUrl, setEndpointUrl] = useState<string>(
     binding?.sourceType === 'rest-api'
       ? binding.endpointUrl
@@ -80,6 +101,7 @@ export const LoaderBindingPopover = ({
   );
 
   const selectedCollection = collections.find((c) => c.id === collectionId);
+  const selectedConnection = apiConnections.find((c) => c.id === apiConnectionId);
 
   const handleApply = () => {
     const cleanMappings = mappings.filter(
@@ -97,6 +119,27 @@ export const LoaderBindingPopover = ({
         ...(cleanMappings.length > 0 ? { fieldMappings: cleanMappings } : {}),
       };
       onSave(cfg);
+      onClose();
+      return;
+    }
+
+    if (restMode === 'connection') {
+      if (!apiConnectionId) return;
+      const restCfg: RestApiLoaderConfig = {
+        sourceType: 'rest-api',
+        endpointUrl: selectedConnection
+          ? joinBaseAndPath(selectedConnection.baseUrl, relativePath)
+          : '',
+        apiConnectionId,
+        relativePath: relativePath.trim(),
+        method: 'GET',
+        ...(responsePath.trim() ? { responsePath: responsePath.trim() } : {}),
+        limit: Math.max(1, restLimit),
+        cacheTtlSeconds: 60,
+        ...(cleanMappings.length > 0 ? { fieldMappings: cleanMappings } : {}),
+      };
+      onSave(restCfg);
+      onRefreshRest?.(restCfg);
       onClose();
       return;
     }
@@ -274,22 +317,146 @@ export const LoaderBindingPopover = ({
         </div>
       ) : (
         <div className="flex flex-col gap-2.5">
-          <div className="flex flex-col gap-1">
-            <label className="text-[11px] font-medium" style={{ color: 'var(--studio-text-secondary)' }}>
-              Endpoint URL (GET)
-            </label>
-            <input
-              type="url"
-              value={endpointUrl}
-              onChange={(e) => setEndpointUrl(e.target.value)}
-              placeholder="https://api.exemplo.com/items"
-              className="px-2.5 py-1.5 rounded-lg border text-xs font-mono"
-              style={{
-                backgroundColor: 'var(--studio-surface)',
-                borderColor: 'var(--studio-border)',
-              }}
-            />
+          {/* Connection vs Raw URL Toggle */}
+          <div
+            className="grid grid-cols-2 gap-1 p-0.5 rounded-lg border"
+            style={{
+              backgroundColor: 'var(--studio-surface)',
+              borderColor: 'var(--studio-border)',
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => setRestMode('connection')}
+              className="py-1 rounded text-[10px] font-semibold cursor-pointer transition-colors"
+              style={
+                restMode === 'connection'
+                  ? {
+                      backgroundColor: 'var(--studio-accent-soft)',
+                      color: 'var(--studio-accent-text)',
+                    }
+                  : { color: 'var(--studio-text-secondary)' }
+              }
+            >
+              Conexão Salva ({apiConnections.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setRestMode('url')}
+              className="py-1 rounded text-[10px] font-semibold cursor-pointer transition-colors"
+              style={
+                restMode === 'url'
+                  ? {
+                      backgroundColor: 'var(--studio-accent-soft)',
+                      color: 'var(--studio-accent-text)',
+                    }
+                  : { color: 'var(--studio-text-secondary)' }
+              }
+            >
+              URL Avulsa
+            </button>
           </div>
+
+          {restMode === 'connection' ? (
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-[11px] font-medium" style={{ color: 'var(--studio-text-secondary)' }}>
+                  Conexão de API
+                </label>
+                {onOpenApiConnections && (
+                  <button
+                    type="button"
+                    onClick={onOpenApiConnections}
+                    className="text-[10px] font-semibold hover:underline cursor-pointer"
+                    style={{ color: 'var(--studio-accent-text)' }}
+                  >
+                    Gerenciar APIs
+                  </button>
+                )}
+              </div>
+              {apiConnections.length === 0 ? (
+                <div
+                  className="p-2.5 rounded-lg border text-[11px] flex items-center justify-between gap-2"
+                  style={{
+                    backgroundColor: 'var(--studio-surface)',
+                    borderColor: 'var(--studio-border)',
+                    color: 'var(--studio-text-secondary)',
+                  }}
+                >
+                  <span>Nenhuma conexão salva ainda.</span>
+                  {onOpenApiConnections && (
+                    <button
+                      type="button"
+                      onClick={onOpenApiConnections}
+                      className="px-2 py-1 rounded text-[10px] font-semibold text-white cursor-pointer"
+                      style={{ backgroundColor: 'var(--studio-primary)' }}
+                    >
+                      Criar Conexão
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <>
+                  <select
+                    value={apiConnectionId}
+                    onChange={(e) => setApiConnectionId(e.target.value)}
+                    className="px-2.5 py-1.5 rounded-lg border text-xs"
+                    style={{
+                      backgroundColor: 'var(--studio-surface)',
+                      borderColor: 'var(--studio-border)',
+                    }}
+                  >
+                    {apiConnections.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name} ({c.baseUrl})
+                      </option>
+                    ))}
+                  </select>
+                  <div className="flex flex-col gap-1">
+                    <label className="text-[11px] font-medium" style={{ color: 'var(--studio-text-secondary)' }}>
+                      Path Relativo (GET)
+                    </label>
+                    <input
+                      type="text"
+                      value={relativePath}
+                      onChange={(e) => setRelativePath(e.target.value)}
+                      placeholder="/products?limit=5"
+                      className="px-2.5 py-1.5 rounded-lg border text-xs font-mono"
+                      style={{
+                        backgroundColor: 'var(--studio-surface)',
+                        borderColor: 'var(--studio-border)',
+                      }}
+                    />
+                    {selectedConnection && (
+                      <span
+                        className="text-[10px] font-mono truncate"
+                        style={{ color: 'var(--studio-text-muted)' }}
+                      >
+                        {joinBaseAndPath(selectedConnection.baseUrl, relativePath)}
+                      </span>
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
+          ) : (
+            <div className="flex flex-col gap-1">
+              <label className="text-[11px] font-medium" style={{ color: 'var(--studio-text-secondary)' }}>
+                Endpoint URL (GET)
+              </label>
+              <input
+                type="url"
+                value={endpointUrl}
+                onChange={(e) => setEndpointUrl(e.target.value)}
+                placeholder="https://api.exemplo.com/items"
+                className="px-2.5 py-1.5 rounded-lg border text-xs font-mono"
+                style={{
+                  backgroundColor: 'var(--studio-surface)',
+                  borderColor: 'var(--studio-border)',
+                }}
+              />
+            </div>
+          )}
 
           <div className="grid grid-cols-2 gap-2">
             <div className="flex flex-col gap-1">
@@ -351,13 +518,27 @@ export const LoaderBindingPopover = ({
                 <button
                   type="button"
                   onClick={() =>
-                    onRefreshRest({
-                      sourceType: 'rest-api',
-                      endpointUrl: endpointUrl.trim(),
-                      method: 'GET',
-                      responsePath: responsePath.trim() || undefined,
-                      limit: restLimit,
-                    })
+                    onRefreshRest(
+                      restMode === 'connection'
+                        ? {
+                            sourceType: 'rest-api',
+                            endpointUrl: selectedConnection
+                              ? joinBaseAndPath(selectedConnection.baseUrl, relativePath)
+                              : '',
+                            apiConnectionId,
+                            relativePath: relativePath.trim(),
+                            method: 'GET',
+                            responsePath: responsePath.trim() || undefined,
+                            limit: restLimit,
+                          }
+                        : {
+                            sourceType: 'rest-api',
+                            endpointUrl: endpointUrl.trim(),
+                            method: 'GET',
+                            responsePath: responsePath.trim() || undefined,
+                            limit: restLimit,
+                          }
+                    )
                   }
                   className="p-0.5 rounded cursor-pointer"
                   title="Testar agora"

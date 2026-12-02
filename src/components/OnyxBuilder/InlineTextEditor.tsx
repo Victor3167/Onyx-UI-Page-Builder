@@ -268,6 +268,7 @@ export const InlineTextEditor = ({
   return (
     <div
       data-inline-ignore="true"
+      data-builder-ui="true"
       className="absolute z-[70]"
       style={{
         top: sharedStyle.top,

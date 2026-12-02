@@ -1,4 +1,5 @@
-import type { CmsCollection, CmsCollectionItem } from '../cms/types';
+import type { ApiConnection, CmsCollection, CmsCollectionItem } from '../cms/types';
+import { buildApiConnectionRequest } from '../cms/apiConnectionUtils';
 import type { SchemaField } from '../registry/schemaTypes';
 import type { BuilderBlock } from '../store/types';
 import type {
@@ -129,20 +130,48 @@ export function resolveCollectionLoader(
   return extracted !== undefined ? extracted : flat.title;
 }
 
-export function buildRestLoaderCacheKey(config: RestApiLoaderConfig): string {
+export function buildRestLoaderCacheKey(
+  config: RestApiLoaderConfig,
+  apiConnections?: readonly ApiConnection[]
+): string {
+  if (config.apiConnectionId) {
+    const conn = apiConnections?.find((c) => c.id === config.apiConnectionId);
+    const rev = conn?.updatedAt ?? 'missing';
+    return `${config.method}:conn:${config.apiConnectionId}@${rev}:${(
+      config.relativePath ?? ''
+    ).trim()}::${config.responsePath ?? ''}::${config.limit ?? ''}`;
+  }
   return `${config.method}:${config.endpointUrl.trim()}::${config.responsePath ?? ''}::${config.limit ?? ''}`;
 }
 
 export async function fetchRestApiLoader(
-  config: RestApiLoaderConfig
+  config: RestApiLoaderConfig,
+  apiConnections?: readonly ApiConnection[]
 ): Promise<{ ok: true; data: unknown } | { ok: false; error: string }> {
-  const url = config.endpointUrl.trim();
-  if (!url) {
+  let fetchUrl = config.endpointUrl.trim();
+  let fetchInit: RequestInit = { method: config.method };
+
+  if (config.apiConnectionId) {
+    const conn = apiConnections?.find((c) => c.id === config.apiConnectionId);
+    if (!conn) {
+      return {
+        ok: false,
+        error: 'Conexão de API vinculada não encontrada no projeto.',
+      };
+    }
+    const built = buildApiConnectionRequest(conn, config.relativePath, {
+      method: config.method,
+    });
+    fetchUrl = built.url;
+    fetchInit = built.init;
+  }
+
+  if (!fetchUrl) {
     return { ok: false, error: 'Informe a URL do endpoint REST.' };
   }
 
   try {
-    const response = await fetch(url, { method: config.method });
+    const response = await fetch(fetchUrl, fetchInit);
     if (!response.ok) {
       return {
         ok: false,
@@ -218,7 +247,8 @@ export function resolveBlockPropsWithLoaders(
   collections: readonly CmsCollection[],
   collectionItems: readonly CmsCollectionItem[],
   restCache: Record<string, RestLoaderCacheEntry>,
-  loadersMap?: Record<string, PropLoaderBinding>
+  loadersMap?: Record<string, PropLoaderBinding>,
+  apiConnections?: readonly ApiConnection[]
 ): Record<string, unknown> {
   const loaders = loadersMap ?? block.loaders;
   if (!loaders || Object.keys(loaders).length === 0) {
@@ -241,7 +271,7 @@ export function resolveBlockPropsWithLoaders(
         resolved[propKey] = value;
       }
     } else if (binding.sourceType === 'rest-api') {
-      const cacheKey = buildRestLoaderCacheKey(binding);
+      const cacheKey = buildRestLoaderCacheKey(binding, apiConnections);
       const entry = restCache[cacheKey];
       if (entry?.status === 'success' && entry.data !== undefined) {
         const value = resolveRestLoaderValue(binding, entry.data, targetField);

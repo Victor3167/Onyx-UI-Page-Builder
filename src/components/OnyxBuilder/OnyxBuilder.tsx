@@ -29,6 +29,12 @@ import { CommandPalette } from './CommandPalette';
 import { ProjectBackupModal } from './cms/ProjectBackupModal';
 import { PrePublishAuditModal } from './audit/PrePublishAuditModal';
 import { LeadsModal } from './cms/LeadsModal';
+import { GoogleFontsManagerModal } from './panels/GoogleFontsManagerModal';
+import { ApiConnectionsModal } from './cms/ApiConnectionsModal';
+import {
+  collectThemeGoogleFonts,
+  syncGoogleFontsInDocumentHead,
+} from './utils/googleFontsLoader';
 
 export interface OnyxBuilderProps {
   initialBlocks?: BlockData[];
@@ -51,6 +57,7 @@ const OnyxBuilderShell = ({
 }) => {
   const {
     blocks,
+    siteTheme,
     studioTheme,
     isPreviewMode,
     activeBlockId,
@@ -59,10 +66,16 @@ const OnyxBuilderShell = ({
     setIsSelectorOpen,
     addBlock,
     publishActivePage,
+    studioToast,
   } = useBuilder();
 
   const [fitScalePercent, setFitScalePercent] = useState<number>(100);
   const [publishNotice, setPublishNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    const fonts = collectThemeGoogleFonts(siteTheme, blocks);
+    syncGoogleFontsInDocumentHead(fonts);
+  }, [siteTheme, blocks]);
 
   const handlePublishAndExport = () => {
     const published = publishActivePage();
@@ -113,9 +126,9 @@ const OnyxBuilderShell = ({
         </AnimatePresence>
       </div>
 
-      {/* Publish Confirmation Toast */}
+      {/* Publish / Action Toast */}
       <AnimatePresence>
-        {publishNotice && (
+        {(publishNotice || studioToast) && (
           <motion.div
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
@@ -124,7 +137,7 @@ const OnyxBuilderShell = ({
             style={{ backgroundColor: 'var(--studio-primary)' }}
           >
             <CheckCircle2 className="w-4 h-4" />
-            <span>{publishNotice}</span>
+            <span>{publishNotice ?? studioToast}</span>
           </motion.div>
         )}
       </AnimatePresence>
@@ -147,6 +160,8 @@ const OnyxBuilderShell = ({
       <ProjectBackupModal />
       <PrePublishAuditModal onPublish={handlePublishAndExport} />
       <LeadsModal />
+      <GoogleFontsManagerModal />
+      <ApiConnectionsModal />
     </div>
   );
 };

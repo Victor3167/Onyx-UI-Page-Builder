@@ -108,12 +108,20 @@
    ============================================================================ */
 .onyx-page-canvas {
   isolation: isolate;
-  font-family: var(--site-font-family, Inter, system-ui, -apple-system, sans-serif);
+  font-family: var(--site-body-font, var(--site-font-family, Inter, system-ui, -apple-system, sans-serif));
   --color-onyx-accent: var(--site-primary, #16A34A);
   --color-emerald-500: var(--site-primary, #16A34A);
   --color-emerald-400: var(--site-primary-light, #34d399);
   --color-emerald-600: var(--site-secondary, #065F46);
   --color-emerald-700: var(--site-secondary, #047857);
+}
+
+.onyx-page-canvas :is(h1, h2, h3, h4):not([data-builder-ui="true"]):not([data-builder-ui="true"] *) {
+  font-family: var(--site-heading-font, var(--site-font-family, inherit));
+}
+
+.onyx-page-canvas :is(button, a[data-cta="true"]):not([data-builder-ui="true"]):not([data-builder-ui="true"] *) {
+  font-family: var(--site-button-font, var(--site-font-family, inherit));
 }
 
 /* ============================================================================
@@ -602,4 +610,67 @@
   .xl\:grid-cols-4 {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   }
+}
+
+/* ============================================================================
+   PER-SECTION GRANULAR TYPOGRAPHY & INTERNAL SPACING (Fase 5A)
+   Strictly scoped to content inside .onyx-block-scope, never Studio UI chrome.
+   ============================================================================ */
+.onyx-page-canvas .onyx-block-scope[data-bh-font="1"] :is(h1, h2, h3, h4):not([data-builder-ui="true"]):not([data-builder-ui="true"] *) {
+  font-family: var(--block-heading-font) !important;
+}
+.onyx-page-canvas .onyx-block-scope[data-bh-size="1"] :is(h1, h2, h3, h4):not([data-builder-ui="true"]):not([data-builder-ui="true"] *) {
+  font-size: var(--block-heading-size) !important;
+}
+.onyx-page-canvas .onyx-block-scope[data-bh-weight="1"] :is(h1, h2, h3, h4):not([data-builder-ui="true"]):not([data-builder-ui="true"] *) {
+  font-weight: var(--block-heading-weight) !important;
+}
+.onyx-page-canvas .onyx-block-scope[data-bh-lh="1"] :is(h1, h2, h3, h4):not([data-builder-ui="true"]):not([data-builder-ui="true"] *) {
+  line-height: var(--block-heading-lh) !important;
+}
+.onyx-page-canvas .onyx-block-scope[data-bh-ls="1"] :is(h1, h2, h3, h4):not([data-builder-ui="true"]):not([data-builder-ui="true"] *) {
+  letter-spacing: var(--block-heading-ls) !important;
+}
+.onyx-page-canvas .onyx-block-scope[data-bh-transform="1"] :is(h1, h2, h3, h4):not([data-builder-ui="true"]):not([data-builder-ui="true"] *) {
+  text-transform: var(--block-heading-transform) !important;
+}
+
+.onyx-page-canvas .onyx-block-scope[data-bb-font="1"] :is(p, li, blockquote):not([data-builder-ui="true"]):not([data-builder-ui="true"] *):not(button *):not(a[data-cta="true"] *) {
+  font-family: var(--block-body-font) !important;
+}
+.onyx-page-canvas .onyx-block-scope[data-bb-size="1"] :is(p, li, blockquote):not([data-builder-ui="true"]):not([data-builder-ui="true"] *):not(button *):not(a[data-cta="true"] *) {
+  font-size: var(--block-body-size) !important;
+}
+.onyx-page-canvas .onyx-block-scope[data-bb-weight="1"] :is(p, li, blockquote):not([data-builder-ui="true"]):not([data-builder-ui="true"] *):not(button *):not(a[data-cta="true"] *) {
+  font-weight: var(--block-body-weight) !important;
+}
+.onyx-page-canvas .onyx-block-scope[data-bb-lh="1"] :is(p, li, blockquote):not([data-builder-ui="true"]):not([data-builder-ui="true"] *):not(button *):not(a[data-cta="true"] *) {
+  line-height: var(--block-body-lh) !important;
+}
+.onyx-page-canvas .onyx-block-scope[data-bb-ls="1"] :is(p, li, blockquote):not([data-builder-ui="true"]):not([data-builder-ui="true"] *):not(button *):not(a[data-cta="true"] *) {
+  letter-spacing: var(--block-body-ls) !important;
+}
+.onyx-page-canvas .onyx-block-scope[data-bb-transform="1"] :is(p, li, blockquote):not([data-builder-ui="true"]):not([data-builder-ui="true"] *):not(button *):not(a[data-cta="true"] *) {
+  text-transform: var(--block-body-transform) !important;
+}
+.onyx-page-canvas .onyx-block-scope[data-bb-pgap="1"] p:not(:last-child):not([data-builder-ui="true"]):not([data-builder-ui="true"] *):not(button *) {
+  margin-bottom: var(--block-paragraph-gap) !important;
+}
+
+.onyx-page-canvas .onyx-block-scope[data-b-gap="1"] .flex-col:not([data-builder-ui="true"]):not([data-builder-ui="true"] *):not(button *) {
+  row-gap: var(--block-content-gap) !important;
+}
+
+.onyx-page-canvas .onyx-block-scope[data-b-cardpad="1"] :is(article, [data-card="true"], .rounded-2xl, .rounded-3xl):not(img):not(input):not(button):not(a):not([class*="aspect-"]):not(.onyx-card-image-frame):not([data-builder-ui="true"]):not([data-builder-ui="true"] *) {
+  padding: var(--block-card-padding) !important;
+}
+
+.onyx-page-canvas .onyx-block-scope[data-b-btnpx="1"] :is(button, a[data-cta="true"], a.rounded-xl, a.rounded-lg):not([data-builder-ui="true"]):not([data-builder-ui="true"] *):not([role="switch"]):not([data-keep-round="true"]):not([data-icon-only="true"]):not(.h-2):not(.w-2):not(:has(> svg:only-child)) {
+  padding-left: var(--block-btn-px) !important;
+  padding-right: var(--block-btn-px) !important;
+}
+
+.onyx-page-canvas .onyx-block-scope[data-b-btnpy="1"] :is(button, a[data-cta="true"], a.rounded-xl, a.rounded-lg):not([data-builder-ui="true"]):not([data-builder-ui="true"] *):not([role="switch"]):not([data-keep-round="true"]):not([data-icon-only="true"]):not(.h-2):not(.w-2):not(:has(> svg:only-child)) {
+  padding-top: var(--block-btn-py) !important;
+  padding-bottom: var(--block-btn-py) !important;
 }

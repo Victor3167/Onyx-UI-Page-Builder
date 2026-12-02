@@ -169,6 +169,12 @@ abstract class BaseProjectRepository implements CmsRepository {
         ),
         releases: Array.isArray(stored.releases) ? stored.releases : [],
         leads: Array.isArray(stored.leads) ? stored.leads : [],
+        apiConnections: Array.isArray(stored.apiConnections)
+          ? stored.apiConnections
+          : [],
+        customPlugins: Array.isArray(stored.customPlugins)
+          ? stored.customPlugins
+          : [],
         enabledPluginIds: Array.isArray(stored.enabledPluginIds)
           ? stored.enabledPluginIds
           : seededDefaults.enabledPluginIds,

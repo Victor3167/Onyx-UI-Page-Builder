@@ -110,6 +110,14 @@ export function hasBreakpointOverride(
     entry.hidden ||
       typeof entry.paddingY === 'number' ||
       typeof entry.paddingX === 'number' ||
+      typeof entry.paddingTop === 'number' ||
+      typeof entry.paddingRight === 'number' ||
+      typeof entry.paddingBottom === 'number' ||
+      typeof entry.paddingLeft === 'number' ||
+      typeof entry.marginTop === 'number' ||
+      typeof entry.marginRight === 'number' ||
+      typeof entry.marginBottom === 'number' ||
+      typeof entry.marginLeft === 'number' ||
       entry.textAlign !== undefined ||
       typeof entry.columns === 'number'
   );
@@ -147,15 +155,37 @@ function buildOverrideDeclarationBlock(
   override: ResponsiveStyleOverride
 ): string[] {
   const outerDecl: string[] = [];
-  if (typeof override.paddingY === 'number') {
-    outerDecl.push(
-      `padding-top: ${override.paddingY}px !important; padding-bottom: ${override.paddingY}px !important;`
-    );
+  const pTop =
+    typeof override.paddingTop === 'number' ? override.paddingTop : override.paddingY;
+  const pBottom =
+    typeof override.paddingBottom === 'number'
+      ? override.paddingBottom
+      : override.paddingY;
+  const pLeft =
+    typeof override.paddingLeft === 'number'
+      ? override.paddingLeft
+      : override.paddingX;
+  const pRight =
+    typeof override.paddingRight === 'number'
+      ? override.paddingRight
+      : override.paddingX;
+
+  if (typeof pTop === 'number') outerDecl.push(`padding-top: ${pTop}px !important;`);
+  if (typeof pRight === 'number') outerDecl.push(`padding-right: ${pRight}px !important;`);
+  if (typeof pBottom === 'number') outerDecl.push(`padding-bottom: ${pBottom}px !important;`);
+  if (typeof pLeft === 'number') outerDecl.push(`padding-left: ${pLeft}px !important;`);
+
+  if (typeof override.marginTop === 'number') {
+    outerDecl.push(`margin-top: ${override.marginTop}px !important;`);
   }
-  if (typeof override.paddingX === 'number') {
-    outerDecl.push(
-      `padding-left: ${override.paddingX}px !important; padding-right: ${override.paddingX}px !important;`
-    );
+  if (typeof override.marginRight === 'number') {
+    outerDecl.push(`margin-right: ${override.marginRight}px !important;`);
+  }
+  if (typeof override.marginBottom === 'number') {
+    outerDecl.push(`margin-bottom: ${override.marginBottom}px !important;`);
+  }
+  if (typeof override.marginLeft === 'number') {
+    outerDecl.push(`margin-left: ${override.marginLeft}px !important;`);
   }
   if (override.textAlign) {
     outerDecl.push(`text-align: ${override.textAlign} !important;`);
@@ -234,11 +264,27 @@ export function buildSiteThemeCssVars(
     siteBgImage = `linear-gradient(${angle}deg, ${from}, ${to})`;
   }
 
+  const baseFont =
+    sanitizeCssValue(siteTheme.bodyFont) ||
+    sanitizeCssValue(siteTheme.fontFamily) ||
+    'Inter, system-ui, -apple-system, sans-serif';
+  const headingFont =
+    sanitizeCssValue(siteTheme.headingFont) ||
+    sanitizeCssValue(siteTheme.fontFamily) ||
+    baseFont;
+  const buttonFont =
+    sanitizeCssValue(siteTheme.buttonFont) ||
+    sanitizeCssValue(siteTheme.fontFamily) ||
+    baseFont;
+
   return {
     '--site-primary': siteTheme.primaryColor,
     '--site-secondary': siteTheme.secondaryColor,
     '--site-primary-contrast': getContrastTextColor(siteTheme.primaryColor),
-    '--site-font-family': siteTheme.fontFamily,
+    '--site-font-family': baseFont,
+    '--site-heading-font': headingFont,
+    '--site-body-font': baseFont,
+    '--site-button-font': buttonFont,
     '--site-radius-button': siteTheme.buttonRadius,
     '--site-radius-card': siteTheme.cardRadius,
     '--site-radius-image': siteTheme.imageRadius,
@@ -315,9 +361,47 @@ export interface SectionStyleDescriptor {
   responsiveVisibilityClass: string;
   activeBreakpointColumnsCss: string;
   responsiveMediaCss: string;
+  sectionDataAttrs: Record<string, string | undefined>;
   outerStyle: Record<string, string | number | undefined>;
   innerContainerClass: string;
   itemImageRadiusCss: string;
+}
+
+function resolveDirectionalPx(
+  activeSpecific: number | undefined,
+  activeAxis: number | undefined,
+  desktopSpecific: number | undefined,
+  desktopAxis: number | undefined,
+  baseSpecific: number | undefined,
+  baseAxis: number | undefined
+): number | undefined {
+  if (typeof activeSpecific === 'number' && !Number.isNaN(activeSpecific)) {
+    return activeSpecific;
+  }
+  if (typeof activeAxis === 'number' && !Number.isNaN(activeAxis)) {
+    return activeAxis;
+  }
+  if (typeof desktopSpecific === 'number' && !Number.isNaN(desktopSpecific)) {
+    return desktopSpecific;
+  }
+  if (typeof desktopAxis === 'number' && !Number.isNaN(desktopAxis)) {
+    return desktopAxis;
+  }
+  if (typeof baseSpecific === 'number' && !Number.isNaN(baseSpecific)) {
+    return baseSpecific;
+  }
+  if (typeof baseAxis === 'number' && !Number.isNaN(baseAxis)) {
+    return baseAxis;
+  }
+  return undefined;
+}
+
+function normalizeFontSizeCss(raw?: string): string | undefined {
+  const clean = sanitizeCssValue(raw);
+  if (!clean) return undefined;
+  if (/^\d+(\.\d+)?$/.test(clean)) return `${clean}px`;
+  if (/^\d+(\.\d+)?(px|rem|em|vw|%)$/.test(clean)) return clean;
+  return undefined;
 }
 
 export function buildSectionStyleDescriptor(
@@ -339,6 +423,7 @@ export function buildSectionStyleDescriptor(
   const resolvedTone = computeAutoTextTone(ws);
 
   const outerStyle: Record<string, string | number | undefined> = {};
+  const sectionDataAttrs: Record<string, string | undefined> = {};
 
   if (backgroundType === 'solid') {
     const bgColor = sanitizeCssValue(ws?.backgroundColor) || '#111827';
@@ -391,19 +476,71 @@ export function buildSectionStyleDescriptor(
     ? ws?.responsive?.[activeBreakpoint]
     : undefined;
 
-  const effectivePaddingY =
-    typeof activeOverride?.paddingY === 'number'
-      ? activeOverride.paddingY
-      : typeof desktopOverride?.paddingY === 'number'
-      ? desktopOverride.paddingY
-      : ws?.paddingY;
+  const pTop = resolveDirectionalPx(
+    activeOverride?.paddingTop,
+    activeOverride?.paddingY,
+    desktopOverride?.paddingTop,
+    desktopOverride?.paddingY,
+    ws?.paddingTop,
+    ws?.paddingY
+  );
+  const pRight = resolveDirectionalPx(
+    activeOverride?.paddingRight,
+    activeOverride?.paddingX,
+    desktopOverride?.paddingRight,
+    desktopOverride?.paddingX,
+    ws?.paddingRight,
+    ws?.paddingX
+  );
+  const pBottom = resolveDirectionalPx(
+    activeOverride?.paddingBottom,
+    activeOverride?.paddingY,
+    desktopOverride?.paddingBottom,
+    desktopOverride?.paddingY,
+    ws?.paddingBottom,
+    ws?.paddingY
+  );
+  const pLeft = resolveDirectionalPx(
+    activeOverride?.paddingLeft,
+    activeOverride?.paddingX,
+    desktopOverride?.paddingLeft,
+    desktopOverride?.paddingX,
+    ws?.paddingLeft,
+    ws?.paddingX
+  );
 
-  const effectivePaddingX =
-    typeof activeOverride?.paddingX === 'number'
-      ? activeOverride.paddingX
-      : typeof desktopOverride?.paddingX === 'number'
-      ? desktopOverride.paddingX
-      : ws?.paddingX;
+  const mTop = resolveDirectionalPx(
+    activeOverride?.marginTop,
+    undefined,
+    desktopOverride?.marginTop,
+    undefined,
+    ws?.marginTop,
+    undefined
+  );
+  const mRight = resolveDirectionalPx(
+    activeOverride?.marginRight,
+    undefined,
+    desktopOverride?.marginRight,
+    undefined,
+    ws?.marginRight,
+    undefined
+  );
+  const mBottom = resolveDirectionalPx(
+    activeOverride?.marginBottom,
+    undefined,
+    desktopOverride?.marginBottom,
+    undefined,
+    ws?.marginBottom,
+    undefined
+  );
+  const mLeft = resolveDirectionalPx(
+    activeOverride?.marginLeft,
+    undefined,
+    desktopOverride?.marginLeft,
+    undefined,
+    ws?.marginLeft,
+    undefined
+  );
 
   const effectiveTextAlign =
     activeOverride?.textAlign ?? desktopOverride?.textAlign ?? ws?.textAlign;
@@ -412,21 +549,100 @@ export function buildSectionStyleDescriptor(
     outerStyle.textAlign = effectiveTextAlign;
   }
 
-  if (typeof effectivePaddingY === 'number' && effectivePaddingY > 0) {
-    outerStyle.paddingTop = `${effectivePaddingY}px`;
-    outerStyle.paddingBottom = `${effectivePaddingY}px`;
+  if (typeof pTop === 'number') outerStyle.paddingTop = `${pTop}px`;
+  if (typeof pRight === 'number') outerStyle.paddingRight = `${pRight}px`;
+  if (typeof pBottom === 'number') outerStyle.paddingBottom = `${pBottom}px`;
+  if (typeof pLeft === 'number') outerStyle.paddingLeft = `${pLeft}px`;
+
+  if (typeof mTop === 'number') outerStyle.marginTop = `${mTop}px`;
+  if (typeof mRight === 'number') outerStyle.marginRight = `${mRight}px`;
+  if (typeof mBottom === 'number') outerStyle.marginBottom = `${mBottom}px`;
+  if (typeof mLeft === 'number') outerStyle.marginLeft = `${mLeft}px`;
+
+  // Internal spacing tokens
+  if (typeof ws?.contentGap === 'number' && !Number.isNaN(ws.contentGap)) {
+    outerStyle['--block-content-gap'] = `${ws.contentGap}px`;
+    sectionDataAttrs['data-b-gap'] = '1';
+  }
+  if (typeof ws?.cardPadding === 'number' && !Number.isNaN(ws.cardPadding)) {
+    outerStyle['--block-card-padding'] = `${ws.cardPadding}px`;
+    sectionDataAttrs['data-b-cardpad'] = '1';
+  }
+  if (typeof ws?.buttonPaddingX === 'number' && !Number.isNaN(ws.buttonPaddingX)) {
+    outerStyle['--block-btn-px'] = `${ws.buttonPaddingX}px`;
+    sectionDataAttrs['data-b-btnpx'] = '1';
+  }
+  if (typeof ws?.buttonPaddingY === 'number' && !Number.isNaN(ws.buttonPaddingY)) {
+    outerStyle['--block-btn-py'] = `${ws.buttonPaddingY}px`;
+    sectionDataAttrs['data-b-btnpy'] = '1';
   }
 
-  if (typeof effectivePaddingX === 'number' && effectivePaddingX > 0) {
-    outerStyle.paddingLeft = `${effectivePaddingX}px`;
-    outerStyle.paddingRight = `${effectivePaddingX}px`;
+  // Heading Typography tokens
+  const hTypo = ws?.headingTypography;
+  if (hTypo) {
+    const hFont = sanitizeCssValue(hTypo.fontFamily);
+    if (hFont) {
+      outerStyle['--block-heading-font'] = hFont;
+      sectionDataAttrs['data-bh-font'] = '1';
+    }
+    const hSize = normalizeFontSizeCss(hTypo.fontSize);
+    if (hSize) {
+      outerStyle['--block-heading-size'] = hSize;
+      sectionDataAttrs['data-bh-size'] = '1';
+    }
+    const hWeight = sanitizeCssValue(hTypo.fontWeight);
+    if (hWeight) {
+      outerStyle['--block-heading-weight'] = hWeight;
+      sectionDataAttrs['data-bh-weight'] = '1';
+    }
+    if (typeof hTypo.lineHeight === 'number' && !Number.isNaN(hTypo.lineHeight)) {
+      outerStyle['--block-heading-lh'] = String(hTypo.lineHeight);
+      sectionDataAttrs['data-bh-lh'] = '1';
+    }
+    if (typeof hTypo.letterSpacing === 'number' && !Number.isNaN(hTypo.letterSpacing)) {
+      outerStyle['--block-heading-ls'] = `${hTypo.letterSpacing}em`;
+      sectionDataAttrs['data-bh-ls'] = '1';
+    }
+    if (hTypo.textTransform && hTypo.textTransform !== 'none') {
+      outerStyle['--block-heading-transform'] = hTypo.textTransform;
+      sectionDataAttrs['data-bh-transform'] = '1';
+    }
   }
 
-  if (typeof ws?.marginTop === 'number' && ws.marginTop > 0) {
-    outerStyle.marginTop = `${ws.marginTop}px`;
-  }
-  if (typeof ws?.marginBottom === 'number' && ws.marginBottom > 0) {
-    outerStyle.marginBottom = `${ws.marginBottom}px`;
+  // Body Typography tokens
+  const bTypo = ws?.bodyTypography;
+  if (bTypo) {
+    const bFont = sanitizeCssValue(bTypo.fontFamily);
+    if (bFont) {
+      outerStyle['--block-body-font'] = bFont;
+      sectionDataAttrs['data-bb-font'] = '1';
+    }
+    const bSize = normalizeFontSizeCss(bTypo.fontSize);
+    if (bSize) {
+      outerStyle['--block-body-size'] = bSize;
+      sectionDataAttrs['data-bb-size'] = '1';
+    }
+    const bWeight = sanitizeCssValue(bTypo.fontWeight);
+    if (bWeight) {
+      outerStyle['--block-body-weight'] = bWeight;
+      sectionDataAttrs['data-bb-weight'] = '1';
+    }
+    if (typeof bTypo.lineHeight === 'number' && !Number.isNaN(bTypo.lineHeight)) {
+      outerStyle['--block-body-lh'] = String(bTypo.lineHeight);
+      sectionDataAttrs['data-bb-lh'] = '1';
+    }
+    if (typeof bTypo.letterSpacing === 'number' && !Number.isNaN(bTypo.letterSpacing)) {
+      outerStyle['--block-body-ls'] = `${bTypo.letterSpacing}em`;
+      sectionDataAttrs['data-bb-ls'] = '1';
+    }
+    if (bTypo.textTransform && bTypo.textTransform !== 'none') {
+      outerStyle['--block-body-transform'] = bTypo.textTransform;
+      sectionDataAttrs['data-bb-transform'] = '1';
+    }
+    if (typeof bTypo.paragraphSpacing === 'number' && !Number.isNaN(bTypo.paragraphSpacing)) {
+      outerStyle['--block-paragraph-gap'] = `${bTypo.paragraphSpacing}px`;
+      sectionDataAttrs['data-bb-pgap'] = '1';
+    }
   }
 
   const effectiveColumns =
@@ -471,6 +687,7 @@ export function buildSectionStyleDescriptor(
     responsiveVisibilityClass: buildResponsiveVisibilityClasses(ws),
     activeBreakpointColumnsCss,
     responsiveMediaCss: buildResponsiveMediaQueryCss(block),
+    sectionDataAttrs,
     outerStyle,
     innerContainerClass,
     itemImageRadiusCss: buildItemImageRadiusCss(block),

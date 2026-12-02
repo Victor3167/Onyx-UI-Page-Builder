@@ -1,5 +1,11 @@
 import type { ExportGeneratorOptions } from './tsxGenerator';
 import type { BuilderBlock } from '../store/types';
+import { maskApiConnectionForPublicExport } from '../cms/apiConnectionUtils';
+import { scopeCustomCssToCanvas } from '../plugins/customCodeUtils';
+import {
+  buildGoogleFontsStylesheetUrl,
+  collectThemeGoogleFonts,
+} from '../utils/googleFontsLoader';
 
 function sanitizeBlockForHeadless(block: BuilderBlock) {
   return {
@@ -31,8 +37,14 @@ export function generateHeadlessJson({
   siteTheme,
   activeScripts,
   collections,
+  apiConnections = [],
+  customPlugins = [],
+  customCss = '',
 }: ExportGeneratorOptions): Record<string, unknown> {
   const visibleBlocks = blocks.filter((b) => !b.hidden);
+  const collectedFonts = collectThemeGoogleFonts(siteTheme, visibleBlocks);
+  const headScripts = activeScripts.filter((s) => s.placement === 'head');
+  const bodyEndScripts = activeScripts.filter((s) => s.placement === 'body-end');
 
   return {
     schemaVersion: '3.0',
@@ -51,6 +63,15 @@ export function generateHeadlessJson({
     },
     seo: page.seo,
     theme: siteTheme,
+    fonts: {
+      stylesheetUrl: buildGoogleFontsStylesheetUrl(collectedFonts),
+      imported: siteTheme.importedGoogleFonts ?? [],
+      roles: {
+        heading: siteTheme.headingFont || siteTheme.fontFamily,
+        body: siteTheme.bodyFont || siteTheme.fontFamily,
+        button: siteTheme.buttonFont || siteTheme.fontFamily,
+      },
+    },
     globals: {
       header: page.layout.showGlobalHeader && globalHeader.enabled
         ? globalHeader.props
@@ -66,6 +87,13 @@ export function generateHeadlessJson({
       slug: c.slug,
       fields: c.fields.map((f) => ({ key: f.key, type: f.type })),
     })),
+    apiConnections: apiConnections.map(maskApiConnectionForPublicExport),
+    customPlugins,
+    customCode: {
+      css: customCss ? scopeCustomCssToCanvas(customCss) : '',
+      headScripts: headScripts.map((s) => ({ id: s.id, name: s.name, code: s.code })),
+      bodyEndScripts: bodyEndScripts.map((s) => ({ id: s.id, name: s.name, code: s.code })),
+    },
     plugins: {
       scripts: activeScripts,
     },

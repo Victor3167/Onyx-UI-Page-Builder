@@ -1,5 +1,6 @@
 import type { BlockData } from 'onyx-ui-components';
 import type { PropLoaderBinding } from '../loaders/types';
+import type { ImportedGoogleFont } from '../utils/googleFontsLoader';
 
 export type StudioTheme = 'light' | 'dark';
 export type SiteThemeMode = 'light' | 'dark';
@@ -25,6 +26,10 @@ export interface SiteThemeTokens {
   primaryColor: string;
   secondaryColor: string;
   fontFamily: string;
+  headingFont?: string;
+  bodyFont?: string;
+  buttonFont?: string;
+  importedGoogleFonts?: ImportedGoogleFont[];
   buttonRadius: string;
   cardRadius: string;
   imageRadius: string;
@@ -41,6 +46,10 @@ export const DEFAULT_SITE_THEME: SiteThemeTokens = {
   primaryColor: '#16A34A',
   secondaryColor: '#065F46',
   fontFamily: 'Inter, system-ui, -apple-system, sans-serif',
+  headingFont: '',
+  bodyFont: '',
+  buttonFont: '',
+  importedGoogleFonts: [],
   buttonRadius: '10px',
   cardRadius: '16px',
   imageRadius: '12px',
@@ -78,6 +87,42 @@ export function normalizeSiteTheme(raw?: LegacySiteThemeInput | null): SiteTheme
       ? 'solid'
       : DEFAULT_SITE_THEME.backgroundType;
 
+  const sanitizeImportedFonts = (rawFonts: unknown): ImportedGoogleFont[] => {
+    if (!Array.isArray(rawFonts)) return [];
+    const cleaned: ImportedGoogleFont[] = [];
+    for (const item of rawFonts) {
+      if (typeof item !== 'object' || item === null) continue;
+      const rec = item as Record<string, unknown>;
+      if (typeof rec.family !== 'string' || !rec.family.trim()) continue;
+      const weights = Array.isArray(rec.weights)
+        ? rec.weights
+            .map((w) => Math.round(Number(w)))
+            .filter((w) => !Number.isNaN(w) && w >= 100 && w <= 900)
+        : [400, 600, 700];
+      const cat =
+        rec.category === 'sans-serif' ||
+        rec.category === 'serif' ||
+        rec.category === 'display' ||
+        rec.category === 'monospace'
+          ? rec.category
+          : undefined;
+      cleaned.push({
+        family: rec.family.trim(),
+        weights: weights.length > 0 ? weights : [400, 600, 700],
+        ...(cat ? { category: cat } : {}),
+        ...(typeof rec.sourceUrl === 'string' && rec.sourceUrl.trim()
+          ? { sourceUrl: rec.sourceUrl.trim() }
+          : {}),
+      });
+    }
+    return cleaned;
+  };
+
+  const baseFontFamily =
+    typeof raw.fontFamily === 'string' && raw.fontFamily.trim()
+      ? raw.fontFamily
+      : DEFAULT_SITE_THEME.fontFamily;
+
   return {
     mode: raw.mode === 'light' || raw.mode === 'dark' ? raw.mode : DEFAULT_SITE_THEME.mode,
     primaryColor:
@@ -88,10 +133,12 @@ export function normalizeSiteTheme(raw?: LegacySiteThemeInput | null): SiteTheme
       typeof raw.secondaryColor === 'string' && raw.secondaryColor.trim()
         ? raw.secondaryColor
         : DEFAULT_SITE_THEME.secondaryColor,
-    fontFamily:
-      typeof raw.fontFamily === 'string' && raw.fontFamily.trim()
-        ? raw.fontFamily
-        : DEFAULT_SITE_THEME.fontFamily,
+    fontFamily: baseFontFamily,
+    headingFont:
+      typeof raw.headingFont === 'string' ? raw.headingFont.trim() : '',
+    bodyFont: typeof raw.bodyFont === 'string' ? raw.bodyFont.trim() : '',
+    buttonFont: typeof raw.buttonFont === 'string' ? raw.buttonFont.trim() : '',
+    importedGoogleFonts: sanitizeImportedFonts(raw.importedGoogleFonts),
     buttonRadius:
       typeof raw.buttonRadius === 'string' && raw.buttonRadius.trim()
         ? raw.buttonRadius
@@ -136,11 +183,36 @@ export type SectionTextTone = 'auto' | 'light' | 'dark';
 export type SectionBackgroundWidth = 'contained' | 'full-bleed' | 'full-line';
 export type ResponsiveBreakpoint = 'desktop' | 'tablet' | 'mobile';
 export type SectionTextAlign = 'left' | 'center' | 'right';
+export type TextTransformValue = 'none' | 'uppercase' | 'capitalize';
+export type SectionEntranceAnimation =
+  | 'none'
+  | 'fade-in'
+  | 'slide-up'
+  | 'slide-left'
+  | 'zoom-in';
+
+export interface SectionTypographyStyle {
+  fontFamily?: string;
+  fontSize?: string;
+  fontWeight?: string;
+  lineHeight?: number;
+  letterSpacing?: number;
+  paragraphSpacing?: number;
+  textTransform?: TextTransformValue;
+}
 
 export interface ResponsiveStyleOverride {
   hidden?: boolean;
   paddingY?: number;
   paddingX?: number;
+  paddingTop?: number;
+  paddingRight?: number;
+  paddingBottom?: number;
+  paddingLeft?: number;
+  marginTop?: number;
+  marginRight?: number;
+  marginBottom?: number;
+  marginLeft?: number;
   textAlign?: SectionTextAlign;
   columns?: number;
 }
@@ -160,8 +232,23 @@ export interface BlockWrapperStyle {
   textAlign?: SectionTextAlign;
   paddingY?: number;
   paddingX?: number;
+  paddingTop?: number;
+  paddingRight?: number;
+  paddingBottom?: number;
+  paddingLeft?: number;
   marginTop?: number;
+  marginRight?: number;
   marginBottom?: number;
+  marginLeft?: number;
+  contentGap?: number;
+  cardPadding?: number;
+  buttonPaddingX?: number;
+  buttonPaddingY?: number;
+  headingTypography?: SectionTypographyStyle;
+  bodyTypography?: SectionTypographyStyle;
+  entranceAnimation?: SectionEntranceAnimation;
+  animationDurationMs?: number;
+  animationDelayMs?: number;
   maxWidth?: 'full' | '7xl' | '6xl' | '5xl';
   anchorId?: string;
   buttonRadius?: string;

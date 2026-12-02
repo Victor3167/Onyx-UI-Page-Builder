@@ -8,6 +8,7 @@ import {
   Download,
   ExternalLink,
   FileText,
+  Globe,
   History,
   Image as ImageIcon,
   Inbox,
@@ -21,6 +22,7 @@ import {
   ShieldCheck,
   Sparkles,
   Sun,
+  Type,
   Undo2,
   Zap,
 } from 'lucide-react';
@@ -82,6 +84,8 @@ export const CommandPalette = ({ onPublish }: CommandPaletteProps) => {
     setIsAuditModalOpen,
     setIsBackupModalOpen,
     setIsLeadsModalOpen,
+    setIsGoogleFontsModalOpen,
+    setIsApiConnectionsModalOpen,
     setIsJsonModalOpen,
     flushSaveNow,
     previewSource,
@@ -240,6 +244,24 @@ export const CommandPalette = ({ onPublish }: CommandPaletteProps) => {
         subtitle: 'Visualizar leads captados e exportar CSV',
         icon: Inbox,
         onExecute: () => setIsLeadsModalOpen(true),
+      },
+      {
+        id: 'tool-google-fonts',
+        group: 'Abrir Ferramentas',
+        title: 'Gerenciador de Google Fonts',
+        subtitle: 'Importar e aplicar fontes personalizadas no site',
+        keywords: 'fontes google typography tipografia font',
+        icon: Type,
+        onExecute: () => setIsGoogleFontsModalOpen(true),
+      },
+      {
+        id: 'tool-api-connections',
+        group: 'Abrir Ferramentas',
+        title: 'Central de APIs Externas',
+        subtitle: 'Configurar URL base, Auth, headers e testar JSON (mini Postman)',
+        keywords: 'api rest webhook postman auth conexoes',
+        icon: Globe,
+        onExecute: () => setIsApiConnectionsModalOpen(true),
       }
     );
 
@@ -316,6 +338,8 @@ export const CommandPalette = ({ onPublish }: CommandPaletteProps) => {
     setIsJsonModalOpen,
     setIsBackupModalOpen,
     setIsLeadsModalOpen,
+    setIsGoogleFontsModalOpen,
+    setIsApiConnectionsModalOpen,
     onPublish,
     canUndo,
     undo,

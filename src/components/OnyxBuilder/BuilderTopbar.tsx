@@ -10,6 +10,7 @@ import {
   EyeOff,
   FileText,
   FlaskConical,
+  Globe,
   History,
   Image as ImageIcon,
   Inbox,
@@ -89,6 +90,8 @@ export const BuilderTopbar = ({
     setIsAuditModalOpen,
     setIsBackupModalOpen,
     setIsLeadsModalOpen,
+    setIsApiConnectionsModalOpen,
+    apiConnections,
     leads,
     siteTheme,
     globalHeader,
@@ -509,6 +512,32 @@ export const BuilderTopbar = ({
           >
             <Puzzle className="w-3.5 h-3.5" style={{ color: 'var(--studio-accent)' }} />
             <span className="hidden 2xl:inline">Plugins</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIsApiConnectionsModalOpen(true)}
+            className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer"
+            style={{
+              backgroundColor: 'var(--studio-surface)',
+              borderColor: 'var(--studio-border)',
+              color: 'var(--studio-text-primary)',
+            }}
+            title="Central de APIs Externas"
+          >
+            <Globe className="w-3.5 h-3.5" style={{ color: 'var(--studio-accent)' }} />
+            <span className="hidden 2xl:inline">APIs</span>
+            {apiConnections.length > 0 && (
+              <span
+                className="px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none"
+                style={{
+                  backgroundColor: 'var(--studio-accent-soft)',
+                  color: 'var(--studio-accent-text)',
+                }}
+              >
+                {apiConnections.length}
+              </span>
+            )}
           </button>
 
           <button

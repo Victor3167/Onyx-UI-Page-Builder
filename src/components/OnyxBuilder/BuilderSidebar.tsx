@@ -9,11 +9,13 @@ import {
   LayoutTemplate,
   Link2,
   Paintbrush,
+  Play,
   Plus,
   RotateCcw,
   Scale,
   Sliders,
   Smartphone,
+  Sparkles,
   Tablet,
   Trash2,
   Type,
@@ -33,6 +35,7 @@ import type {
   ResponsiveStyleOverride,
   SectionBackgroundType,
   SectionBackgroundWidth,
+  SectionEntranceAnimation,
   SectionTextAlign,
   SectionTextTone,
 } from './store/types';
@@ -47,8 +50,11 @@ import type { SchemaField } from './registry/schemaTypes';
 import { SchemaFieldRenderer } from './inspector/SchemaFieldRenderer';
 import { buildRestLoaderCacheKey } from './loaders/loaderEngine';
 import { RadiusPickerControl } from './panels/RadiusPickerControl';
+import { BoxModelControl } from './panels/BoxModelControl';
+import { TypographySectionControl } from './panels/TypographySectionControl';
 import { LayoutContainerInspector } from './layout/LayoutContainerInspector';
 import { FormBuilderInspector } from './forms/FormBuilderInspector';
+import { buildAvailableFontOptions } from './utils/googleFontsLoader';
 import {
   hasBreakpointOverride,
   isBlockHiddenOnBreakpoint,
@@ -113,46 +119,17 @@ const WRAPPER_STYLE_SCHEMA: readonly SchemaField[] = [
       { label: 'Container 5XL (1024px)', value: '5xl' },
     ],
   },
-  {
-    key: 'paddingY',
-    label: 'Espaçamento Interno Vertical (px)',
-    type: 'number',
-    tab: 'style',
-    min: 0,
-    max: 160,
-    step: 4,
-    defaultValue: 0,
-  },
-  {
-    key: 'paddingX',
-    label: 'Espaçamento Interno Horizontal (px)',
-    type: 'number',
-    tab: 'style',
-    min: 0,
-    max: 96,
-    step: 4,
-    defaultValue: 0,
-  },
-  {
-    key: 'marginTop',
-    label: 'Espaço Externo Acima (px)',
-    type: 'number',
-    tab: 'style',
-    min: 0,
-    max: 160,
-    step: 4,
-    defaultValue: 0,
-  },
-  {
-    key: 'marginBottom',
-    label: 'Espaço Externo Abaixo (px)',
-    type: 'number',
-    tab: 'style',
-    min: 0,
-    max: 160,
-    step: 4,
-    defaultValue: 0,
-  },
+];
+
+const ENTRANCE_ANIMATION_OPTIONS: readonly {
+  id: SectionEntranceAnimation;
+  label: string;
+}[] = [
+  { id: 'none', label: 'Sem Animação' },
+  { id: 'fade-in', label: 'Fade In (Suave)' },
+  { id: 'slide-up', label: 'Deslizar p/ Cima' },
+  { id: 'slide-left', label: 'Deslizar da Direita' },
+  { id: 'zoom-in', label: 'Zoom In' },
 ];
 
 const BLOCK_META_SCHEMA: readonly SchemaField[] = [
@@ -716,7 +693,9 @@ export const BuilderSidebar = ({
                 const loaderBinding = selectedBlock.loaders?.[field.key];
                 const loaderStatus =
                   loaderBinding?.sourceType === 'rest-api' && ctx
-                    ? ctx.restLoaderCache[buildRestLoaderCacheKey(loaderBinding)]
+                    ? ctx.restLoaderCache[
+                        buildRestLoaderCacheKey(loaderBinding, ctx.apiConnections)
+                      ]
                     : undefined;
                 return (
                   <SchemaFieldRenderer
@@ -1444,6 +1423,18 @@ export const BuilderSidebar = ({
               </div>
             )}
 
+            {/* 2.5 Per-Section Granular Typography */}
+            {ctx && (
+              <TypographySectionControl
+                wrapperStyle={wrapperStyle}
+                availableFonts={buildAvailableFontOptions(
+                  ctx.siteTheme.importedGoogleFonts
+                )}
+                onPatch={handleWrapperStylePatch}
+                onOpenGoogleFonts={() => ctx.setIsGoogleFontsModalOpen(true)}
+              />
+            )}
+
             {/* 3. Per-Section Granular Border Radius Overrides */}
             {ctx && (
               <div
@@ -1520,18 +1511,16 @@ export const BuilderSidebar = ({
               </div>
             )}
 
-            {/* 4. Spacing & Content Width */}
+            {/* 4. Box Model (4 sides), Internal Spacing & Content Width */}
             {ctx && (
               <div
                 className="flex flex-col gap-4 pt-3 border-t"
                 style={{ borderColor: 'var(--studio-border)' }}
               >
-                <span
-                  className="text-[11px] font-semibold uppercase tracking-wider"
-                  style={{ color: 'var(--studio-accent-text)' }}
-                >
-                  Espaçamento & Largura
-                </span>
+                <BoxModelControl
+                  wrapperStyle={wrapperStyle}
+                  onPatch={handleWrapperStylePatch}
+                />
                 {WRAPPER_STYLE_SCHEMA.map((field) => (
                   <SchemaFieldRenderer
                     key={field.key}
@@ -1547,6 +1536,133 @@ export const BuilderSidebar = ({
                     }
                   />
                 ))}
+              </div>
+            )}
+
+            {/* 5. Section Entrance Animation */}
+            {ctx && (
+              <div
+                className="flex flex-col gap-3 pt-3 border-t"
+                style={{ borderColor: 'var(--studio-border)' }}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span
+                    className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider"
+                    style={{ color: 'var(--studio-accent-text)' }}
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>Animação de Entrada</span>
+                  </span>
+                  {(wrapperStyle.entranceAnimation ?? 'none') !== 'none' && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        ctx.triggerSectionAnimationPreview(selectedBlock.id)
+                      }
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] font-semibold cursor-pointer transition-colors"
+                      style={{
+                        backgroundColor: 'var(--studio-accent-soft)',
+                        borderColor: 'var(--studio-accent)',
+                        color: 'var(--studio-accent-text)',
+                      }}
+                    >
+                      <Play className="w-2.5 h-2.5" />
+                      <span>Testar Animação</span>
+                    </button>
+                  )}
+                </div>
+
+                <select
+                  value={wrapperStyle.entranceAnimation ?? 'none'}
+                  onChange={(e) =>
+                    handleWrapperStylePatch(
+                      {
+                        entranceAnimation: e.target
+                          .value as SectionEntranceAnimation,
+                      },
+                      'entranceAnimation'
+                    )
+                  }
+                  className="w-full px-2.5 py-1.5 rounded-lg border text-xs cursor-pointer focus:outline-none"
+                  style={{
+                    backgroundColor: 'var(--studio-surface)',
+                    borderColor: 'var(--studio-border)',
+                    color: 'var(--studio-text-primary)',
+                  }}
+                >
+                  {ENTRANCE_ANIMATION_OPTIONS.map((opt) => (
+                    <option key={opt.id} value={opt.id}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+
+                {(wrapperStyle.entranceAnimation ?? 'none') !== 'none' && (
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="flex flex-col gap-1">
+                      <label
+                        className="text-[10px] font-medium"
+                        style={{ color: 'var(--studio-text-secondary)' }}
+                      >
+                        Duração (ms)
+                      </label>
+                      <input
+                        type="number"
+                        min={150}
+                        max={2500}
+                        step={50}
+                        value={wrapperStyle.animationDurationMs ?? 500}
+                        onChange={(e) =>
+                          handleWrapperStylePatch(
+                            {
+                              animationDurationMs: Math.max(
+                                100,
+                                Number(e.target.value) || 500
+                              ),
+                            },
+                            'animDuration'
+                          )
+                        }
+                        className="px-2 py-1 rounded-lg border text-xs font-mono"
+                        style={{
+                          backgroundColor: 'var(--studio-surface)',
+                          borderColor: 'var(--studio-border)',
+                        }}
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <label
+                        className="text-[10px] font-medium"
+                        style={{ color: 'var(--studio-text-secondary)' }}
+                      >
+                        Atraso (ms)
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={2000}
+                        step={50}
+                        value={wrapperStyle.animationDelayMs ?? 0}
+                        onChange={(e) =>
+                          handleWrapperStylePatch(
+                            {
+                              animationDelayMs: Math.max(
+                                0,
+                                Number(e.target.value) || 0
+                              ),
+                            },
+                            'animDelay'
+                          )
+                        }
+                        className="px-2 py-1 rounded-lg border text-xs font-mono"
+                        style={{
+                          backgroundColor: 'var(--studio-surface)',
+                          borderColor: 'var(--studio-border)',
+                        }}
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </>

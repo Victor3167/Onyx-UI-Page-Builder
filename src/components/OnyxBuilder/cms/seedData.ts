@@ -740,6 +740,8 @@ export function createSeedCmsProject(
       },
     ],
     leads: [],
+    apiConnections: [],
+    customPlugins: [],
     enabledPluginIds: ['saas-blocks-pack'],
     pluginSettings: {
       'whatsapp-widget': {

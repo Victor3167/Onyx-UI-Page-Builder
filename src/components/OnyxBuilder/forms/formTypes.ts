@@ -26,6 +26,8 @@ export interface FormBuilderConfig {
   submitLabel: string;
   successMessage: string;
   webhookUrl: string;
+  apiConnectionId?: string;
+  apiEndpointPath?: string;
   saveToCms: boolean;
   fields: FormFieldConfig[];
 }
@@ -242,6 +244,12 @@ export function normalizeFormBuilderProps(
         ? rec.successMessage
         : defaults.successMessage,
     webhookUrl: typeof rec.webhookUrl === 'string' ? rec.webhookUrl.trim() : '',
+    apiConnectionId:
+      typeof rec.apiConnectionId === 'string' && rec.apiConnectionId.trim()
+        ? rec.apiConnectionId.trim()
+        : undefined,
+    apiEndpointPath:
+      typeof rec.apiEndpointPath === 'string' ? rec.apiEndpointPath.trim() : '',
     saveToCms: typeof rec.saveToCms === 'boolean' ? rec.saveToCms : true,
     fields,
   };

@@ -525,9 +525,14 @@ export const SchemaFieldRenderer = ({
         field={field}
         binding={loaderBinding}
         collections={ctx.collections}
+        apiConnections={ctx.apiConnections}
         restStatus={loaderStatus}
         onSave={onChangeLoader}
         onRefreshRest={onRefreshLoader ? () => onRefreshLoader() : undefined}
+        onOpenApiConnections={() => {
+          setIsLoaderOpen(false);
+          ctx.setIsApiConnectionsModalOpen(true);
+        }}
         onClose={() => setIsLoaderOpen(false)}
       />
     ) : null;
@@ -547,6 +552,12 @@ export const SchemaFieldRenderer = ({
             Dinâmico via{' '}
             {loaderBinding.sourceType === 'collection'
               ? `Coleção ${loaderCollectionName}`
+              : loaderBinding.apiConnectionId
+              ? `${
+                  ctx?.apiConnections.find(
+                    (c) => c.id === loaderBinding.apiConnectionId
+                  )?.name ?? 'API Salva'
+                }${loaderBinding.relativePath ? ` (${loaderBinding.relativePath})` : ''}`
               : loaderBinding.endpointUrl}
             {' · '}valor abaixo atua como fallback
           </span>

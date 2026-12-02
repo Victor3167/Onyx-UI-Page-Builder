@@ -1,9 +1,14 @@
 import type {
+  ApiConnection,
   CmsCollection,
   CmsCollectionItem,
   CmsPage,
+  CustomPluginDefinition,
   GlobalLayoutSlot,
 } from '../cms/types';
+import { joinBaseAndPath } from '../cms/apiConnectionUtils';
+import { scopeCustomCssToCanvas } from '../plugins/customCodeUtils';
+import { interpolateCustomPluginHtml } from '../plugins/customPluginEngine';
 import {
   normalizeGlobalHeaderProps,
   type EditableHeaderConfig,
@@ -26,6 +31,11 @@ import {
   buildSectionStyleDescriptor,
   buildSiteThemeCssVars,
 } from '../utils/sectionStyling';
+import { getAnimationVariants } from '../AnimatedSectionWrapper';
+import {
+  buildGoogleFontsStylesheetUrl,
+  collectThemeGoogleFonts,
+} from '../utils/googleFontsLoader';
 
 export interface ActivePluginScriptExport {
   pluginId: string;
@@ -44,6 +54,9 @@ export interface ExportGeneratorOptions {
   activeScripts: ActivePluginScriptExport[];
   collections: CmsCollection[];
   collectionItems: CmsCollectionItem[];
+  apiConnections?: readonly ApiConnection[];
+  customPlugins?: readonly CustomPluginDefinition[];
+  customCss?: string;
 }
 
 const CORE_ONYX_COMPONENT_MAP: Record<string, string> = {
@@ -437,6 +450,11 @@ function serializeSectionStyleAttrs(block: BuilderBlock): {
   if (desc.hasCustomIconBgColor) {
     attrParts.push('data-custom-icon-bg="true"');
   }
+  for (const [dataKey, dataVal] of Object.entries(desc.sectionDataAttrs)) {
+    if (dataVal !== undefined) {
+      attrParts.push(`${dataKey}=${JSON.stringify(dataVal)}`);
+    }
+  }
 
   const styleEntries = Object.entries(desc.outerStyle).filter(
     ([, val]) => val !== undefined && val !== ''
@@ -465,16 +483,34 @@ function serializeSectionStyleAttrs(block: BuilderBlock): {
 
 function wrapSectionJsx(block: BuilderBlock, innerJsx: string, loaderComment: string): string {
   const meta = serializeSectionStyleAttrs(block);
-  return `${loaderComment}      <div className=${JSON.stringify(meta.outerClass)}>
-        <div ${meta.attrs}>
+  const animSpec = getAnimationVariants(block.wrapperStyle?.entranceAnimation);
+  const sectionDiv = `        <div ${meta.attrs}>
 ${meta.scopedStyleTag}          <div className=${JSON.stringify(meta.innerWrapClass)}>
 ${innerJsx
   .split('\n')
   .map((line) => `            ${line}`)
   .join('\n')}
           </div>
-        </div>
+        </div>`;
+
+  if (!animSpec) {
+    return `${loaderComment}      <div className=${JSON.stringify(meta.outerClass)}>
+${sectionDiv}
       </div>`;
+  }
+
+  const dur = Math.max(0.1, Math.min(3, (block.wrapperStyle?.animationDurationMs ?? 500) / 1000));
+  const delay = Math.max(0, Math.min(3, (block.wrapperStyle?.animationDelayMs ?? 0) / 1000));
+  return `${loaderComment}      <motion.div
+        className=${JSON.stringify(meta.outerClass)}
+        style={{ overflowX: 'clip' }}
+        initial={${JSON.stringify(animSpec.initial)}}
+        whileInView={${JSON.stringify(animSpec.visible)}}
+        viewport={{ once: true, amount: 0.15 }}
+        transition={{ duration: ${dur}, delay: ${delay}, ease: 'easeOut' }}
+      >
+${sectionDiv}
+      </motion.div>`;
 }
 
 function renderLocalSiteHeaderComponent(
@@ -631,6 +667,135 @@ function SiteFooter() {
 `;
 }
 
+function renderMapEmbedTsx(props: Record<string, unknown>): string {
+  const title = String(props.title ?? 'Onde estamos');
+  const address = String(
+    props.addressOrCoords ?? 'Av. Paulista, 1578 - São Paulo, SP'
+  ).trim();
+  const heightPx = Math.max(200, Math.min(800, Number(props.heightPx ?? 380)));
+  const zoom = Math.max(1, Math.min(20, Math.round(Number(props.zoom ?? 15))));
+  const encodedQuery = encodeURIComponent(address || 'São Paulo, Brasil');
+  const embedSrc = `https://maps.google.com/maps?q=${encodedQuery}&z=${zoom}&output=embed`;
+  const externalHref = `https://www.google.com/maps/search/?api=1&query=${encodedQuery}`;
+  const showOpenButton = props.showOpenButton !== false;
+  const openButtonLabel = String(
+    props.openButtonLabel ?? 'Abrir no Google Maps'
+  );
+
+  return `<section className="w-full py-6 flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          ${title ? `<h3 className="text-xl font-bold">${title}</h3>` : '<span />'}
+          ${
+            showOpenButton
+              ? `<a href=${JSON.stringify(externalHref)} target="_blank" rel="noopener noreferrer" data-cta="true" className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-white" style={{ backgroundColor: 'var(--site-primary, #16A34A)' }}>${openButtonLabel}</a>`
+              : ''
+          }
+        </div>
+        <div className="w-full overflow-hidden border border-white/10 shadow-md" style={{ height: '${heightPx}px', borderRadius: ${JSON.stringify(
+    typeof props.borderRadius === 'string' && props.borderRadius
+      ? props.borderRadius
+      : 'var(--site-radius-image, 14px)'
+  )} }}>
+          <iframe title=${JSON.stringify(title || 'Mapa de localização')} src=${JSON.stringify(
+    embedSrc
+  )} className="w-full h-full border-0" loading="lazy" referrerPolicy="no-referrer-when-downgrade" />
+        </div>
+      </section>`;
+}
+
+function renderCustomPluginBlockTsx(
+  def: CustomPluginDefinition,
+  props: Record<string, unknown>
+): string {
+  const defaultPropsObj: Record<string, unknown> = {};
+  for (const f of def.fields ?? []) {
+    defaultPropsObj[f.key] = f.defaultValue ?? '';
+  }
+  const html = interpolateCustomPluginHtml(def.htmlTemplate, {
+    ...defaultPropsObj,
+    ...props,
+  });
+  const scopeAttr = `custom-blk-${def.id.replace(/[^a-zA-Z0-9_-]/g, '')}`;
+  const scopedCss = def.cssTemplate.trim()
+    ? scopeCustomCssToCanvas(
+        def.cssTemplate,
+        `[data-custom-plugin-block="${scopeAttr}"]`
+      )
+    : '';
+  return `<div data-custom-plugin-block=${JSON.stringify(scopeAttr)} className="w-full">
+        ${scopedCss ? `<style>{${JSON.stringify(scopedCss)}}</style>\n        ` : ''}<div dangerouslySetInnerHTML={{ __html: ${JSON.stringify(
+    html
+  )} }} />
+      </div>`;
+}
+
+function buildSafeApiConnectionsComment(
+  blocks: readonly BuilderBlock[],
+  apiConnections: readonly ApiConnection[]
+): string {
+  const referencedIds = new Set<string>();
+  const endpointsSummary: string[] = [];
+
+  for (const blk of blocks) {
+    if (blk.loaders) {
+      for (const binding of Object.values(blk.loaders)) {
+        if (binding.sourceType === 'rest-api' && binding.apiConnectionId) {
+          referencedIds.add(binding.apiConnectionId);
+          const conn = apiConnections.find((c) => c.id === binding.apiConnectionId);
+          if (conn) {
+            endpointsSummary.push(
+              `//   - Loader (${blk.type}): GET ${joinBaseAndPath(
+                conn.baseUrl,
+                binding.relativePath
+              )}`
+            );
+          }
+        }
+      }
+    }
+    if (
+      blk.type === 'FormBuilder' &&
+      typeof blk.props.apiConnectionId === 'string' &&
+      blk.props.apiConnectionId
+    ) {
+      referencedIds.add(blk.props.apiConnectionId);
+      const conn = apiConnections.find((c) => c.id === blk.props.apiConnectionId);
+      if (conn) {
+        endpointsSummary.push(
+          `//   - FormBuilder (${String(blk.props.formName ?? 'Form')}): POST ${joinBaseAndPath(
+            conn.baseUrl,
+            typeof blk.props.apiEndpointPath === 'string'
+              ? blk.props.apiEndpointPath
+              : ''
+          )}`
+        );
+      }
+    }
+  }
+
+  if (referencedIds.size === 0) return '';
+  const connDocs = Array.from(referencedIds)
+    .map((id) => apiConnections.find((c) => c.id === id))
+    .filter((c): c is ApiConnection => Boolean(c))
+    .map((conn) => {
+      const authDesc =
+        conn.authType === 'bearer'
+          ? `Authorization: Bearer \${import.meta.env.VITE_API_KEY}`
+          : conn.authType === 'api-key-header'
+          ? `${conn.authHeaderName || 'X-API-Key'}: \${import.meta.env.VITE_API_KEY}`
+          : conn.authType === 'api-key-query'
+          ? `?${conn.authQueryParamName || 'api_key'}=\${import.meta.env.VITE_API_KEY}`
+          : conn.authType === 'basic'
+          ? `Authorization: Basic \${import.meta.env.VITE_API_KEY}`
+          : 'none';
+      return `//   * ${conn.name} (${conn.baseUrl}) | Auth: ${conn.authType} (${authDesc})`;
+    });
+
+  return `\n// Conexões de API Externas referenciadas (segredos protegidos via env vars):\n${connDocs.join(
+    '\n'
+  )}\n${endpointsSummary.join('\n')}\n`;
+}
+
 export function generateCleanTsxCode({
   page,
   blocks,
@@ -640,6 +805,9 @@ export function generateCleanTsxCode({
   activeScripts,
   collections,
   collectionItems,
+  apiConnections = [],
+  customPlugins = [],
+  customCss = '',
 }: ExportGeneratorOptions): string {
   const visibleBlocks = blocks.filter((b) => !b.hidden);
   const onyxImports = new Set<string>();
@@ -726,13 +894,20 @@ export function generateCleanTsxCode({
           loaderComment
         )
       );
+    } else if (block.type === 'MapEmbed') {
+      jsxSections.push(
+        wrapSectionJsx(block, renderMapEmbedTsx(block.props).trim(), loaderComment)
+      );
     } else {
+      const customDef = customPlugins.find((cp) => cp.blockType === block.type);
       jsxSections.push(
         wrapSectionJsx(
           block,
-          `{/* Bloco customizado de plugin: ${block.type} */}\n<section data-block-type=${JSON.stringify(
-            block.type
-          )} className="w-full py-8" />`,
+          customDef
+            ? renderCustomPluginBlockTsx(customDef, block.props).trim()
+            : `{/* Bloco customizado de plugin: ${block.type} */}\n<section data-block-type=${JSON.stringify(
+                block.type
+              )} className="w-full py-8" />`,
           loaderComment
         )
       );
@@ -778,9 +953,34 @@ export function generateCleanTsxCode({
   const siteVars = buildSiteThemeCssVars(siteTheme) as Record<string, string>;
   const hasCustomPageBg =
     siteTheme.backgroundType === 'solid' || siteTheme.backgroundType === 'gradient';
+  const usesMotion = visibleBlocks.some((b) =>
+    Boolean(getAnimationVariants(b.wrapperStyle?.entranceAnimation))
+  );
+  const motionImportLine = usesMotion
+    ? `import { motion } from 'framer-motion';\n`
+    : '';
+  const googleFontsUrl = buildGoogleFontsStylesheetUrl(
+    collectThemeGoogleFonts(siteTheme, visibleBlocks)
+  );
+  const googleFontsComment = googleFontsUrl
+    ? `\n// Google Fonts (inclua no <head> do seu layout/HTML):\n// <link rel="preconnect" href="https://fonts.googleapis.com" />\n// <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />\n// <link rel="stylesheet" href=${JSON.stringify(
+        googleFontsUrl
+      )} />\n`
+    : '';
+
+  const apiDocsComment = buildSafeApiConnectionsComment(
+    visibleBlocks,
+    apiConnections
+  );
+  const scopedCustomCss = customCss.trim()
+    ? scopeCustomCssToCanvas(customCss)
+    : '';
+  const customCssStyleBlock = scopedCustomCss
+    ? `\n      <style>{${JSON.stringify(scopedCustomCss)}}</style>`
+    : '';
 
   return `import React from 'react';
-${onyxImportLine}${lucideImportLine}
+${motionImportLine}${onyxImportLine}${lucideImportLine}${googleFontsComment}${apiDocsComment}
 export const metadata = {
   title: ${JSON.stringify(page.seo.metaTitle || page.title)},
   description: ${JSON.stringify(page.seo.metaDescription)},
@@ -798,7 +998,10 @@ export default function ${componentName}() {
       }style={{
         ['--site-primary' as string]: ${JSON.stringify(siteTheme.primaryColor)},
         ['--site-secondary' as string]: ${JSON.stringify(siteTheme.secondaryColor)},
-        ['--site-font-family' as string]: ${JSON.stringify(siteTheme.fontFamily)},
+        ['--site-font-family' as string]: ${JSON.stringify(siteVars['--site-font-family'])},
+        ['--site-heading-font' as string]: ${JSON.stringify(siteVars['--site-heading-font'])},
+        ['--site-body-font' as string]: ${JSON.stringify(siteVars['--site-body-font'])},
+        ['--site-button-font' as string]: ${JSON.stringify(siteVars['--site-button-font'])},
         ['--site-radius-button' as string]: ${JSON.stringify(siteTheme.buttonRadius)},
         ['--site-radius-card' as string]: ${JSON.stringify(siteTheme.cardRadius)},
         ['--site-radius-image' as string]: ${JSON.stringify(siteTheme.imageRadius)},
@@ -810,14 +1013,14 @@ export default function ${componentName}() {
             ? `\n        backgroundColor: ${JSON.stringify(siteVars['--site-bg'])},\n        backgroundImage: ${JSON.stringify(siteVars['--site-bg-image'])},`
             : ''
         }
-        fontFamily: ${JSON.stringify(siteTheme.fontFamily)},
+        fontFamily: ${JSON.stringify(siteVars['--site-body-font'])},
       }}
       className=${JSON.stringify(
         siteTheme.mode === 'light'
           ? 'onyx-page-canvas min-h-screen bg-white text-zinc-900'
           : 'onyx-page-canvas min-h-screen bg-zinc-950 text-zinc-100'
       )}
-    >
+    >${customCssStyleBlock}
 ${headerJsx}      <main className="w-full py-0 flex flex-col gap-0">
 ${jsxSections.join('\n\n')}
       </main>${footerJsx}${bodyScriptsComment}

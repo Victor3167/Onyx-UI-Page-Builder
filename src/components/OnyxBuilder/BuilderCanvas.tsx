@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { BlockData } from 'onyx-ui-components';
 import {
   Database,
@@ -10,6 +11,12 @@ import {
 } from 'lucide-react';
 import { Reorder, useDragControls } from 'framer-motion';
 import { EditableBlockWrapper } from './EditableBlockWrapper';
+import { AnimatedSectionWrapper } from './AnimatedSectionWrapper';
+import {
+  BlockContextMenu,
+  type BlockContextMenuState,
+} from './BlockContextMenu';
+import { getBlockSchema } from './registry/blockRegistry';
 import { useOptionalBuilder } from './store/BuilderContext';
 import {
   DEFAULT_SITE_THEME,
@@ -29,6 +36,7 @@ import {
   isBlockHiddenOnBreakpoint,
   resolveViewportBreakpoint,
 } from './utils/sectionStyling';
+import { scopeCustomCssToCanvas } from './plugins/customCodeUtils';
 import {
   collectSearchableCatalogItems,
   getBlockSemanticClass,
@@ -129,6 +137,12 @@ interface ReorderableBlockProps {
   onSelectVariant?: (id: string, variantId: string) => void;
   onInlineUpdateProps?: (id: string, nextProps: Record<string, unknown>) => void;
   onInlineFallback?: (id: string, fieldKey: string) => void;
+  hasCopiedStyle?: boolean;
+  onCopyStyle?: (id: string) => void;
+  onPasteStyle?: (id: string) => void;
+  onOpenContextMenu?: (block: BuilderBlock, index: number, x: number, y: number) => void;
+  replayNonce?: number;
+  dragControls?: never;
 }
 
 const ReorderableBlock = ({
@@ -153,6 +167,11 @@ const ReorderableBlock = ({
   onSelectVariant,
   onInlineUpdateProps,
   onInlineFallback,
+  hasCopiedStyle,
+  onCopyStyle,
+  onPasteStyle,
+  onOpenContextMenu,
+  replayNonce = 0,
 }: ReorderableBlockProps) => {
   const dragControls = useDragControls();
   const semanticClass = getBlockSemanticClass(block.type);
@@ -194,7 +213,15 @@ const ReorderableBlock = ({
       {block.hidden ? (
         <div
           data-block-id={block.id}
+          data-builder-ui="true"
           onClick={() => onSelectBlock(block.id)}
+          onContextMenu={(e) => {
+            if (!onOpenContextMenu) return;
+            e.preventDefault();
+            e.stopPropagation();
+            onSelectBlock(block.id);
+            onOpenContextMenu(block, index, e.clientX, e.clientY);
+          }}
           className="w-full px-4 py-2.5 rounded-xl border border-dashed flex items-center justify-between text-xs cursor-pointer transition-colors"
           style={{
             backgroundColor: 'var(--studio-surface-subtle)',
@@ -247,56 +274,74 @@ const ReorderableBlock = ({
           onSelectVariant={onSelectVariant}
           onInlineUpdateProps={onInlineUpdateProps}
           onInlineFallback={onInlineFallback}
+          hasCopiedStyle={hasCopiedStyle}
+          onCopyStyle={onCopyStyle}
+          onPasteStyle={onPasteStyle}
+          onOpenContextMenu={
+            onOpenContextMenu
+              ? (_id, x, y) => onOpenContextMenu(block, index, x, y)
+              : undefined
+          }
           dragControls={dragControls}
         >
-          <div
-            id={block.wrapperStyle?.anchorId || undefined}
-            data-block-id={block.id}
-            data-custom-bg={desc.hasCustomBg ? 'true' : undefined}
-            data-custom-bg-type={desc.hasCustomBg ? desc.backgroundType : undefined}
-            data-section-tone={desc.resolvedTone}
-            data-custom-text-color={desc.hasCustomTextColor ? 'true' : undefined}
-            data-custom-subtext-color={desc.hasCustomSubtextColor ? 'true' : undefined}
-            data-custom-icon-color={desc.hasCustomIconColor ? 'true' : undefined}
-            data-custom-icon-bg={desc.hasCustomIconBgColor ? 'true' : undefined}
-            className={`onyx-block-scope w-full transition-all ${
-              desc.isHiddenOnBreakpoint ? 'opacity-45' : ''
-            } ${
-              isFullLine
-                ? 'onyx-section-full-line'
-                : isEdgeToEdge
-                ? 'onyx-section-full-bleed'
-                : 'rounded-xl'
-            } ${semanticClass}`}
-            style={desc.outerStyle as React.CSSProperties}
+          <AnimatedSectionWrapper
+            isPreviewMode={false}
+            animation={block.wrapperStyle?.entranceAnimation}
+            durationMs={block.wrapperStyle?.animationDurationMs}
+            delayMs={block.wrapperStyle?.animationDelayMs}
+            replayNonce={replayNonce}
           >
-            {desc.isHiddenOnBreakpoint && (
-              <div
-                data-inline-ignore="true"
-                className="mb-2 px-3 py-1.5 rounded-lg border border-dashed border-amber-500/60 bg-amber-500/10 flex items-center justify-between gap-2 text-[11px] font-medium"
-              >
-                <span className="text-amber-600">
-                  Oculto no {breakpointLabel} (visível em outros dispositivos)
-                </span>
-                {onShowOnBreakpoint && (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onShowOnBreakpoint(block.id, block.wrapperStyle);
-                    }}
-                    className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-700 hover:bg-amber-500/30 font-semibold cursor-pointer"
-                  >
-                    Exibir no {breakpointLabel}
-                  </button>
-                )}
+            <div
+              id={block.wrapperStyle?.anchorId || undefined}
+              data-block-id={block.id}
+              data-custom-bg={desc.hasCustomBg ? 'true' : undefined}
+              data-custom-bg-type={desc.hasCustomBg ? desc.backgroundType : undefined}
+              data-section-tone={desc.resolvedTone}
+              data-custom-text-color={desc.hasCustomTextColor ? 'true' : undefined}
+              data-custom-subtext-color={desc.hasCustomSubtextColor ? 'true' : undefined}
+              data-custom-icon-color={desc.hasCustomIconColor ? 'true' : undefined}
+              data-custom-icon-bg={desc.hasCustomIconBgColor ? 'true' : undefined}
+              {...desc.sectionDataAttrs}
+              className={`onyx-block-scope w-full transition-all ${
+                desc.isHiddenOnBreakpoint ? 'opacity-45' : ''
+              } ${
+                isFullLine
+                  ? 'onyx-section-full-line'
+                  : isEdgeToEdge
+                  ? 'onyx-section-full-bleed'
+                  : 'rounded-xl'
+              } ${semanticClass}`}
+              style={desc.outerStyle as React.CSSProperties}
+            >
+              {desc.isHiddenOnBreakpoint && (
+                <div
+                  data-inline-ignore="true"
+                  data-builder-ui="true"
+                  className="mb-2 px-3 py-1.5 rounded-lg border border-dashed border-amber-500/60 bg-amber-500/10 flex items-center justify-between gap-2 text-[11px] font-medium"
+                >
+                  <span className="text-amber-600">
+                    Oculto no {breakpointLabel} (visível em outros dispositivos)
+                  </span>
+                  {onShowOnBreakpoint && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onShowOnBreakpoint(block.id, block.wrapperStyle);
+                      }}
+                      className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-700 hover:bg-amber-500/30 font-semibold cursor-pointer"
+                    >
+                      Exibir no {breakpointLabel}
+                    </button>
+                  )}
+                </div>
+              )}
+              {scopedCss && <style>{scopedCss}</style>}
+              <div className={desc.innerContainerClass}>
+                {renderOnyxBlockComponent(block, cmsRenderCtx)}
               </div>
-            )}
-            {scopedCss && <style>{scopedCss}</style>}
-            <div className={desc.innerContainerClass}>
-              {renderOnyxBlockComponent(block, cmsRenderCtx)}
             </div>
-          </div>
+          </AnimatedSectionWrapper>
         </EditableBlockWrapper>
       )}
 
@@ -440,6 +485,9 @@ export const BuilderCanvas = ({
   const [containerWidth, setContainerWidth] = useState<number>(1280);
   const [sheetHeight, setSheetHeight] = useState<number>(0);
   const [isDragOver, setIsDragOver] = useState(false);
+  const [contextMenu, setContextMenu] = useState<BlockContextMenuState | null>(
+    null
+  );
 
   const activePage = ctx?.activePage;
   const isPreviewMode = ctx ? ctx.isPreviewMode : false;
@@ -507,6 +555,8 @@ export const BuilderCanvas = ({
         isPreviewMode,
         onNavigatePreview: ctx.navigatePreviewToSlug,
         restLoaderCache: ctx.restLoaderCache,
+        apiConnections: ctx.apiConnections,
+        enabledPluginIds: ctx.enabledPluginIds,
         previewVariantMode: ctx.previewVariantMode,
         previewWeightedSeed: ctx.previewWeightedSeed,
         activeBreakpoint,
@@ -766,6 +816,48 @@ export const BuilderCanvas = ({
               siteTheme.mode === 'light' ? '#E5E7EB' : 'rgba(255,255,255,0.08)',
           }}
         >
+          {/* Scoped Custom Global CSS (CSS only, never executes JS in Studio) */}
+          {ctx &&
+            ctx.enabledPluginIds.includes('custom-code') &&
+            Boolean(ctx.pluginSettings['custom-code']?.customCss) && (
+              <style id="onyx-custom-global-css">
+                {scopeCustomCssToCanvas(
+                  String(ctx.pluginSettings['custom-code']?.customCss ?? '')
+                )}
+              </style>
+            )}
+
+          {/* Top-bar Plugin Widgets (e.g. Announcement Bar) */}
+          {ctx &&
+            registeredPlugins
+              .filter((p) => ctx.enabledPluginIds.includes(p.id))
+              .flatMap((plugin) =>
+                (plugin.scripts ?? [])
+                  .filter(
+                    (script) =>
+                      script.placement === 'top-bar' &&
+                      Boolean(script.renderWidget)
+                  )
+                  .map((script) => {
+                    const settings = {
+                      ...plugin.defaultSettings,
+                      ...ctx.pluginSettings[plugin.id],
+                    };
+                    return (
+                      <React.Fragment key={`topbar-${plugin.id}-${script.id}`}>
+                        {script.renderWidget?.({
+                          isPreviewMode,
+                          siteThemeMode: siteTheme.mode,
+                          settings,
+                          pages: ctx.pages,
+                          onNavigate: (href) => ctx.navigatePreviewToSlug(href),
+                          forceOpenNonce: ctx.pluginTestNonceMap[plugin.id] ?? 0,
+                        })}
+                      </React.Fragment>
+                    );
+                  })
+              )}
+
           {/* Global Header Slot */}
           {showHeader && ctx && (
             <GlobalSlotCanvasWrapper
@@ -920,6 +1012,33 @@ export const BuilderCanvas = ({
                       onInlineFallback={(id, fieldKey) =>
                         ctx?.requestFocusField(id, fieldKey)
                       }
+                      hasCopiedStyle={Boolean(ctx?.copiedWrapperStyle)}
+                      onCopyStyle={
+                        ctx ? (id) => ctx.copyBlockStyle(id) : undefined
+                      }
+                      onPasteStyle={
+                        ctx ? (id) => ctx.pasteBlockStyle(id) : undefined
+                      }
+                      replayNonce={ctx?.animationReplayMap[block.id] ?? 0}
+                      onOpenContextMenu={
+                        ctx
+                          ? (blk, idx, x, y) => {
+                              const schema = getBlockSchema(blk.type);
+                              setContextMenu({
+                                blockId: blk.id,
+                                blockLabel:
+                                  blk.customLabel || schema.label || blk.type,
+                                isHidden: Boolean(blk.hidden),
+                                hasVariants:
+                                  Boolean(blk.variants && blk.variants.length > 0),
+                                canMoveUp: idx > 0,
+                                canMoveDown: idx < blocks.length - 1,
+                                x,
+                                y,
+                              });
+                            }
+                          : undefined
+                      }
                     />
                   ))}
                 </Reorder.Group>
@@ -979,30 +1098,6 @@ export const BuilderCanvas = ({
             </GlobalSlotCanvasWrapper>
           )}
 
-          {/* Active Plugin Visual Widgets (e.g. WhatsApp Floating Button; tracking scripts never execute here) */}
-          {ctx &&
-            registeredPlugins
-              .filter((p) => ctx.enabledPluginIds.includes(p.id))
-              .flatMap((plugin) =>
-                (plugin.scripts ?? [])
-                  .filter((script) => Boolean(script.renderWidget))
-                  .map((script) => {
-                    const settings = {
-                      ...plugin.defaultSettings,
-                      ...ctx.pluginSettings[plugin.id],
-                    };
-                    return (
-                      <React.Fragment key={`${plugin.id}-${script.id}`}>
-                        {script.renderWidget?.({
-                          isPreviewMode,
-                          siteThemeMode: siteTheme.mode,
-                          settings,
-                        })}
-                      </React.Fragment>
-                    );
-                  })
-              )}
-
           {isPreviewMode && (
             <>
               <CartDrawer
@@ -1024,26 +1119,149 @@ export const BuilderCanvas = ({
     </>
   );
 
+  const floatingPluginWidgets = ctx
+    ? registeredPlugins
+        .filter((p) => ctx.enabledPluginIds.includes(p.id))
+        .flatMap((plugin) =>
+          (plugin.scripts ?? [])
+            .filter(
+              (script) =>
+                script.placement === 'body-end' &&
+                Boolean(script.renderWidget)
+            )
+            .map((script) => {
+              const settings = {
+                ...plugin.defaultSettings,
+                ...ctx.pluginSettings[plugin.id],
+              };
+              return (
+                <React.Fragment key={`${plugin.id}-${script.id}`}>
+                  {script.renderWidget?.({
+                    isPreviewMode,
+                    siteThemeMode: siteTheme.mode,
+                    settings,
+                    placementMode: isPreviewMode
+                      ? 'viewport-fixed'
+                      : 'canvas-overlay',
+                    pages: ctx.pages,
+                    onNavigate: (href) => ctx.navigatePreviewToSlug(href),
+                    forceOpenNonce: ctx.pluginTestNonceMap[plugin.id] ?? 0,
+                  })}
+                </React.Fragment>
+              );
+            })
+        )
+    : [];
+
+  const overlayPluginWidgets = ctx
+    ? registeredPlugins
+        .filter((p) => ctx.enabledPluginIds.includes(p.id))
+        .flatMap((plugin) =>
+          (plugin.scripts ?? [])
+            .filter(
+              (script) =>
+                script.placement === 'overlay' &&
+                Boolean(script.renderWidget)
+            )
+            .map((script) => {
+              const settings = {
+                ...plugin.defaultSettings,
+                ...ctx.pluginSettings[plugin.id],
+              };
+              return (
+                <React.Fragment key={`overlay-${plugin.id}-${script.id}`}>
+                  {script.renderWidget?.({
+                    isPreviewMode,
+                    siteThemeMode: siteTheme.mode,
+                    settings,
+                    pages: ctx.pages,
+                    onNavigate: (href) => ctx.navigatePreviewToSlug(href),
+                    forceOpenNonce: ctx.pluginTestNonceMap[plugin.id] ?? 0,
+                    onCaptureLead: isPreviewMode
+                      ? async (payload) => {
+                          await ctx.addLead({
+                            formName: payload.formName,
+                            sourcePageSlug: activePage?.slug ?? '/',
+                            sourcePageTitle: activePage?.title ?? 'Página',
+                            fields: payload.fields,
+                            webhookStatus: payload.webhookStatus,
+                          });
+                        }
+                      : undefined,
+                  })}
+                </React.Fragment>
+              );
+            })
+        )
+    : [];
+
   return (
-    <div
-      ref={outerRef}
-      className="flex-1 overflow-auto onyx-studio-canvas-bg studio-scrollbar p-4 sm:p-6 flex flex-col items-center relative"
-      onClick={() => {
-        if (!isPreviewMode && ctx) {
-          ctx.setActiveBlockId(null);
-          ctx.setActiveGlobalSlot(null);
-        }
-      }}
-      onDragOver={handleDragOver}
-      onDragLeave={handleDragLeave}
-      onDrop={handleDrop}
-    >
-      {isPreviewMode ? (
-        <StorefrontProvider initialCartItems={headerConfig.demoCartItems}>
-          {sheetBody}
-        </StorefrontProvider>
-      ) : (
-        sheetBody
+    <div className="flex-1 relative flex flex-col overflow-hidden min-w-0">
+      <div
+        ref={outerRef}
+        className="flex-1 overflow-auto onyx-studio-canvas-bg studio-scrollbar p-4 sm:p-6 flex flex-col items-center relative"
+        onClick={() => {
+          if (!isPreviewMode && ctx) {
+            ctx.setActiveBlockId(null);
+            ctx.setActiveGlobalSlot(null);
+          }
+        }}
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
+        onDrop={handleDrop}
+      >
+        {isPreviewMode ? (
+          <StorefrontProvider initialCartItems={headerConfig.demoCartItems}>
+            {sheetBody}
+          </StorefrontProvider>
+        ) : (
+          sheetBody
+        )}
+      </div>
+
+      {/* Floating Plugin Widgets rendered outside transformed/overflowing sheetRef */}
+      {floatingPluginWidgets.length > 0 &&
+        (isPreviewMode && typeof document !== 'undefined' ? (
+          createPortal(floatingPluginWidgets, document.body)
+        ) : (
+          <div
+            data-builder-ui="true"
+            className="pointer-events-none absolute inset-0 z-30"
+          >
+            {floatingPluginWidgets}
+          </div>
+        ))}
+
+      {/* Overlay Plugin Modals (e.g. Promo Popup; opens on Testar Pop-up in Edit Mode or triggers in Preview) */}
+      {overlayPluginWidgets.length > 0 &&
+        (typeof document !== 'undefined'
+          ? createPortal(overlayPluginWidgets, document.body)
+          : overlayPluginWidgets)}
+
+      {/* Right-Click Block Context Menu (Edit Mode) */}
+      {ctx && !isPreviewMode && (
+        <BlockContextMenu
+          menu={contextMenu}
+          studioTheme={ctx.studioTheme}
+          hasCopiedStyle={Boolean(ctx.copiedWrapperStyle)}
+          onClose={() => setContextMenu(null)}
+          onEdit={(id) => ctx.setActiveBlockId(id)}
+          onDuplicate={(id) => ctx.duplicateBlock(id)}
+          onCopyStyle={(id) => ctx.copyBlockStyle(id)}
+          onPasteStyle={(id) => ctx.pasteBlockStyle(id)}
+          onSaveAsSymbol={(id, name) => ctx.saveAsSymbol(id, name)}
+          onEnableVariants={(id) => {
+            ctx.enableBlockVariants(id);
+            ctx.setActiveBlockId(id);
+            ctx.setInspectorTab('advanced');
+          }}
+          onToggleHidden={(id, currentlyHidden) =>
+            ctx.updateBlockMeta(id, { hidden: !currentlyHidden })
+          }
+          onMoveUp={(id) => ctx.moveBlockUp(id)}
+          onMoveDown={(id) => ctx.moveBlockDown(id)}
+          onDelete={(id) => ctx.deleteBlock(id)}
+        />
       )}
     </div>
   );
@@ -1104,8 +1322,12 @@ const InlinePreviewBlocksList = ({
           .filter(Boolean)
           .join('\n');
         return (
-          <div
+          <AnimatedSectionWrapper
             key={block.id}
+            isPreviewMode
+            animation={block.wrapperStyle?.entranceAnimation}
+            durationMs={block.wrapperStyle?.animationDurationMs}
+            delayMs={block.wrapperStyle?.animationDelayMs}
             className={
               isEdgeToEdge
                 ? 'w-full'
@@ -1124,6 +1346,7 @@ const InlinePreviewBlocksList = ({
               data-custom-subtext-color={desc.hasCustomSubtextColor ? 'true' : undefined}
               data-custom-icon-color={desc.hasCustomIconColor ? 'true' : undefined}
               data-custom-icon-bg={desc.hasCustomIconBgColor ? 'true' : undefined}
+              {...desc.sectionDataAttrs}
               className={`onyx-block-scope w-full ${
                 isFullLine
                   ? 'onyx-section-full-line'
@@ -1138,7 +1361,7 @@ const InlinePreviewBlocksList = ({
                 {renderOnyxBlockComponent(block, effectiveCtx)}
               </div>
             </div>
-          </div>
+          </AnimatedSectionWrapper>
         );
       })}
     </div>

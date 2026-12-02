@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { CheckCircle2, Loader2, Send } from 'lucide-react';
+import type { ApiConnection } from '../cms/types';
+import { buildApiConnectionRequest } from '../cms/apiConnectionUtils';
 import {
   formatBrPhoneMask,
   normalizeFormBuilderProps,
@@ -14,12 +16,14 @@ export interface FormBuilderSubmitPayload {
 export interface FormBuilderBlockProps {
   rawProps: Record<string, unknown>;
   isPreviewMode?: boolean;
+  apiConnections?: readonly ApiConnection[];
   onSubmitLead?: (payload: FormBuilderSubmitPayload) => void | Promise<void>;
 }
 
 export const FormBuilderBlock = ({
   rawProps,
   isPreviewMode = false,
+  apiConnections = [],
   onSubmitLead,
 }: FormBuilderBlockProps) => {
   const config = normalizeFormBuilderProps(rawProps);
@@ -82,22 +86,48 @@ export const FormBuilderBlock = ({
     setSubmitting(true);
     let webhookStatus: 'sent' | 'failed' | 'skipped' = 'skipped';
 
-    const webhook = config.webhookUrl.trim();
-    if (/^https?:\/\//i.test(webhook) && typeof fetch === 'function') {
+    const payloadBody = JSON.stringify({
+      formName: config.formName,
+      submittedAt: new Date().toISOString(),
+      fields: collectedFields,
+    });
+
+    const linkedConnection = config.apiConnectionId
+      ? apiConnections.find((c) => c.id === config.apiConnectionId)
+      : undefined;
+
+    if (linkedConnection && typeof fetch === 'function') {
       try {
-        const res = await fetch(webhook, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            formName: config.formName,
-            submittedAt: new Date().toISOString(),
-            fields: collectedFields,
-          }),
-        });
-        webhookStatus = res.ok ? 'sent' : 'failed';
+        const built = buildApiConnectionRequest(
+          linkedConnection,
+          config.apiEndpointPath,
+          {
+            method: 'POST',
+            body: payloadBody,
+            extraHeaders: { 'Content-Type': 'application/json' },
+          }
+        );
+        if (/^https?:\/\//i.test(built.url)) {
+          const res = await fetch(built.url, built.init);
+          webhookStatus = res.ok ? 'sent' : 'failed';
+        }
       } catch {
-        // Fallback silently on CORS block or network offline
         webhookStatus = 'failed';
+      }
+    } else {
+      const webhook = config.webhookUrl.trim();
+      if (/^https?:\/\//i.test(webhook) && typeof fetch === 'function') {
+        try {
+          const res = await fetch(webhook, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: payloadBody,
+          });
+          webhookStatus = res.ok ? 'sent' : 'failed';
+        } catch {
+          // Fallback silently on CORS block or network offline
+          webhookStatus = 'failed';
+        }
       }
     }
 

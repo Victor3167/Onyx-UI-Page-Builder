@@ -1,7 +1,8 @@
 import React from 'react';
-import { Moon, Palette, RotateCcw, Sun } from 'lucide-react';
+import { Moon, Palette, RotateCcw, Sparkles, Sun, Type } from 'lucide-react';
 import { useBuilder } from '../store/BuilderContext';
 import { RadiusPickerControl } from './RadiusPickerControl';
+import { buildAvailableFontOptions } from '../utils/googleFontsLoader';
 
 const COLOR_SWATCHES = [
   '#16A34A',
@@ -36,18 +37,18 @@ const PAGE_GRADIENT_PRESETS = [
   { label: 'Suave Light', from: '#F6F8F7', to: '#DCFCE7', angle: 135 },
 ] as const;
 
-const FONT_OPTIONS = [
-  { label: 'Inter (Padrão Moderno)', value: 'Inter, system-ui, -apple-system, sans-serif' },
-  { label: 'Plus Jakarta Sans', value: '"Plus Jakarta Sans", system-ui, sans-serif' },
-  { label: 'DM Sans', value: '"DM Sans", system-ui, sans-serif' },
-  { label: 'Playfair Display (Editorial)', value: '"Playfair Display", Georgia, serif' },
-  { label: 'JetBrains Mono (Tech)', value: '"JetBrains Mono", ui-monospace, monospace' },
-  { label: 'System UI', value: 'system-ui, -apple-system, sans-serif' },
-] as const;
-
 export const SiteThemePanel = () => {
-  const { siteTheme, updateSiteTheme, resetSiteTheme } = useBuilder();
+  const {
+    siteTheme,
+    updateSiteTheme,
+    resetSiteTheme,
+    setIsGoogleFontsModalOpen,
+  } = useBuilder();
   const activeBgType = siteTheme.backgroundType ?? 'default';
+  const importedFontsCount = siteTheme.importedGoogleFonts?.length ?? 0;
+  const availableFonts = buildAvailableFontOptions(
+    siteTheme.importedGoogleFonts
+  );
 
   return (
     <div className="flex flex-col gap-5">
@@ -469,27 +470,115 @@ export const SiteThemePanel = () => {
         </div>
       </div>
 
-      {/* Font Family */}
-      <div className="flex flex-col gap-2">
-        <label className="text-xs font-semibold" style={{ color: 'var(--studio-text-primary)' }}>
-          Tipografia (Fonte)
-        </label>
-        <select
-          value={siteTheme.fontFamily}
-          onChange={(e) => updateSiteTheme({ fontFamily: e.target.value })}
-          className="w-full px-3 py-2 rounded-lg border text-xs focus:outline-none cursor-pointer"
-          style={{
-            backgroundColor: 'var(--studio-surface)',
-            borderColor: 'var(--studio-border)',
-            color: 'var(--studio-text-primary)',
-          }}
-        >
-          {FONT_OPTIONS.map((font) => (
-            <option key={font.value} value={font.value}>
-              {font.label}
-            </option>
-          ))}
-        </select>
+      {/* Global Typography & Google Fonts */}
+      <div
+        className="flex flex-col gap-3 pt-3 border-t"
+        style={{ borderColor: 'var(--studio-border)' }}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <span
+            className="inline-flex items-center gap-1.5 text-xs font-semibold"
+            style={{ color: 'var(--studio-text-primary)' }}
+          >
+            <Type className="w-3.5 h-3.5" style={{ color: 'var(--studio-accent)' }} />
+            Tipografia Global
+          </span>
+          <button
+            type="button"
+            onClick={() => setIsGoogleFontsModalOpen(true)}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer transition-colors"
+            style={{
+              backgroundColor: 'var(--studio-accent-soft)',
+              borderColor: 'var(--studio-accent)',
+              color: 'var(--studio-accent-text)',
+            }}
+          >
+            <Sparkles className="w-3 h-3" />
+            <span>Google Fonts ({importedFontsCount})</span>
+          </button>
+        </div>
+
+        <div className="flex flex-col gap-1">
+          <label
+            className="text-[11px] font-medium"
+            style={{ color: 'var(--studio-text-secondary)' }}
+          >
+            Fonte dos Títulos (Headings)
+          </label>
+          <select
+            value={siteTheme.headingFont ?? ''}
+            onChange={(e) => updateSiteTheme({ headingFont: e.target.value })}
+            className="w-full px-3 py-1.5 rounded-lg border text-xs focus:outline-none cursor-pointer"
+            style={{
+              backgroundColor: 'var(--studio-surface)',
+              borderColor: 'var(--studio-border)',
+              color: 'var(--studio-text-primary)',
+            }}
+          >
+            <option value="">Usar mesma fonte do corpo</option>
+            {availableFonts.map((font) => (
+              <option key={`head-${font.value}`} value={font.value}>
+                {font.label}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="flex flex-col gap-1">
+          <label
+            className="text-[11px] font-medium"
+            style={{ color: 'var(--studio-text-secondary)' }}
+          >
+            Fonte do Corpo / Textos
+          </label>
+          <select
+            value={siteTheme.bodyFont || siteTheme.fontFamily}
+            onChange={(e) =>
+              updateSiteTheme({
+                bodyFont: e.target.value,
+                fontFamily: e.target.value,
+              })
+            }
+            className="w-full px-3 py-1.5 rounded-lg border text-xs focus:outline-none cursor-pointer"
+            style={{
+              backgroundColor: 'var(--studio-surface)',
+              borderColor: 'var(--studio-border)',
+              color: 'var(--studio-text-primary)',
+            }}
+          >
+            {availableFonts.map((font) => (
+              <option key={`body-${font.value}`} value={font.value}>
+                {font.label}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="flex flex-col gap-1">
+          <label
+            className="text-[11px] font-medium"
+            style={{ color: 'var(--studio-text-secondary)' }}
+          >
+            Fonte dos Botões / CTAs
+          </label>
+          <select
+            value={siteTheme.buttonFont ?? ''}
+            onChange={(e) => updateSiteTheme({ buttonFont: e.target.value })}
+            className="w-full px-3 py-1.5 rounded-lg border text-xs focus:outline-none cursor-pointer"
+            style={{
+              backgroundColor: 'var(--studio-surface)',
+              borderColor: 'var(--studio-border)',
+              color: 'var(--studio-text-primary)',
+            }}
+          >
+            <option value="">Usar mesma fonte do corpo</option>
+            {availableFonts.map((font) => (
+              <option key={`btn-${font.value}`} value={font.value}>
+                {font.label}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
 
       {/* Granular Border Radius Tokens */}

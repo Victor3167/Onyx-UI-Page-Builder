@@ -31,6 +31,7 @@ import {
 } from './cms/CollectionBlocks';
 import { interpolateTemplateProps } from './cms/templateInterpolation';
 import type {
+  ApiConnection,
   CmsCollection,
   CmsCollectionItem,
   CmsPage,
@@ -38,7 +39,10 @@ import type {
 import { getBlockSchema } from './registry/blockRegistry';
 import { resolveBlockPropsWithLoaders } from './loaders/loaderEngine';
 import type { RestLoaderCacheEntry } from './loaders/types';
-import { getPluginBlockRegistration } from './plugins/pluginRegistry';
+import {
+  getPluginBlockRegistration,
+  getPluginOwnerForBlockType,
+} from './plugins/pluginRegistry';
 import type { SearchableCatalogItem } from './header/headerTypes';
 import type { StorefrontProductInput } from './storefront/StorefrontContext';
 
@@ -78,6 +82,8 @@ export interface RenderBlockContext {
   isPreviewMode: boolean;
   onNavigatePreview: (href: string, itemId?: string) => void;
   restLoaderCache: Record<string, RestLoaderCacheEntry>;
+  apiConnections?: readonly ApiConnection[];
+  enabledPluginIds?: readonly string[];
   previewVariantMode: PreviewVariantMode;
   previewWeightedSeed: number;
   activeBreakpoint?: ResponsiveBreakpoint;
@@ -256,7 +262,8 @@ export function renderOnyxBlockComponent(
         cmsCtx.collections,
         cmsCtx.collectionItems,
         cmsCtx.restLoaderCache,
-        activeLoaders
+        activeLoaders,
+        cmsCtx.apiConnections
       )
     : baseProps;
 
@@ -780,18 +787,38 @@ export function renderOnyxBlockComponent(
         <FormBuilderBlock
           rawProps={props}
           isPreviewMode={Boolean(cmsCtx?.isPreviewMode)}
+          apiConnections={cmsCtx?.apiConnections}
           onSubmitLead={cmsCtx?.onSubmitLead}
         />
       );
 
     default: {
       const pluginBlock = getPluginBlockRegistration(block.type);
-      if (pluginBlock) {
+      const pluginOwner = getPluginOwnerForBlockType(block.type);
+      const isPluginEnabled =
+        !cmsCtx?.enabledPluginIds ||
+        !pluginOwner ||
+        cmsCtx.enabledPluginIds.includes(pluginOwner.id);
+
+      if (pluginBlock && isPluginEnabled) {
         return <>{pluginBlock.render(props)}</>;
       }
+
+      if (cmsCtx?.isPreviewMode) {
+        return null;
+      }
+
       return (
-        <div className="p-8 text-center text-red-500 bg-red-500/10 border border-red-500/20 rounded-xl">
-          Bloco desconhecido: {String(block.type)}
+        <div className="my-4 p-5 text-center text-xs rounded-xl border border-dashed border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300">
+          {pluginOwner && !isPluginEnabled ? (
+            <span>
+              Bloco do plugin <strong>{pluginOwner.name}</strong> (desativado no Hub de Plugins). Ative o plugin para renderizá-lo.
+            </span>
+          ) : (
+            <span>
+              Plugin ou bloco personalizado não encontrado: <strong>{String(block.type)}</strong>
+            </span>
+          )}
         </div>
       );
     }

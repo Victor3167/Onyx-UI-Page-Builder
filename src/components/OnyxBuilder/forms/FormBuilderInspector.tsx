@@ -4,9 +4,12 @@ import {
   ArrowUp,
   ChevronDown,
   ChevronRight,
+  Globe,
   Plus,
   Trash2,
 } from 'lucide-react';
+import { useOptionalBuilder } from '../store/BuilderContext';
+import { joinBaseAndPath } from '../cms/apiConnectionUtils';
 import {
   FORM_FIELD_TYPE_OPTIONS,
   createDefaultFormField,
@@ -25,9 +28,14 @@ export const FormBuilderInspector = ({
   props,
   onChange,
 }: FormBuilderInspectorProps) => {
+  const ctx = useOptionalBuilder();
+  const apiConnections = ctx?.apiConnections ?? [];
   const config = normalizeFormBuilderProps(props);
   const [expandedFieldId, setExpandedFieldId] = useState<string | null>(null);
   const [newFieldType, setNewFieldType] = useState<FormFieldType>('text');
+  const [destMode, setDestMode] = useState<'webhook' | 'connection'>(() =>
+    config.apiConnectionId ? 'connection' : 'webhook'
+  );
 
   const commit = (next: FormBuilderConfig) => {
     onChange({ ...props, ...next });
@@ -159,21 +167,161 @@ export const FormBuilderInspector = ({
           />
         </label>
 
-        <div className="flex flex-col gap-1">
-          <label className="text-[11px] opacity-75">
-            Webhook POST JSON (opcional)
-          </label>
-          <input
-            type="text"
-            value={config.webhookUrl}
-            onChange={(e) => commit({ ...config, webhookUrl: e.target.value })}
-            placeholder="https://hook.make.com/... ou n8n"
-            className="px-2.5 py-1.5 rounded-lg border text-xs font-mono"
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center justify-between">
+            <label className="text-[11px] opacity-75">
+              Envio Externo POST (opcional)
+            </label>
+            {ctx && (
+              <button
+                type="button"
+                onClick={() => ctx.setIsApiConnectionsModalOpen(true)}
+                className="inline-flex items-center gap-1 text-[10px] font-semibold hover:underline cursor-pointer"
+                style={{ color: 'var(--studio-accent-text)' }}
+              >
+                <Globe className="w-3 h-3" />
+                Central de APIs
+              </button>
+            )}
+          </div>
+
+          <div
+            className="grid grid-cols-2 gap-1 p-0.5 rounded-lg border"
             style={{
-              backgroundColor: 'var(--studio-surface)',
+              backgroundColor: 'var(--studio-surface-subtle)',
               borderColor: 'var(--studio-border)',
             }}
-          />
+          >
+            <button
+              type="button"
+              onClick={() => {
+                setDestMode('webhook');
+                commit({ ...config, apiConnectionId: undefined });
+              }}
+              className="py-1 rounded text-[10px] font-semibold cursor-pointer"
+              style={
+                destMode === 'webhook'
+                  ? {
+                      backgroundColor: 'var(--studio-surface)',
+                      color: 'var(--studio-accent-text)',
+                      boxShadow: 'var(--studio-shadow-sm)',
+                    }
+                  : { color: 'var(--studio-text-secondary)' }
+              }
+            >
+              Webhook Avulso
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setDestMode('connection');
+                if (!config.apiConnectionId && apiConnections[0]) {
+                  commit({
+                    ...config,
+                    apiConnectionId: apiConnections[0].id,
+                  });
+                }
+              }}
+              className="py-1 rounded text-[10px] font-semibold cursor-pointer"
+              style={
+                destMode === 'connection'
+                  ? {
+                      backgroundColor: 'var(--studio-surface)',
+                      color: 'var(--studio-accent-text)',
+                      boxShadow: 'var(--studio-shadow-sm)',
+                    }
+                  : { color: 'var(--studio-text-secondary)' }
+              }
+            >
+              Conexão Salva ({apiConnections.length})
+            </button>
+          </div>
+
+          {destMode === 'webhook' ? (
+            <input
+              type="text"
+              value={config.webhookUrl}
+              onChange={(e) => commit({ ...config, webhookUrl: e.target.value })}
+              placeholder="https://hook.make.com/... ou n8n"
+              className="px-2.5 py-1.5 rounded-lg border text-xs font-mono"
+              style={{
+                backgroundColor: 'var(--studio-surface)',
+                borderColor: 'var(--studio-border)',
+              }}
+            />
+          ) : apiConnections.length === 0 ? (
+            <div
+              className="p-2 rounded-lg border text-[11px] flex items-center justify-between gap-2"
+              style={{
+                backgroundColor: 'var(--studio-surface-subtle)',
+                borderColor: 'var(--studio-border)',
+                color: 'var(--studio-text-secondary)',
+              }}
+            >
+              <span>Nenhuma conexão cadastrada.</span>
+              {ctx && (
+                <button
+                  type="button"
+                  onClick={() => ctx.setIsApiConnectionsModalOpen(true)}
+                  className="px-2 py-1 rounded text-[10px] font-semibold text-white cursor-pointer"
+                  style={{ backgroundColor: 'var(--studio-primary)' }}
+                >
+                  Configurar API
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="flex flex-col gap-1.5">
+              <select
+                value={config.apiConnectionId ?? ''}
+                onChange={(e) =>
+                  commit({
+                    ...config,
+                    apiConnectionId: e.target.value || undefined,
+                  })
+                }
+                className="px-2.5 py-1.5 rounded-lg border text-xs"
+                style={{
+                  backgroundColor: 'var(--studio-surface)',
+                  borderColor: 'var(--studio-border)',
+                }}
+              >
+                <option value="">Selecione uma conexão...</option>
+                {apiConnections.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} ({c.baseUrl})
+                  </option>
+                ))}
+              </select>
+              <input
+                type="text"
+                value={config.apiEndpointPath ?? ''}
+                onChange={(e) =>
+                  commit({ ...config, apiEndpointPath: e.target.value })
+                }
+                placeholder="Path relativo (ex: /leads)"
+                className="px-2.5 py-1.5 rounded-lg border text-xs font-mono"
+                style={{
+                  backgroundColor: 'var(--studio-surface)',
+                  borderColor: 'var(--studio-border)',
+                }}
+              />
+              {(() => {
+                const selected = apiConnections.find(
+                  (c) => c.id === config.apiConnectionId
+                );
+                if (!selected) return null;
+                return (
+                  <span
+                    className="text-[10px] font-mono truncate"
+                    style={{ color: 'var(--studio-text-muted)' }}
+                  >
+                    POST {joinBaseAndPath(selected.baseUrl, config.apiEndpointPath)}
+                  </span>
+                );
+              })()}
+            </div>
+          )}
         </div>
       </div>
 

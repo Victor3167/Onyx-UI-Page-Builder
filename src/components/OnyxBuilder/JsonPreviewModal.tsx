@@ -34,6 +34,8 @@ export const JsonPreviewModal = () => {
     collectionItems,
     enabledPluginIds,
     pluginSettings,
+    apiConnections,
+    customPlugins,
   } = useBuilder();
 
   const [tab, setTab] = useState<'tsx' | 'headless' | 'schema'>('tsx');
@@ -55,7 +57,10 @@ export const JsonPreviewModal = () => {
         ...pluginSettings[plugin.id],
       };
       for (const script of plugin.scripts ?? []) {
-        if (script.getCode) {
+        if (
+          script.getCode &&
+          (script.placement === 'head' || script.placement === 'body-end')
+        ) {
           out.push({
             pluginId: plugin.id,
             id: script.id,
@@ -69,6 +74,12 @@ export const JsonPreviewModal = () => {
     return out;
   }, [enabledPluginIds, pluginSettings]);
 
+  const activeCustomCss =
+    enabledPluginIds.includes('custom-code') &&
+    typeof pluginSettings['custom-code']?.customCss === 'string'
+      ? pluginSettings['custom-code'].customCss
+      : '';
+
   const exportOpts = {
     page: activePage,
     blocks: targetBlocks,
@@ -78,6 +89,9 @@ export const JsonPreviewModal = () => {
     activeScripts,
     collections,
     collectionItems,
+    apiConnections,
+    customPlugins,
+    customCss: activeCustomCss,
   };
 
   const tsxOutput = useMemo(() => generateCleanTsxCode(exportOpts), [
@@ -89,6 +103,9 @@ export const JsonPreviewModal = () => {
     activeScripts,
     collections,
     collectionItems,
+    apiConnections,
+    customPlugins,
+    activeCustomCss,
   ]);
 
   const headlessOutput = useMemo(
@@ -101,6 +118,9 @@ export const JsonPreviewModal = () => {
       siteTheme,
       activeScripts,
       collections,
+      apiConnections,
+      customPlugins,
+      activeCustomCss,
     ]
   );
 

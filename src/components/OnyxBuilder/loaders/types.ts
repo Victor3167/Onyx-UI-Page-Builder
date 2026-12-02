@@ -15,6 +15,8 @@ export interface CollectionLoaderConfig {
 export interface RestApiLoaderConfig {
   sourceType: 'rest-api';
   endpointUrl: string;
+  apiConnectionId?: string;
+  relativePath?: string;
   method: 'GET';
   responsePath?: string;
   limit?: number;

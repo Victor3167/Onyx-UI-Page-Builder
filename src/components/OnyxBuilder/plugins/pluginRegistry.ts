@@ -47,6 +47,17 @@ export function getPluginBlockRegistration(
   return undefined;
 }
 
+export function getPluginOwnerForBlockType(
+  type: BuilderBlockType
+): OnyxBuilderPlugin | undefined {
+  for (const plugin of pluginStore.values()) {
+    if (plugin.blocks?.some((b) => b.schema.type === type)) {
+      return plugin;
+    }
+  }
+  return undefined;
+}
+
 export function subscribePlugins(listener: PluginListener): () => void {
   listeners.add(listener);
   return () => {

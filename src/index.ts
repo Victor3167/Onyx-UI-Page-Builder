@@ -107,14 +107,38 @@ export {
   type ReusableSymbol,
   type SectionBackgroundType,
   type SectionBackgroundWidth,
+  type SectionEntranceAnimation,
   type SectionTextAlign,
   type SectionTextTone,
+  type SectionTypographyStyle,
   type SiteThemeMode,
   type SiteThemeTokens,
   type StudioTheme,
+  type TextTransformValue,
   type ViewportMode,
   type ZoomMode,
 } from './components/OnyxBuilder/store/types';
+export {
+  DEFAULT_SYSTEM_FONT_OPTIONS,
+  GOOGLE_FONTS_CATALOG,
+  buildAvailableFontOptions,
+  buildGoogleFontsStylesheetUrl,
+  collectThemeGoogleFonts,
+  extractPrimaryFontName,
+  formatFontFamilyCss,
+  parseGoogleFontInput,
+  syncGoogleFontsInDocumentHead,
+  type GoogleFontCatalogEntry,
+  type GoogleFontCategory,
+  type ImportedGoogleFont,
+  type ParseGoogleFontResult,
+} from './components/OnyxBuilder/utils/googleFontsLoader';
+export {
+  AnimatedSectionWrapper,
+  getAnimationVariants,
+  type AnimatedSectionWrapperProps,
+  type EntranceMotionSpec,
+} from './components/OnyxBuilder/AnimatedSectionWrapper';
 export type { CmsRepository } from './components/OnyxBuilder/cms/repository';
 export {
   CMS_LEADS_SYNC_STORAGE_KEY,
@@ -131,6 +155,9 @@ export {
 export {
   normalizePageSlug,
   slugify,
+  type ApiAuthType,
+  type ApiConnection,
+  type ApiHeaderEntry,
   type CmsCollection,
   type CmsCollectionItem,
   type CmsLead,
@@ -138,6 +165,9 @@ export {
   type CmsProjectData,
   type CollectionFieldDefinition,
   type CollectionFieldType,
+  type CustomPluginDefinition,
+  type CustomPluginFieldDef,
+  type CustomPluginFieldType,
   type GlobalLayoutSlot,
   type GlobalSlotKey,
   type MediaAsset,
@@ -149,19 +179,47 @@ export {
   type PublishStatus,
 } from './components/OnyxBuilder/cms/types';
 export {
+  buildApiConnectionRequest,
+  executeApiConnectionTest,
+  extractJsonDotPaths,
+  joinBaseAndPath,
+  maskApiConnectionForPublicExport,
+  type ApiTestResult,
+  type BuiltApiRequest,
+  type JsonDotPathEntry,
+  type MaskedApiConnection,
+} from './components/OnyxBuilder/cms/apiConnectionUtils';
+export {
+  injectCustomHtmlScripts,
+  scopeCustomCssToCanvas,
+} from './components/OnyxBuilder/plugins/customCodeUtils';
+export {
+  compileCustomPlugin,
+  interpolateCustomPluginHtml,
+  sanitizeCustomPluginHtml,
+  syncCustomPluginsRegistry,
+  validateCustomPluginImportJson,
+} from './components/OnyxBuilder/plugins/customPluginEngine';
+export {
   interpolateTemplateProps,
   interpolateTemplateString,
 } from './components/OnyxBuilder/cms/templateInterpolation';
 export {
   getPluginBlockRegistration,
   getPluginById,
+  getPluginOwnerForBlockType,
   getRegisteredPlugins,
   registerPlugin,
   unregisterPlugin,
 } from './components/OnyxBuilder/plugins/pluginRegistry';
 export {
   ANALYTICS_PIXEL_PLUGIN,
+  ANNOUNCEMENT_BAR_PLUGIN,
   BUILTIN_PLUGINS,
+  CUSTOM_CODE_PLUGIN,
+  GOOGLE_MAPS_BLOCK_PLUGIN,
+  LGPD_COOKIES_PLUGIN,
+  PROMO_POPUP_PLUGIN,
   SAAS_BLOCKS_PLUGIN,
   WHATSAPP_WIDGET_PLUGIN,
   registerBuiltinPlugins,
@@ -169,6 +227,7 @@ export {
 export type {
   OnyxBuilderPlugin,
   PluginBlockRegistration,
+  PluginCategory,
   PluginScriptContext,
   PluginScriptInjection,
   PluginSettingsState,

@@ -24,6 +24,8 @@ export interface ProjectBackupSummary {
   releasesCount: number;
   enabledPluginsCount: number;
   leadsCount: number;
+  apiConnectionsCount: number;
+  customPluginsCount: number;
   exportedAt?: string;
   schemaVersion: number;
 }
@@ -61,6 +63,12 @@ export function summarizeProjectData(
     releasesCount: project.releases.length,
     enabledPluginsCount: project.enabledPluginIds.length,
     leadsCount: Array.isArray(project.leads) ? project.leads.length : 0,
+    apiConnectionsCount: Array.isArray(project.apiConnections)
+      ? project.apiConnections.length
+      : 0,
+    customPluginsCount: Array.isArray(project.customPlugins)
+      ? project.customPlugins.length
+      : 0,
     exportedAt,
     schemaVersion,
   };
@@ -231,6 +239,12 @@ export function normalizeImportedProject(
     leads: Array.isArray(rawProject.leads)
       ? deepClone(rawProject.leads as CmsProjectData['leads'])
       : [],
+    apiConnections: Array.isArray(rawProject.apiConnections)
+      ? deepClone(rawProject.apiConnections as CmsProjectData['apiConnections'])
+      : [],
+    customPlugins: Array.isArray(rawProject.customPlugins)
+      ? deepClone(rawProject.customPlugins as CmsProjectData['customPlugins'])
+      : [],
     enabledPluginIds: Array.isArray(rawProject.enabledPluginIds)
       ? rawProject.enabledPluginIds.filter(
           (id): id is string => typeof id === 'string'
@@ -299,6 +313,8 @@ export function parseAndValidateProjectBackup(
     'symbols',
     'releases',
     'enabledPluginIds',
+    'apiConnections',
+    'customPlugins',
   ] as const;
 
   for (const field of optionalArrays) {
