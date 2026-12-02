@@ -1,6 +1,7 @@
 import React from 'react';
 import { ArrowLeft, Calendar, Tag } from 'lucide-react';
 import type { CmsCollection, CmsCollectionItem } from './types';
+import { sanitizeRichTextHtml, stripHtmlTags } from './richTextUtils';
 
 function pickFirstFieldValue(
   item: CmsCollectionItem,
@@ -174,7 +175,7 @@ export const OnyxCollectionListBlock = ({
 
                   {typeof summary === 'string' && summary && (
                     <p className="text-sm text-zinc-400 line-clamp-3 leading-relaxed">
-                      {summary.replace(/[#*_`>-]/g, '')}
+                      {stripHtmlTags(summary)}
                     </p>
                   )}
 
@@ -203,47 +204,6 @@ export interface CollectionItemDetailBlockProps {
   backButtonHref?: string;
   className?: string;
   onBackClick?: (href: string) => void;
-}
-
-function renderRichLines(text: string): React.ReactNode {
-  const blocks = text.split(/\n{2,}/).filter(Boolean);
-  return blocks.map((para, idx) => {
-    const trimmed = para.trim();
-    if (trimmed.startsWith('## ')) {
-      return (
-        <h2
-          key={idx}
-          className="text-2xl font-bold text-zinc-100 mt-4 mb-1 tracking-tight"
-        >
-          {trimmed.slice(3)}
-        </h2>
-      );
-    }
-    if (trimmed.startsWith('# ')) {
-      return (
-        <h2
-          key={idx}
-          className="text-3xl font-bold text-zinc-100 mt-4 mb-1 tracking-tight"
-        >
-          {trimmed.slice(2)}
-        </h2>
-      );
-    }
-    if (trimmed.split('\n').every((line) => line.trim().startsWith('- '))) {
-      return (
-        <ul key={idx} className="list-disc pl-5 space-y-1.5 text-zinc-300">
-          {trimmed.split('\n').map((line, liIdx) => (
-            <li key={liIdx}>{line.trim().slice(2).replace(/\*\*/g, '')}</li>
-          ))}
-        </ul>
-      );
-    }
-    return (
-      <p key={idx} className="text-base text-zinc-300 leading-relaxed">
-        {trimmed.replace(/\*\*/g, '')}
-      </p>
-    );
-  });
 }
 
 export const OnyxCollectionItemDetailBlock = ({
@@ -356,7 +316,10 @@ export const OnyxCollectionItemDetailBlock = ({
       )}
 
       {typeof body === 'string' && body && (
-        <div className="flex flex-col gap-4 pt-2">{renderRichLines(body)}</div>
+        <div
+          className="pt-2 text-base text-zinc-300 leading-relaxed [&_h2]:text-2xl [&_h2]:font-bold [&_h2]:text-zinc-100 [&_h2]:mt-5 [&_h2]:mb-2 [&_h3]:text-xl [&_h3]:font-semibold [&_h3]:text-zinc-100 [&_h3]:mt-4 [&_h3]:mb-1.5 [&_p]:mb-3 [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:mb-3 [&_ul]:space-y-1.5 [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:mb-3 [&_ol]:space-y-1.5 [&_blockquote]:border-l-2 [&_blockquote]:border-emerald-500 [&_blockquote]:pl-4 [&_blockquote]:italic [&_blockquote]:my-3 [&_pre]:p-3.5 [&_pre]:rounded-xl [&_pre]:bg-zinc-900 [&_pre]:font-mono [&_pre]:text-xs [&_pre]:overflow-x-auto [&_pre]:my-3 [&_a]:text-emerald-400 [&_a]:underline [&_img]:rounded-xl [&_img]:my-4 [&_img]:max-h-[420px] [&_img]:w-auto"
+          dangerouslySetInnerHTML={{ __html: sanitizeRichTextHtml(body) }}
+        />
       )}
     </article>
   );

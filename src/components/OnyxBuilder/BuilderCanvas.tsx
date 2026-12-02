@@ -9,13 +9,14 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { Reorder, useDragControls } from 'framer-motion';
-import { OnyxFooter } from 'onyx-ui-components';
 import { EditableBlockWrapper } from './EditableBlockWrapper';
 import { useOptionalBuilder } from './store/BuilderContext';
 import {
   DEFAULT_SITE_THEME,
+  type BlockWrapperStyle,
   type BuilderBlock,
   type BuilderBlockType,
+  type ResponsiveBreakpoint,
   type SiteThemeTokens,
   type ViewportMode,
   type ZoomMode,
@@ -25,6 +26,8 @@ import { useRegisteredPlugins } from './plugins/pluginRegistry';
 import {
   buildSectionStyleDescriptor,
   buildSiteThemeCssVars,
+  isBlockHiddenOnBreakpoint,
+  resolveViewportBreakpoint,
 } from './utils/sectionStyling';
 import {
   collectSearchableCatalogItems,
@@ -34,6 +37,8 @@ import {
 } from './SiteSectionRenderer';
 import { normalizeGlobalHeaderProps } from './header/headerTypes';
 import { EditableGlobalHeader } from './header/EditableGlobalHeader';
+import { normalizeGlobalFooterProps } from './footer/footerTypes';
+import { EditableGlobalFooter } from './footer/EditableGlobalFooter';
 import { CartDrawer } from './header/CartDrawer';
 import {
   StorefrontProvider,
@@ -107,6 +112,7 @@ interface ReorderableBlockProps {
   index: number;
   activeBlockId: string | null;
   canvasScale: number;
+  activeBreakpoint: ResponsiveBreakpoint;
   cmsRenderCtx?: RenderBlockContext;
   onSelectBlock: (id: string) => void;
   onMoveUp: (id: string) => void;
@@ -114,6 +120,7 @@ interface ReorderableBlockProps {
   onDelete: (id: string) => void;
   onDuplicate: (id: string) => void;
   onShowBlock: (id: string) => void;
+  onShowOnBreakpoint?: (id: string, wrapperStyle: BlockWrapperStyle | undefined) => void;
   onAddBlockType: (type: BuilderBlockType, index?: number) => void;
   onInsertSymbol?: (symbolId: string, index?: number) => void;
   onSaveAsSymbol?: (id: string, name: string) => void;
@@ -129,6 +136,7 @@ const ReorderableBlock = ({
   index,
   activeBlockId,
   canvasScale,
+  activeBreakpoint,
   cmsRenderCtx,
   onSelectBlock,
   onMoveUp,
@@ -136,6 +144,7 @@ const ReorderableBlock = ({
   onDelete,
   onDuplicate,
   onShowBlock,
+  onShowOnBreakpoint,
   onAddBlockType,
   onInsertSymbol,
   onSaveAsSymbol,
@@ -147,9 +156,21 @@ const ReorderableBlock = ({
 }: ReorderableBlockProps) => {
   const dragControls = useDragControls();
   const semanticClass = getBlockSemanticClass(block.type);
-  const desc = buildSectionStyleDescriptor(block);
+  const desc = buildSectionStyleDescriptor(block, activeBreakpoint);
   const isEdgeToEdge = desc.isEdgeToEdge;
   const isFullLine = desc.backgroundWidth === 'full-line';
+  const breakpointLabel =
+    activeBreakpoint === 'desktop'
+      ? 'Desktop'
+      : activeBreakpoint === 'tablet'
+      ? 'Tablet'
+      : 'Mobile';
+  const scopedCss = [
+    desc.itemImageRadiusCss,
+    desc.activeBreakpointColumnsCss,
+  ]
+    .filter(Boolean)
+    .join('\n');
 
   return (
     <Reorder.Item
@@ -238,7 +259,9 @@ const ReorderableBlock = ({
             data-custom-subtext-color={desc.hasCustomSubtextColor ? 'true' : undefined}
             data-custom-icon-color={desc.hasCustomIconColor ? 'true' : undefined}
             data-custom-icon-bg={desc.hasCustomIconBgColor ? 'true' : undefined}
-            className={`onyx-block-scope w-full transition-colors ${
+            className={`onyx-block-scope w-full transition-all ${
+              desc.isHiddenOnBreakpoint ? 'opacity-45' : ''
+            } ${
               isFullLine
                 ? 'onyx-section-full-line'
                 : isEdgeToEdge
@@ -247,9 +270,29 @@ const ReorderableBlock = ({
             } ${semanticClass}`}
             style={desc.outerStyle as React.CSSProperties}
           >
-            {desc.itemImageRadiusCss && (
-              <style>{desc.itemImageRadiusCss}</style>
+            {desc.isHiddenOnBreakpoint && (
+              <div
+                data-inline-ignore="true"
+                className="mb-2 px-3 py-1.5 rounded-lg border border-dashed border-amber-500/60 bg-amber-500/10 flex items-center justify-between gap-2 text-[11px] font-medium"
+              >
+                <span className="text-amber-600">
+                  Oculto no {breakpointLabel} (visível em outros dispositivos)
+                </span>
+                {onShowOnBreakpoint && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onShowOnBreakpoint(block.id, block.wrapperStyle);
+                    }}
+                    className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-700 hover:bg-amber-500/30 font-semibold cursor-pointer"
+                  >
+                    Exibir no {breakpointLabel}
+                  </button>
+                )}
+              </div>
             )}
+            {scopedCss && <style>{scopedCss}</style>}
             <div className={desc.innerContainerClass}>
               {renderOnyxBlockComponent(block, cmsRenderCtx)}
             </div>
@@ -450,6 +493,11 @@ export const BuilderCanvas = ({
     );
   }, [templateItems, ctx?.previewItemId]);
 
+  const activeBreakpoint = useMemo(
+    () => resolveViewportBreakpoint(viewMode, customViewportWidth),
+    [viewMode, customViewportWidth]
+  );
+
   const cmsRenderCtx: RenderBlockContext | undefined = ctx
     ? {
         collections: ctx.collections,
@@ -461,6 +509,18 @@ export const BuilderCanvas = ({
         restLoaderCache: ctx.restLoaderCache,
         previewVariantMode: ctx.previewVariantMode,
         previewWeightedSeed: ctx.previewWeightedSeed,
+        activeBreakpoint,
+        onSubmitLead: isPreviewMode
+          ? async (payload) => {
+              await ctx.addLead({
+                formName: payload.formName,
+                sourcePageSlug: activePage?.slug ?? '/',
+                sourcePageTitle: activePage?.title ?? 'Página',
+                fields: payload.fields,
+                webhookStatus: payload.webhookStatus,
+              });
+            }
+          : undefined,
       }
     : undefined;
 
@@ -588,7 +648,9 @@ export const BuilderCanvas = ({
   const siteCssVars = buildSiteThemeCssVars(siteTheme);
 
   const isDesktopFull = viewMode === 'desktop' && scale === 1;
-  const visiblePreviewBlocks = blocks.filter((b) => !b.hidden);
+  const visiblePreviewBlocks = blocks.filter(
+    (b) => !b.hidden && !isBlockHiddenOnBreakpoint(b.wrapperStyle, activeBreakpoint)
+  );
 
   const showHeader = Boolean(
     ctx && activePage?.layout.showGlobalHeader && ctx.globalHeader.enabled
@@ -597,18 +659,13 @@ export const BuilderCanvas = ({
     ctx && activePage?.layout.showGlobalFooter && ctx.globalFooter.enabled
   );
 
-  const renderGlobalLogo = (props: Record<string, unknown>) => (
-    <span className="text-2xl font-black tracking-tighter text-white">
-      {String(props.logoText ?? 'ONYX')}
-      <span className="text-emerald-400">
-        {String(props.logoAccent ?? '.')}
-      </span>
-    </span>
-  );
-
   const headerConfig = useMemo(
     () => normalizeGlobalHeaderProps(ctx?.globalHeader.props),
     [ctx?.globalHeader.props]
+  );
+  const footerConfig = useMemo(
+    () => normalizeGlobalFooterProps(ctx?.globalFooter.props),
+    [ctx?.globalFooter.props]
   );
   const searchableItems = useMemo(
     () =>
@@ -622,7 +679,6 @@ export const BuilderCanvas = ({
     [ctx]
   );
 
-  const footerProps = ctx?.globalFooter.props ?? {};
   const firstActiveBlock = isPreviewMode ? visiblePreviewBlocks[0] : blocks[0];
   const startsEdgeToEdge = Boolean(
     firstActiveBlock &&
@@ -764,6 +820,7 @@ export const BuilderCanvas = ({
             {isPreviewMode ? (
               <InlinePreviewBlocksList
                 blocks={visiblePreviewBlocks}
+                activeBreakpoint={activeBreakpoint}
                 cmsRenderCtx={cmsRenderCtx}
               />
             ) : blocks.length === 0 ? (
@@ -824,6 +881,7 @@ export const BuilderCanvas = ({
                       index={index}
                       activeBlockId={activeBlockId}
                       canvasScale={scale}
+                      activeBreakpoint={activeBreakpoint}
                       cmsRenderCtx={cmsRenderCtx}
                       onSelectBlock={handleSelectBlock}
                       onMoveUp={handleMoveUp}
@@ -833,6 +891,29 @@ export const BuilderCanvas = ({
                       onShowBlock={(id) =>
                         ctx?.updateBlockMeta(id, { hidden: false })
                       }
+                      onShowOnBreakpoint={(id, ws) => {
+                        if (!ctx) return;
+                        const nextResp = { ...ws?.responsive };
+                        const prevBp = nextResp[activeBreakpoint] ?? {};
+                        nextResp[activeBreakpoint] = {
+                          ...prevBp,
+                          hidden: false,
+                        };
+                        const nextWs: BlockWrapperStyle = {
+                          ...ws,
+                          responsive: nextResp,
+                        };
+                        if (activeBreakpoint === 'desktop') {
+                          nextWs.hideOnDesktop = false;
+                        }
+                        if (activeBreakpoint === 'tablet') {
+                          nextWs.hideOnTablet = false;
+                        }
+                        if (activeBreakpoint === 'mobile') {
+                          nextWs.hideOnMobile = false;
+                        }
+                        ctx.updateBlockMeta(id, { wrapperStyle: nextWs });
+                      }}
                       onAddBlockType={handleAddBlockType}
                       onInsertSymbol={(symId, idx) =>
                         ctx?.insertSymbol(symId, idx)
@@ -888,20 +969,23 @@ export const BuilderCanvas = ({
               onSelect={() => ctx.setActiveGlobalSlot('footer')}
               onPreviewLinkClick={(href) => ctx.navigatePreviewToSlug(href)}
             >
-              <OnyxFooter
-                logo={renderGlobalLogo(footerProps)}
-                description={
-                  typeof footerProps.description === 'string'
-                    ? footerProps.description
+              <EditableGlobalFooter
+                config={footerConfig}
+                siteThemeMode={siteTheme.mode}
+                isInteractive={isPreviewMode}
+                onNavigate={(href) => ctx.navigatePreviewToSlug(href)}
+                onNewsletterLead={
+                  isPreviewMode
+                    ? (email) => {
+                        void ctx.addLead({
+                          formName: 'Newsletter Footer',
+                          sourcePageSlug: activePage?.slug ?? '/',
+                          sourcePageTitle: activePage?.title ?? 'Página',
+                          fields: { email },
+                          webhookStatus: 'skipped',
+                        });
+                      }
                     : undefined
-                }
-                columns={
-                  Array.isArray(footerProps.columns)
-                    ? (footerProps.columns as {
-                        title: string;
-                        links: { label: string; href: string }[];
-                      }[])
-                    : []
                 }
               />
             </GlobalSlotCanvasWrapper>
@@ -937,6 +1021,12 @@ export const BuilderCanvas = ({
                 siteThemeMode={siteTheme.mode}
                 freeShippingThreshold={headerConfig.freeShippingThreshold}
                 coupons={headerConfig.coupons}
+                checkoutMode={headerConfig.checkoutMode}
+                checkoutWhatsappNumber={headerConfig.checkoutWhatsappNumber}
+                checkoutExternalUrl={headerConfig.checkoutExternalUrl}
+                checkoutPassQueryParams={headerConfig.checkoutPassQueryParams}
+                fallbackWhatsapp={headerConfig.contactWhatsapp}
+                storeName={headerConfig.logoText}
               />
               <InlineStorefrontNotice />
             </>
@@ -989,15 +1079,18 @@ const InlineStorefrontNotice = () => {
 
 const InlinePreviewBlocksList = ({
   blocks,
+  activeBreakpoint,
   cmsRenderCtx,
 }: {
   blocks: BuilderBlock[];
+  activeBreakpoint: ResponsiveBreakpoint;
   cmsRenderCtx?: RenderBlockContext;
 }) => {
   const storefront = useOptionalStorefront();
   const effectiveCtx: RenderBlockContext | undefined = cmsRenderCtx
     ? {
         ...cmsRenderCtx,
+        activeBreakpoint,
         onAddToCart: storefront?.addToCart,
       }
     : undefined;
@@ -1005,7 +1098,7 @@ const InlinePreviewBlocksList = ({
   if (blocks.length === 0) {
     return (
       <div className="py-24 text-center opacity-60 text-sm">
-        Nenhum bloco visível para pré-visualizar.
+        Nenhum bloco visível para pré-visualizar neste dispositivo.
       </div>
     );
   }
@@ -1013,9 +1106,15 @@ const InlinePreviewBlocksList = ({
   return (
     <div className="flex flex-col gap-10 w-full">
       {blocks.map((block) => {
-        const desc = buildSectionStyleDescriptor(block);
+        const desc = buildSectionStyleDescriptor(block, activeBreakpoint);
         const isEdgeToEdge = desc.isEdgeToEdge;
         const isFullLine = desc.backgroundWidth === 'full-line';
+        const scopedCss = [
+          desc.itemImageRadiusCss,
+          desc.activeBreakpointColumnsCss,
+        ]
+          .filter(Boolean)
+          .join('\n');
         return (
           <div
             key={block.id}
@@ -1046,9 +1145,7 @@ const InlinePreviewBlocksList = ({
               } ${getBlockSemanticClass(block.type)}`}
               style={desc.outerStyle as React.CSSProperties}
             >
-              {desc.itemImageRadiusCss && (
-                <style>{desc.itemImageRadiusCss}</style>
-              )}
+              {scopedCss && <style>{scopedCss}</style>}
               <div className={desc.innerContainerClass}>
                 {renderOnyxBlockComponent(block, effectiveCtx)}
               </div>

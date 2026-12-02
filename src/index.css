@@ -127,10 +127,10 @@
 }
 
 /* 1. Buttons & CTAs */
-.onyx-page-canvas .onyx-block-scope button:not([role="switch"]):not(.h-2):not(.w-2):not([data-keep-round="true"]),
-.onyx-page-canvas .onyx-block-scope a.rounded-xl,
-.onyx-page-canvas .onyx-block-scope a.rounded-lg,
-.onyx-page-canvas .onyx-block-scope a[data-cta="true"] {
+.onyx-page-canvas .onyx-block-scope button:not([role="switch"]):not(.h-2):not(.w-2):not([data-keep-round="true"]):not([data-custom-radius="true"]),
+.onyx-page-canvas .onyx-block-scope a.rounded-xl:not([data-custom-radius="true"]),
+.onyx-page-canvas .onyx-block-scope a.rounded-lg:not([data-custom-radius="true"]),
+.onyx-page-canvas .onyx-block-scope a[data-cta="true"]:not([data-custom-radius="true"]) {
   border-radius: var(--effective-radius-button) !important;
 }
 
@@ -153,12 +153,12 @@
 }
 
 /* 3. Images & Image-backed Banners */
-.onyx-page-canvas .onyx-block-scope img:not([data-avatar-circle="true"]) {
+.onyx-page-canvas .onyx-block-scope img:not([data-avatar-circle="true"]):not([data-custom-radius="true"]) {
   border-radius: var(--effective-radius-image);
 }
 
-.onyx-page-canvas .onyx-block-scope [class*="aspect-"],
-.onyx-page-canvas .onyx-block-scope .onyx-card-image-frame,
+.onyx-page-canvas .onyx-block-scope [class*="aspect-"]:not([data-custom-radius="true"]),
+.onyx-page-canvas .onyx-block-scope .onyx-card-image-frame:not([data-custom-radius="true"]),
 .onyx-page-canvas .onyx-block-scope.onyx-block-hero section,
 .onyx-page-canvas .onyx-block-scope.onyx-block-hero .rounded-3xl,
 .onyx-page-canvas .onyx-block-scope.onyx-block-promo > div > section,

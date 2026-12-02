@@ -2,8 +2,10 @@ import React, { useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   CheckCircle2,
+  ExternalLink,
   Loader2,
   MapPin,
+  MessageCircle,
   Minus,
   Plus,
   ShoppingBag,
@@ -13,9 +15,10 @@ import {
   X,
 } from 'lucide-react';
 import type { SiteThemeMode } from '../store/types';
-import type { HeaderCoupon } from './headerTypes';
+import type { CartCheckoutMode, HeaderCoupon } from './headerTypes';
 import {
   useOptionalStorefront,
+  type StorefrontCartItem,
   type StorefrontOrder,
 } from '../storefront/StorefrontContext';
 
@@ -224,16 +227,124 @@ export function resolveCouponDiscount(
   };
 }
 
+export function normalizeWhatsAppDigits(raw: string): string {
+  const digits = raw.replace(/\D/g, '');
+  if (digits.length === 10 || digits.length === 11) {
+    return `55${digits}`;
+  }
+  return digits;
+}
+
+export function buildWhatsAppCheckoutUrl(params: {
+  phone: string;
+  storeName?: string;
+  items: readonly StorefrontCartItem[];
+  subtotal: number;
+  shippingLabel?: string;
+  shippingCost: number;
+  cep?: string;
+  cityUf?: string;
+  couponCode?: string;
+  discountAmount: number;
+  total: number;
+}): string | null {
+  const digits = normalizeWhatsAppDigits(params.phone);
+  if (digits.length < 10) return null;
+
+  const lines: string[] = [
+    `*Novo Pedido${params.storeName ? ` — ${params.storeName}` : ''}*`,
+    '',
+    '*Itens do Pedido:*',
+  ];
+
+  for (const item of params.items) {
+    const varSuffix = item.variantLabel ? ` (${item.variantLabel})` : '';
+    const lineTotal = formatCurrencyBrl(item.price * item.quantity);
+    lines.push(`• ${item.quantity}x ${item.name}${varSuffix} — ${lineTotal}`);
+  }
+
+  lines.push('');
+  lines.push(`*Subtotal:* ${formatCurrencyBrl(params.subtotal)}`);
+
+  if (params.shippingLabel || params.cep) {
+    const shipCostLabel =
+      params.shippingCost === 0
+        ? 'Grátis'
+        : formatCurrencyBrl(params.shippingCost);
+    const dest = params.cep
+      ? ` · CEP ${params.cep}${params.cityUf ? ` (${params.cityUf})` : ''}`
+      : '';
+    lines.push(
+      `*Entrega:* ${params.shippingLabel ?? 'A combinar'} (${shipCostLabel})${dest}`
+    );
+  }
+
+  if (params.couponCode) {
+    lines.push(
+      `*Cupom:* ${params.couponCode}${
+        params.discountAmount > 0
+          ? ` (-${formatCurrencyBrl(params.discountAmount)})`
+          : ''
+      }`
+    );
+  }
+
+  lines.push(`*Total Final:* ${formatCurrencyBrl(params.total)}`);
+
+  return `https://wa.me/${digits}?text=${encodeURIComponent(lines.join('\n'))}`;
+}
+
+export function buildExternalCheckoutUrl(
+  rawUrl: string,
+  params: {
+    total: number;
+    itemCount: number;
+    couponCode?: string;
+    cep?: string;
+    passQueryParams: boolean;
+  }
+): string | null {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return null;
+    }
+    if (params.passQueryParams) {
+      parsed.searchParams.set('total', params.total.toFixed(2));
+      parsed.searchParams.set('items', String(params.itemCount));
+      if (params.couponCode) parsed.searchParams.set('coupon', params.couponCode);
+      if (params.cep) parsed.searchParams.set('cep', params.cep);
+    }
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
 export interface CartDrawerProps {
   siteThemeMode: SiteThemeMode;
   freeShippingThreshold: number;
   coupons: readonly HeaderCoupon[];
+  checkoutMode?: CartCheckoutMode;
+  checkoutWhatsappNumber?: string;
+  checkoutExternalUrl?: string;
+  checkoutPassQueryParams?: boolean;
+  fallbackWhatsapp?: string;
+  storeName?: string;
 }
 
 export const CartDrawer = ({
   siteThemeMode,
   freeShippingThreshold,
   coupons,
+  checkoutMode = 'simulated',
+  checkoutWhatsappNumber = '',
+  checkoutExternalUrl = '',
+  checkoutPassQueryParams = true,
+  fallbackWhatsapp = '',
+  storeName = 'Onyx Store',
 }: CartDrawerProps) => {
   const storefront = useOptionalStorefront();
 
@@ -250,6 +361,7 @@ export const CartDrawer = ({
     text: string;
   } | null>(null);
   const [completedOrder, setCompletedOrder] = useState<StorefrontOrder | null>(null);
+  const [checkoutError, setCheckoutError] = useState<string | null>(null);
 
   const isLight = siteThemeMode === 'light';
   const surfaceBg = isLight ? '#FFFFFF' : '#09090B';
@@ -355,6 +467,55 @@ export const CartDrawer = ({
 
   const handleCheckout = () => {
     if (cartItems.length === 0) return;
+    setCheckoutError(null);
+
+    if (checkoutMode === 'whatsapp') {
+      const targetPhone = checkoutWhatsappNumber.trim() || fallbackWhatsapp;
+      const waUrl = buildWhatsAppCheckoutUrl({
+        phone: targetPhone,
+        storeName,
+        items: cartItems,
+        subtotal,
+        shippingLabel: effectiveShipping?.label,
+        shippingCost,
+        cep: cepResult?.cep,
+        cityUf: cepResult ? `${cepResult.city}/${cepResult.uf}` : undefined,
+        couponCode: appliedCoupon?.code,
+        discountAmount: couponEval.discountAmount,
+        total: finalTotal,
+      });
+      if (!waUrl) {
+        setCheckoutError(
+          'Configure um número de WhatsApp válido no inspetor do Header (aba Carrinho) para finalizar por lá.'
+        );
+        return;
+      }
+      window.open(waUrl, '_blank', 'noopener,noreferrer');
+      const created = storefront.recordOrder(finalTotal, totalCount);
+      setCompletedOrder(created);
+      return;
+    }
+
+    if (checkoutMode === 'external-url') {
+      const extUrl = buildExternalCheckoutUrl(checkoutExternalUrl, {
+        total: finalTotal,
+        itemCount: totalCount,
+        couponCode: appliedCoupon?.code,
+        cep: cepResult?.cep,
+        passQueryParams: checkoutPassQueryParams,
+      });
+      if (!extUrl) {
+        setCheckoutError(
+          'Configure uma URL de checkout válida (http:// ou https://) no inspetor do Header.'
+        );
+        return;
+      }
+      window.open(extUrl, '_blank', 'noopener,noreferrer');
+      const created = storefront.recordOrder(finalTotal, totalCount);
+      setCompletedOrder(created);
+      return;
+    }
+
     const created = storefront.recordOrder(finalTotal, totalCount);
     setCompletedOrder(created);
   };
@@ -542,6 +703,14 @@ export const CartDrawer = ({
 
                         <div className="flex-1 min-w-0">
                           <h4 className="text-xs font-semibold truncate">{item.name}</h4>
+                          {item.variantLabel && (
+                            <p
+                              className="text-[11px] truncate mt-0.5"
+                              style={{ color: textSecondary }}
+                            >
+                              {item.variantLabel}
+                            </p>
+                          )}
                           <p
                             className="text-xs font-bold mt-0.5"
                             style={{ color: 'var(--site-primary, #16A34A)' }}
@@ -849,17 +1018,35 @@ export const CartDrawer = ({
                   </div>
                 </div>
 
+                {checkoutError && (
+                  <p className="text-[11px] font-medium text-rose-500">
+                    {checkoutError}
+                  </p>
+                )}
+
                 <button
                   type="button"
                   onClick={handleCheckout}
-                  className="w-full py-3 text-xs font-bold shadow-sm transition-opacity hover:opacity-90 cursor-pointer"
+                  className="w-full py-3 text-xs font-bold shadow-sm transition-opacity hover:opacity-90 cursor-pointer flex items-center justify-center gap-2"
                   style={{
                     backgroundColor: 'var(--site-primary, #16A34A)',
                     color: 'var(--site-primary-contrast, #FFFFFF)',
                     borderRadius: 'var(--site-radius-button, 10px)',
                   }}
                 >
-                  Finalizar Compra
+                  {checkoutMode === 'whatsapp' && (
+                    <MessageCircle className="w-4 h-4" />
+                  )}
+                  {checkoutMode === 'external-url' && (
+                    <ExternalLink className="w-4 h-4" />
+                  )}
+                  <span>
+                    {checkoutMode === 'whatsapp'
+                      ? 'Finalizar no WhatsApp'
+                      : checkoutMode === 'external-url'
+                      ? 'Ir para Pagamento'
+                      : 'Finalizar Compra'}
+                  </span>
                 </button>
               </div>
             )}

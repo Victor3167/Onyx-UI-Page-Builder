@@ -3,8 +3,12 @@ import {
   resolveSectionBackgroundType,
   type BlockWrapperStyle,
   type BuilderBlock,
+  type ResponsiveBreakpoint,
+  type ResponsiveStyleOverride,
   type SectionBackgroundWidth,
+  type SectionTextAlign,
   type SiteThemeTokens,
+  type ViewportMode,
 } from '../store/types';
 
 export function getContrastTextColor(hex: string): string {
@@ -47,7 +51,6 @@ export function computeAutoTextTone(
     return lum > 0.56 ? 'light' : 'dark';
   }
 
-  // Gradient average luminance
   const fromLum = parseHexLuminance(ws?.gradientFrom || '#065F46');
   const toLum = parseHexLuminance(ws?.gradientTo || '#16A34A');
   if (fromLum === null && toLum === null) return undefined;
@@ -59,9 +62,148 @@ export function sanitizeCssValue(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;
   const trimmed = value.trim();
   if (!trimmed) return undefined;
-  // Strip unsafe characters to keep inline styles/rules safe
   const clean = trimmed.replace(/[;<>{}\n\r]/g, '');
   return clean || undefined;
+}
+
+export function resolveViewportBreakpoint(
+  viewMode: ViewportMode,
+  customViewportWidth = 1024
+): ResponsiveBreakpoint {
+  if (viewMode === 'mobile') return 'mobile';
+  if (viewMode === 'tablet') return 'tablet';
+  if (viewMode === 'desktop') return 'desktop';
+  if (customViewportWidth < 768) return 'mobile';
+  if (customViewportWidth < 1024) return 'tablet';
+  return 'desktop';
+}
+
+export function isBlockHiddenOnBreakpoint(
+  ws: BlockWrapperStyle | undefined,
+  bp: ResponsiveBreakpoint
+): boolean {
+  if (!ws) return false;
+  if (bp === 'desktop') {
+    return Boolean(ws.hideOnDesktop || ws.responsive?.desktop?.hidden);
+  }
+  if (bp === 'tablet') {
+    return Boolean(ws.hideOnTablet || ws.responsive?.tablet?.hidden);
+  }
+  return Boolean(ws.hideOnMobile || ws.responsive?.mobile?.hidden);
+}
+
+export function hasBreakpointOverride(
+  ws: BlockWrapperStyle | undefined,
+  bp: ResponsiveBreakpoint
+): boolean {
+  if (!ws) return false;
+  const hiddenFlag =
+    bp === 'desktop'
+      ? Boolean(ws.hideOnDesktop)
+      : bp === 'tablet'
+      ? Boolean(ws.hideOnTablet)
+      : Boolean(ws.hideOnMobile);
+  if (hiddenFlag) return true;
+  const entry = ws.responsive?.[bp];
+  if (!entry) return false;
+  return Boolean(
+    entry.hidden ||
+      typeof entry.paddingY === 'number' ||
+      typeof entry.paddingX === 'number' ||
+      entry.textAlign !== undefined ||
+      typeof entry.columns === 'number'
+  );
+}
+
+export function buildResponsiveVisibilityClasses(
+  ws?: BlockWrapperStyle
+): string {
+  if (!ws) return '';
+  const hideDesktop = isBlockHiddenOnBreakpoint(ws, 'desktop');
+  const hideTablet = isBlockHiddenOnBreakpoint(ws, 'tablet');
+  const hideMobile = isBlockHiddenOnBreakpoint(ws, 'mobile');
+
+  const classes: string[] = [];
+  if (hideMobile) classes.push('max-md:hidden');
+  if (hideTablet) classes.push('md:max-lg:hidden');
+  if (hideDesktop) classes.push('lg:hidden');
+  return classes.join(' ');
+}
+
+function buildColumnsCssRule(safeBlockId: string, columns: number): string {
+  const clamped = Math.max(1, Math.min(6, Math.round(columns)));
+  return `[data-block-id="${safeBlockId}"] .grid, [data-block-id="${safeBlockId}"] [data-layout-grid="true"] { grid-template-columns: repeat(${clamped}, minmax(0, 1fr)) !important; }`;
+}
+
+function buildTextAlignCssRule(
+  safeBlockId: string,
+  textAlign: SectionTextAlign
+): string {
+  return `[data-block-id="${safeBlockId}"] { text-align: ${textAlign}; }`;
+}
+
+function buildOverrideDeclarationBlock(
+  safeBlockId: string,
+  override: ResponsiveStyleOverride
+): string[] {
+  const outerDecl: string[] = [];
+  if (typeof override.paddingY === 'number') {
+    outerDecl.push(
+      `padding-top: ${override.paddingY}px !important; padding-bottom: ${override.paddingY}px !important;`
+    );
+  }
+  if (typeof override.paddingX === 'number') {
+    outerDecl.push(
+      `padding-left: ${override.paddingX}px !important; padding-right: ${override.paddingX}px !important;`
+    );
+  }
+  if (override.textAlign) {
+    outerDecl.push(`text-align: ${override.textAlign} !important;`);
+  }
+
+  const rules: string[] = [];
+  if (outerDecl.length > 0) {
+    rules.push(`[data-block-id="${safeBlockId}"] { ${outerDecl.join(' ')} }`);
+  }
+  if (typeof override.columns === 'number') {
+    rules.push(buildColumnsCssRule(safeBlockId, override.columns));
+  }
+  return rules;
+}
+
+export function buildResponsiveMediaQueryCss(block: BuilderBlock): string {
+  const safeBlockId = block.id.replace(/[^a-zA-Z0-9_-]/g, '');
+  if (!safeBlockId || !block.wrapperStyle) return '';
+  const ws = block.wrapperStyle;
+  const parts: string[] = [];
+
+  if (ws.responsive?.desktop) {
+    parts.push(...buildOverrideDeclarationBlock(safeBlockId, ws.responsive.desktop));
+  } else if (ws.textAlign) {
+    parts.push(buildTextAlignCssRule(safeBlockId, ws.textAlign));
+  }
+
+  if (ws.responsive?.tablet) {
+    const tabletRules = buildOverrideDeclarationBlock(
+      safeBlockId,
+      ws.responsive.tablet
+    );
+    if (tabletRules.length > 0) {
+      parts.push(`@media (max-width: 1023px) {\n  ${tabletRules.join('\n  ')}\n}`);
+    }
+  }
+
+  if (ws.responsive?.mobile) {
+    const mobileRules = buildOverrideDeclarationBlock(
+      safeBlockId,
+      ws.responsive.mobile
+    );
+    if (mobileRules.length > 0) {
+      parts.push(`@media (max-width: 767px) {\n  ${mobileRules.join('\n  ')}\n}`);
+    }
+  }
+
+  return parts.join('\n');
 }
 
 export function buildSiteThemeCssVars(
@@ -169,15 +311,21 @@ export interface SectionStyleDescriptor {
   hasCustomSubtextColor: boolean;
   hasCustomIconColor: boolean;
   hasCustomIconBgColor: boolean;
+  isHiddenOnBreakpoint: boolean;
+  responsiveVisibilityClass: string;
+  activeBreakpointColumnsCss: string;
+  responsiveMediaCss: string;
   outerStyle: Record<string, string | number | undefined>;
   innerContainerClass: string;
   itemImageRadiusCss: string;
 }
 
 export function buildSectionStyleDescriptor(
-  block: BuilderBlock
+  block: BuilderBlock,
+  activeBreakpoint?: ResponsiveBreakpoint
 ): SectionStyleDescriptor {
   const ws = block.wrapperStyle;
+  const safeBlockId = block.id.replace(/[^a-zA-Z0-9_-]/g, '');
   const backgroundType = resolveSectionBackgroundType(ws);
   const backgroundWidth: SectionBackgroundWidth =
     ws?.backgroundWidth === 'full-line'
@@ -241,20 +389,46 @@ export function buildSectionStyleDescriptor(
   const isBannerBlock =
     block.type === 'HeroBanner' || block.type === 'PromoBanner';
 
-  if (typeof ws?.paddingY === 'number') {
-    if (ws.paddingY > 0) {
-      outerStyle.paddingTop = `${ws.paddingY}px`;
-      outerStyle.paddingBottom = `${ws.paddingY}px`;
+  const desktopOverride = ws?.responsive?.desktop;
+  const activeOverride = activeBreakpoint
+    ? ws?.responsive?.[activeBreakpoint]
+    : undefined;
+
+  const effectivePaddingY =
+    typeof activeOverride?.paddingY === 'number'
+      ? activeOverride.paddingY
+      : typeof desktopOverride?.paddingY === 'number'
+      ? desktopOverride.paddingY
+      : ws?.paddingY;
+
+  const effectivePaddingX =
+    typeof activeOverride?.paddingX === 'number'
+      ? activeOverride.paddingX
+      : typeof desktopOverride?.paddingX === 'number'
+      ? desktopOverride.paddingX
+      : ws?.paddingX;
+
+  const effectiveTextAlign =
+    activeOverride?.textAlign ?? desktopOverride?.textAlign ?? ws?.textAlign;
+
+  if (effectiveTextAlign) {
+    outerStyle.textAlign = effectiveTextAlign;
+  }
+
+  if (typeof effectivePaddingY === 'number') {
+    if (effectivePaddingY > 0) {
+      outerStyle.paddingTop = `${effectivePaddingY}px`;
+      outerStyle.paddingBottom = `${effectivePaddingY}px`;
     }
   } else if (hasCustomBg && !isBannerBlock && backgroundWidth !== 'full-line') {
     outerStyle.paddingTop = '28px';
     outerStyle.paddingBottom = '28px';
   }
 
-  if (typeof ws?.paddingX === 'number') {
-    if (ws.paddingX > 0) {
-      outerStyle.paddingLeft = `${ws.paddingX}px`;
-      outerStyle.paddingRight = `${ws.paddingX}px`;
+  if (typeof effectivePaddingX === 'number') {
+    if (effectivePaddingX > 0) {
+      outerStyle.paddingLeft = `${effectivePaddingX}px`;
+      outerStyle.paddingRight = `${effectivePaddingX}px`;
     }
   } else if (
     hasCustomBg &&
@@ -264,6 +438,22 @@ export function buildSectionStyleDescriptor(
     outerStyle.paddingLeft = '24px';
     outerStyle.paddingRight = '24px';
   }
+
+  const effectiveColumns =
+    typeof activeOverride?.columns === 'number'
+      ? activeOverride.columns
+      : typeof desktopOverride?.columns === 'number'
+      ? desktopOverride.columns
+      : undefined;
+
+  const activeBreakpointColumnsCss =
+    safeBlockId && typeof effectiveColumns === 'number'
+      ? buildColumnsCssRule(safeBlockId, effectiveColumns)
+      : '';
+
+  const isHiddenOnBreakpoint = activeBreakpoint
+    ? isBlockHiddenOnBreakpoint(ws, activeBreakpoint)
+    : false;
 
   const innerMax = getMaxWidthClass(ws?.maxWidth);
   const innerContainerClass =
@@ -285,6 +475,10 @@ export function buildSectionStyleDescriptor(
     hasCustomSubtextColor: Boolean(subtextColor),
     hasCustomIconColor: Boolean(iconColor),
     hasCustomIconBgColor: Boolean(iconBgColor),
+    isHiddenOnBreakpoint,
+    responsiveVisibilityClass: buildResponsiveVisibilityClasses(ws),
+    activeBreakpointColumnsCss,
+    responsiveMediaCss: buildResponsiveMediaQueryCss(block),
     outerStyle,
     innerContainerClass,
     itemImageRadiusCss: buildItemImageRadiusCss(block),

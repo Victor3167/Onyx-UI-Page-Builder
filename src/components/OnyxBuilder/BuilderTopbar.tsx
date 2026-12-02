@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
+  Archive,
   Check,
   Code,
   Database,
@@ -11,6 +12,7 @@ import {
   FlaskConical,
   History,
   Image as ImageIcon,
+  Inbox,
   Laptop,
   MonitorPlay,
   Moon,
@@ -18,7 +20,9 @@ import {
   Puzzle,
   Redo2,
   Rocket,
+  Search,
   Settings2,
+  ShieldCheck,
   SlidersHorizontal,
   Smartphone,
   Sparkles,
@@ -28,6 +32,7 @@ import {
 } from 'lucide-react';
 import { useBuilder } from './store/BuilderContext';
 import { buildStandalonePreviewUrl } from './StandaloneSitePreview';
+import { runPageAudit } from './audit/pageAuditEngine';
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 
@@ -80,8 +85,28 @@ export const BuilderTopbar = ({
     isLeftPanelOpen,
     setIsLeftPanelOpen,
     setIsJsonModalOpen,
+    setIsCommandPaletteOpen,
+    setIsAuditModalOpen,
+    setIsBackupModalOpen,
+    setIsLeadsModalOpen,
+    leads,
+    siteTheme,
+    globalHeader,
+    media,
     isSaving,
   } = useBuilder();
+
+  const auditReport = useMemo(
+    () =>
+      runPageAudit({
+        page: activePage,
+        siteTheme,
+        globalHeader,
+        media,
+      }),
+    [activePage, siteTheme, globalHeader, media]
+  );
+  const auditIssuesCount = auditReport.errorsCount + auditReport.warningsCount;
 
   const [widthDraft, setWidthDraft] = useState(String(customViewportWidth));
 
@@ -503,6 +528,32 @@ export const BuilderTopbar = ({
 
           <button
             type="button"
+            onClick={() => setIsLeadsModalOpen(true)}
+            className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer"
+            style={{
+              backgroundColor: 'var(--studio-surface)',
+              borderColor: 'var(--studio-border)',
+              color: 'var(--studio-text-primary)',
+            }}
+            title="Leads captados em formulários e newsletters"
+          >
+            <Inbox className="w-3.5 h-3.5" style={{ color: 'var(--studio-accent)' }} />
+            <span className="hidden 2xl:inline">Leads</span>
+            {leads.length > 0 && (
+              <span
+                className="px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none"
+                style={{
+                  backgroundColor: 'var(--studio-accent-soft)',
+                  color: 'var(--studio-accent-text)',
+                }}
+              >
+                {leads.length}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
             onClick={() => setIsAiCopilotOpen(true)}
             className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer"
             style={{
@@ -723,14 +774,87 @@ export const BuilderTopbar = ({
         </div>
       </div>
 
-      {/* Right: Saving Indicator, Theme, Preview, JSON, Publish */}
+      {/* Right: Saving Indicator, Command Palette, Audit, Backup, Theme, Preview, JSON, Publish */}
       <div className="flex items-center gap-1.5 shrink-0">
         <span
-          className="hidden xl:inline text-[10px] mr-1"
+          className="hidden 2xl:inline text-[10px] mr-0.5"
           style={{ color: 'var(--studio-text-muted)' }}
         >
           {isSaving ? 'Salvando...' : 'Salvo'}
         </span>
+
+        <button
+          type="button"
+          onClick={() => setIsCommandPaletteOpen(true)}
+          className="hidden sm:flex items-center gap-1.5 px-2 py-1.5 rounded-lg border text-xs transition-colors cursor-pointer"
+          style={{
+            backgroundColor: 'var(--studio-surface-subtle)',
+            borderColor: 'var(--studio-border)',
+            color: 'var(--studio-text-secondary)',
+          }}
+          title="Abrir Command Palette (Ctrl+K / Cmd+K)"
+        >
+          <Search className="w-3.5 h-3.5" style={{ color: 'var(--studio-accent)' }} />
+          <kbd className="text-[10px] font-mono opacity-80">⌘K</kbd>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setIsAuditModalOpen(true)}
+          className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer"
+          style={{
+            backgroundColor: 'var(--studio-surface)',
+            borderColor:
+              auditReport.errorsCount > 0
+                ? 'rgba(239, 68, 68, 0.45)'
+                : auditReport.warningsCount > 0
+                ? 'rgba(245, 158, 11, 0.45)'
+                : 'var(--studio-border)',
+            color: 'var(--studio-text-primary)',
+          }}
+          title={`Auditoria Pré-Publicação (Score ${auditReport.score}/100 · ${auditIssuesCount} pendência(s))`}
+        >
+          <ShieldCheck
+            className="w-3.5 h-3.5"
+            style={{
+              color:
+                auditReport.errorsCount > 0
+                  ? '#EF4444'
+                  : auditReport.warningsCount > 0
+                  ? '#F59E0B'
+                  : 'var(--studio-accent)',
+            }}
+          />
+          <span
+            className="px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none"
+            style={
+              auditReport.errorsCount > 0
+                ? { backgroundColor: 'rgba(239, 68, 68, 0.14)', color: '#DC2626' }
+                : auditReport.warningsCount > 0
+                ? { backgroundColor: 'rgba(245, 158, 11, 0.16)', color: '#D97706' }
+                : {
+                    backgroundColor: 'var(--studio-accent-soft)',
+                    color: 'var(--studio-accent-text)',
+                  }
+            }
+          >
+            {auditIssuesCount === 0 ? 'OK' : auditIssuesCount}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setIsBackupModalOpen(true)}
+          className="p-2 rounded-lg border transition-colors cursor-pointer"
+          style={{
+            backgroundColor: 'var(--studio-surface-subtle)',
+            borderColor: 'var(--studio-border)',
+            color: 'var(--studio-text-secondary)',
+          }}
+          title="Backup & Restauração (.onyx.json)"
+        >
+          <Archive className="w-3.5 h-3.5" />
+        </button>
 
         <button
           type="button"

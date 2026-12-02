@@ -4,6 +4,7 @@ export interface HeaderNavLink {
 }
 
 export type HeaderCouponType = 'percent' | 'fixed' | 'free-shipping';
+export type CartCheckoutMode = 'simulated' | 'whatsapp' | 'external-url';
 
 export interface HeaderCoupon {
   id: string;
@@ -50,6 +51,10 @@ export interface EditableHeaderConfig {
   freeShippingThreshold: number;
   coupons: HeaderCoupon[];
   demoCartItems: HeaderDemoCartItem[];
+  checkoutMode: CartCheckoutMode;
+  checkoutWhatsappNumber: string;
+  checkoutExternalUrl: string;
+  checkoutPassQueryParams: boolean;
 }
 
 export interface SearchableCatalogItem {
@@ -134,6 +139,10 @@ export const DEFAULT_HEADER_CONFIG: EditableHeaderConfig = {
   freeShippingThreshold: 299,
   coupons: DEFAULT_HEADER_COUPONS,
   demoCartItems: DEFAULT_DEMO_CART_ITEMS,
+  checkoutMode: 'simulated',
+  checkoutWhatsappNumber: '',
+  checkoutExternalUrl: '',
+  checkoutPassQueryParams: true,
 };
 
 function asString(val: unknown, fallback: string): string {
@@ -239,5 +248,17 @@ export function normalizeGlobalHeaderProps(
         : DEFAULT_HEADER_CONFIG.freeShippingThreshold,
     coupons,
     demoCartItems,
+    checkoutMode:
+      rec.checkoutMode === 'whatsapp' ||
+      rec.checkoutMode === 'external-url' ||
+      rec.checkoutMode === 'simulated'
+        ? rec.checkoutMode
+        : DEFAULT_HEADER_CONFIG.checkoutMode,
+    checkoutWhatsappNumber: asString(rec.checkoutWhatsappNumber, ''),
+    checkoutExternalUrl: asString(rec.checkoutExternalUrl, ''),
+    checkoutPassQueryParams: asBool(
+      rec.checkoutPassQueryParams,
+      DEFAULT_HEADER_CONFIG.checkoutPassQueryParams
+    ),
   };
 }

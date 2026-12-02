@@ -6,14 +6,23 @@ export interface StorefrontProductInput {
   name: string;
   price: number;
   imageUrl?: string;
+  variantLabel?: string;
+  quantity?: number;
 }
 
 export interface StorefrontCartItem {
   id: string;
+  productId?: string;
   name: string;
+  variantLabel?: string;
   price: number;
   quantity: number;
   imageUrl: string;
+}
+
+export function buildCartLineKey(productId: string, variantLabel?: string): string {
+  const cleanVar = variantLabel?.trim();
+  return cleanVar ? `${productId}::${cleanVar}` : productId;
 }
 
 export interface StorefrontWishlistItem {
@@ -136,25 +145,35 @@ export const StorefrontProvider = ({
 
   const addToCart = (item: StorefrontProductInput, openDrawer = false) => {
     setUserEditedCart(true);
+    const cleanVariant = item.variantLabel?.trim() || undefined;
+    const lineKey = buildCartLineKey(item.id, cleanVariant);
+    const qtyToAdd = Math.max(1, Math.floor(item.quantity ?? 1));
+
     setCartItems((prev) => {
-      const existing = prev.find((p) => p.id === item.id);
+      const existing = prev.find((p) => p.id === lineKey);
       if (existing) {
         return prev.map((p) =>
-          p.id === item.id ? { ...p, quantity: p.quantity + 1 } : p
+          p.id === lineKey ? { ...p, quantity: p.quantity + qtyToAdd } : p
         );
       }
       return [
         ...prev,
         {
-          id: item.id,
+          id: lineKey,
+          productId: item.id,
           name: item.name,
+          variantLabel: cleanVariant,
           price: item.price,
-          quantity: 1,
+          quantity: qtyToAdd,
           imageUrl: item.imageUrl || '',
         },
       ];
     });
-    showNotice(`"${item.name}" adicionado ao carrinho`);
+    showNotice(
+      cleanVariant
+        ? `"${item.name} (${cleanVariant})" adicionado ao carrinho`
+        : `"${item.name}" adicionado ao carrinho`
+    );
     if (openDrawer) setIsCartOpen(true);
   };
 

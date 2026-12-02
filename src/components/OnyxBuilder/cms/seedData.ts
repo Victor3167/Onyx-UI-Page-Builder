@@ -205,6 +205,36 @@ export function createSeedCmsProject(
           label: 'Disponível em Estoque',
           type: 'boolean',
         },
+        {
+          id: 'fld_p_sku',
+          key: 'sku',
+          label: 'SKU',
+          type: 'text',
+        },
+        {
+          id: 'fld_p_gallery',
+          key: 'gallery',
+          label: 'Galeria (URLs separadas por linha)',
+          type: 'textarea',
+        },
+        {
+          id: 'fld_p_sizes',
+          key: 'sizes',
+          label: 'Tamanhos / Variações (ex: P, M, G)',
+          type: 'text',
+        },
+        {
+          id: 'fld_p_colors',
+          key: 'colors',
+          label: 'Cores (Nome:#HEX separados por vírgula)',
+          type: 'text',
+        },
+        {
+          id: 'fld_p_specs',
+          key: 'specs',
+          label: 'Especificações (Chave: Valor por linha)',
+          type: 'textarea',
+        },
       ],
     },
   ];
@@ -281,9 +311,16 @@ export function createSeedCmsProject(
       data: {
         image:
           'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=800&q=80',
+        gallery:
+          'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=1000&q=80\nhttps://images.unsplash.com/photo-1524592094714-0f0654e20314?auto=format&fit=crop&w=1000&q=80',
         price: 349,
+        sku: 'ONX-CHR-42',
         category: 'Wearables',
         summary: 'Relógio minimalista em aço escovado com vidro de safira.',
+        sizes: '40mm|0, 42mm|0, 44mm|40',
+        colors: 'Preto Fosco:#111827, Prata Aço:#D4D4D8, Esmeralda:#16A34A',
+        specs:
+          'Caixa: Aço Inox 316L escovado\nVidro: Safira antirreflexo\nResistência à água: 5 ATM (50m)\nGarantia: 12 meses oficial Onyx',
         inStock: true,
       },
     },
@@ -298,9 +335,16 @@ export function createSeedCmsProject(
       data: {
         image:
           'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=800&q=80',
+        gallery:
+          'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=1000&q=80\nhttps://images.unsplash.com/photo-1484704849700-f032a568e944?auto=format&fit=crop&w=1000&q=80',
         price: 229,
+        sku: 'ONX-ANC-02',
         category: 'Áudio',
         summary: 'Cancelamento ativo de ruído com 40h de bateria contínua.',
+        sizes: 'Padrão|0, Edição Pro DAC|70',
+        colors: 'Grafite:#18181B, Areia:#E4E4E7, Verde Studio:#065F46',
+        specs:
+          'Drivers: 40mm Neodímio Hi-Res\nBateria: Até 40 horas com ANC ligado\nConectividade: Bluetooth 5.4 + USB-C\nMicrofones: 4 microfones beamforming',
         inStock: true,
       },
     },
@@ -315,9 +359,16 @@ export function createSeedCmsProject(
       data: {
         image:
           'https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=800&q=80',
+        gallery:
+          'https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=1000&q=80\nhttps://images.unsplash.com/photo-1549298916-b41d501d3772?auto=format&fit=crop&w=1000&q=80',
         price: 169,
+        sku: 'ONX-RUN-03',
         category: 'Lifestyle',
         summary: 'Tênis leve com solado responsivo de alta durabilidade.',
+        sizes: '39, 40, 41, 42, 43',
+        colors: 'Carmesim:#DC2626, Preto Ônix:#111827, Branco Gelo:#F4F4F5',
+        specs:
+          'Cabedal: Knit respirável sem costura\nEntressola: Espuma EVA dupla densidade\nPeso: 245g (tam. 41)',
         inStock: true,
       },
     },
@@ -502,6 +553,67 @@ export function createSeedCmsProject(
       createdAt: now,
       updatedAt: now,
     },
+    {
+      id: 'page_product_template',
+      title: 'Produto (PDP Template)',
+      slug: '/produto/[slug]',
+      isHome: false,
+      status: 'published',
+      kind: 'collection-template',
+      boundCollectionId: 'col_products',
+      draftContent: [
+        {
+          id: 'pdp_detail_1',
+          type: 'ProductDetail',
+          props: {
+            backButtonLabel: 'Voltar para a vitrine',
+            backButtonHref: '/',
+            addToCartLabel: 'Adicionar ao Carrinho',
+            showSizeSelector: true,
+            showColorSelector: true,
+          },
+        },
+        {
+          id: 'pdp_related_1',
+          type: 'ProductShowcase',
+          props: {
+            title: 'Você também pode gostar',
+            subtitle: 'Combinações recomendadas da nossa coleção',
+            products: deepClone(
+              (homeBlocks[1]?.props.products as unknown[]) ?? []
+            ),
+          },
+        },
+      ],
+      publishedContent: [
+        {
+          id: 'pdp_detail_1',
+          type: 'ProductDetail',
+          props: {
+            backButtonLabel: 'Voltar para a vitrine',
+            backButtonHref: '/',
+            addToCartLabel: 'Adicionar ao Carrinho',
+            showSizeSelector: true,
+            showColorSelector: true,
+          },
+        },
+      ],
+      publishedAt: now,
+      hasUnpublishedChanges: false,
+      layout: {
+        showGlobalHeader: true,
+        showGlobalFooter: true,
+      },
+      seo: {
+        metaTitle: '{{title}} — Onyx Store',
+        metaDescription: 'Confira especificações, cores, tamanhos e compre {{title}} na Onyx Store.',
+        ogImage: '',
+        canonicalUrl: '',
+        noIndex: false,
+      },
+      createdAt: now,
+      updatedAt: now,
+    },
   ];
 
   const media: MediaAsset[] = [
@@ -627,6 +739,7 @@ export function createSeedCmsProject(
         seoSnapshot: deepClone(pages[0].seo),
       },
     ],
+    leads: [],
     enabledPluginIds: ['saas-blocks-pack'],
     pluginSettings: {
       'whatsapp-widget': {

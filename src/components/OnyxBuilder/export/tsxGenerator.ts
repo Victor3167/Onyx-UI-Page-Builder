@@ -8,6 +8,19 @@ import {
   normalizeGlobalHeaderProps,
   type EditableHeaderConfig,
 } from '../header/headerTypes';
+import {
+  normalizeGlobalFooterProps,
+  type EditableFooterConfig,
+} from '../footer/footerTypes';
+import {
+  getGridTemplateForPreset,
+  normalizeLayoutContainerProps,
+  resolveVideoEmbedUrl,
+  sanitizeEmbedHtml,
+  type AtomicElement,
+} from '../layout/layoutTypes';
+import { resolveProductDetailData } from '../ecommerce/productDetailTypes';
+import { normalizeFormBuilderProps } from '../forms/formTypes';
 import type { BuilderBlock, SiteThemeTokens } from '../store/types';
 import {
   buildSectionStyleDescriptor,
@@ -189,18 +202,205 @@ function renderCollectionDetailTsx(props: Record<string, unknown>): string {
       </article>`;
 }
 
+function renderProductDetailTsx(
+  props: Record<string, unknown>,
+  collectionItems: readonly CmsCollectionItem[]
+): string {
+  const sampleItem =
+    collectionItems.find((i) => i.collectionId === 'col_products') ?? null;
+  const data = resolveProductDetailData(props, sampleItem);
+
+  return `<section className="w-full py-8 max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8">
+        <div className="lg:col-span-7 flex flex-col gap-3">
+          <div className="aspect-[4/3] w-full overflow-hidden rounded-xl border border-white/10">
+            <img src=${JSON.stringify(data.images[0])} alt=${JSON.stringify(data.name)} className="w-full h-full object-cover" />
+          </div>
+          <div className="flex gap-2">
+            {${JSON.stringify(data.images)}.map((imgUrl, idx) => (
+              <img key={idx} src={imgUrl} alt="" className="w-16 h-16 rounded-lg object-cover border border-white/10" />
+            ))}
+          </div>
+        </div>
+        <div className="lg:col-span-5 flex flex-col gap-4">
+          <span className="text-xs font-semibold text-emerald-500">${data.category}</span>
+          <h1 className="text-3xl font-extrabold tracking-tight">${data.name}</h1>
+          <p className="text-sm opacity-80">${data.shortDescription}</p>
+          <div className="text-3xl font-black text-emerald-500">R$ ${data.price.toFixed(2).replace('.', ',')}</div>
+          <div className="flex flex-wrap gap-2">
+            {${JSON.stringify(data.sizes)}.map((s) => (
+              <span key={s.label} className="px-3 py-1.5 rounded-lg border text-xs font-semibold">{s.label}</span>
+            ))}
+          </div>
+          <button type="button" className="w-full py-3 rounded-xl text-sm font-bold bg-emerald-600 text-white">
+            ${String(props.addToCartLabel ?? 'Adicionar ao Carrinho')}
+          </button>
+        </div>
+      </section>`;
+}
+
+function renderFormBuilderTsx(props: Record<string, unknown>): string {
+  const cfg = normalizeFormBuilderProps(props);
+  return `<section className="w-full py-10 max-w-2xl mx-auto flex flex-col gap-6">
+        <div className="text-center">
+          <h2 className="text-3xl font-extrabold tracking-tight">${cfg.title}</h2>
+          ${cfg.subtitle ? `<p className="mt-2 text-sm opacity-75">${cfg.subtitle}</p>` : ''}
+        </div>
+        <form className="p-6 rounded-2xl border border-zinc-200 dark:border-white/10 flex flex-col gap-4">
+          {${JSON.stringify(cfg.fields)}.map((field) => (
+            <div key={field.id} className="flex flex-col gap-1.5">
+              <label className="text-xs font-semibold">{field.label}{field.required ? ' *' : ''}</label>
+              {field.type === 'textarea' ? (
+                <textarea name={field.name} required={field.required} placeholder={field.placeholder} rows={4} className="px-3.5 py-2.5 rounded-xl border bg-transparent text-sm" />
+              ) : field.type === 'select' ? (
+                <select name={field.name} required={field.required} className="px-3.5 py-2.5 rounded-xl border bg-transparent text-sm">
+                  {(field.options ?? []).map((opt) => <option key={opt} value={opt}>{opt}</option>)}
+                </select>
+              ) : field.type === 'checkbox' ? (
+                <input type="checkbox" name={field.name} required={field.required} />
+              ) : (
+                <input type={field.type === 'email' ? 'email' : field.type === 'phone' ? 'tel' : 'text'} name={field.name} required={field.required} placeholder={field.placeholder} className="px-3.5 py-2.5 rounded-xl border bg-transparent text-sm" />
+              )}
+            </div>
+          ))}
+          <button type="submit" className="w-full py-3 rounded-xl text-sm font-bold text-white" style={{ backgroundColor: 'var(--site-primary, #16A34A)' }}>
+            ${cfg.submitLabel}
+          </button>
+        </form>
+      </section>`;
+}
+
+function renderAtomicElementTsx(el: AtomicElement): string {
+  switch (el.type) {
+    case 'heading': {
+      const sizeMap: Record<string, string> = {
+        sm: 'text-lg sm:text-xl font-bold',
+        md: 'text-xl sm:text-2xl font-bold',
+        lg: 'text-2xl sm:text-3xl font-extrabold',
+        xl: 'text-3xl sm:text-4xl font-extrabold',
+        '2xl': 'text-4xl sm:text-5xl font-black',
+      };
+      const cls = `${sizeMap[el.fontSize] ?? sizeMap.xl} text-${el.align} tracking-tight leading-tight`;
+      const styleAttr = el.color ? ` style={{ color: ${JSON.stringify(el.color)} }}` : '';
+      return `<${el.tag}${styleAttr} className=${JSON.stringify(cls)}>${el.text}</${el.tag}>`;
+    }
+    case 'paragraph': {
+      const sizeMap: Record<string, string> = {
+        xs: 'text-xs leading-relaxed',
+        sm: 'text-sm leading-relaxed',
+        md: 'text-base leading-relaxed',
+        lg: 'text-lg leading-relaxed',
+      };
+      const cls = `${sizeMap[el.fontSize] ?? sizeMap.md} text-${el.align} whitespace-pre-line opacity-85`;
+      const styleAttr = el.color ? ` style={{ color: ${JSON.stringify(el.color)} }}` : '';
+      return `<p${styleAttr} className=${JSON.stringify(cls)}>${el.text}</p>`;
+    }
+    case 'button': {
+      const alignMap: Record<string, string> = {
+        left: 'justify-start',
+        center: 'justify-center',
+        right: 'justify-end',
+      };
+      const radius = el.borderRadius || 'var(--site-radius-button, 10px)';
+      const variantStyle =
+        el.variant === 'primary'
+          ? `{ backgroundColor: 'var(--site-primary, #16A34A)', color: 'var(--site-primary-contrast, #FFFFFF)', borderRadius: ${JSON.stringify(radius)} }`
+          : el.variant === 'outline'
+          ? `{ border: '1px solid var(--site-primary, #16A34A)', color: 'var(--site-primary, #16A34A)', borderRadius: ${JSON.stringify(radius)} }`
+          : `{ borderRadius: ${JSON.stringify(radius)} }`;
+      return `<div className=${JSON.stringify(`flex w-full ${alignMap[el.align] ?? 'justify-start'}`)}>
+              <a href=${JSON.stringify(el.href || '/')} className=${JSON.stringify(
+                `inline-flex items-center justify-center px-5 py-2.5 text-sm font-semibold${
+                  el.fullWidth ? ' w-full' : ''
+                }`
+              )} style={${variantStyle}}>${el.label}</a>
+            </div>`;
+    }
+    case 'image': {
+      const ratioMap: Record<string, string> = {
+        auto: '',
+        '16/9': 'aspect-video',
+        '4/3': 'aspect-[4/3]',
+        '1/1': 'aspect-square',
+        '3/4': 'aspect-[3/4]',
+      };
+      const ratio = ratioMap[el.aspectRatio] ?? '';
+      const radius = el.borderRadius || 'var(--site-radius-image, 12px)';
+      return `<div className=${JSON.stringify(`w-full overflow-hidden ${ratio}`.trim())} style={{ borderRadius: ${JSON.stringify(radius)} }}>
+              <img src=${JSON.stringify(el.src)} alt=${JSON.stringify(el.alt || '')} className=${JSON.stringify(
+                `w-full ${ratio ? 'h-full' : 'h-auto'} ${el.objectFit === 'contain' ? 'object-contain' : 'object-cover'}`
+              )} style={{ borderRadius: ${JSON.stringify(radius)} }} />
+            </div>`;
+    }
+    case 'video': {
+      const embedUrl = resolveVideoEmbedUrl(el.url);
+      const radius = el.borderRadius || 'var(--site-radius-image, 12px)';
+      if (!embedUrl) {
+        return `{/* Vídeo sem URL válida do YouTube/Vimeo */}`;
+      }
+      return `<div className="w-full aspect-video overflow-hidden bg-black" style={{ borderRadius: ${JSON.stringify(radius)} }}>
+              <iframe src=${JSON.stringify(embedUrl)} title=${JSON.stringify(
+        el.title || 'Vídeo'
+      )} className="w-full h-full border-0" allowFullScreen />
+            </div>`;
+    }
+    case 'divider':
+      return `<div style={{ paddingTop: ${JSON.stringify(`${el.spacingY}px`)}, paddingBottom: ${JSON.stringify(`${el.spacingY}px`)} }}>
+              <hr className="border-0 w-full" style={{ height: ${JSON.stringify(`${el.thickness}px`)}, backgroundColor: ${JSON.stringify(
+        el.color || 'rgba(148, 163, 184, 0.35)'
+      )} }} />
+            </div>`;
+    case 'spacer':
+      return `<div style={{ height: ${JSON.stringify(`${el.heightPx}px`)} }} aria-hidden="true" />`;
+    case 'embed': {
+      const cleanHtml = sanitizeEmbedHtml(el.html);
+      return `<div className="w-full overflow-hidden" dangerouslySetInnerHTML={{ __html: ${JSON.stringify(cleanHtml)} }} />`;
+    }
+  }
+}
+
+function renderLayoutContainerTsx(props: Record<string, unknown>): string {
+  const cfg = normalizeLayoutContainerProps(props);
+  const gridTemplate = getGridTemplateForPreset(cfg.layoutPreset);
+  const maxWidthClassMap: Record<string, string> = {
+    full: 'w-full',
+    '7xl': 'max-w-7xl mx-auto w-full',
+    '6xl': 'max-w-6xl mx-auto w-full',
+    '5xl': 'max-w-5xl mx-auto w-full',
+    '4xl': 'max-w-4xl mx-auto w-full',
+  };
+  const colsMarkup = cfg.columns
+    .map((col) => {
+      const els = col.elements
+        .map((el) => `            <div className="w-full">\n              ${renderAtomicElementTsx(el)}\n            </div>`)
+        .join('\n');
+      return `          <div className="flex flex-col gap-4 w-full min-w-0">\n${els}\n          </div>`;
+    })
+    .join('\n');
+
+  return `<section className=${JSON.stringify(`py-6 ${maxWidthClassMap[cfg.maxWidth] ?? 'w-full'}`)}>
+        <div
+          data-layout-grid="true"
+          className=${JSON.stringify(`grid w-full${cfg.stackOnMobile ? ' max-md:!grid-cols-1' : ''}`)}
+          style={{ gridTemplateColumns: ${JSON.stringify(gridTemplate)}, gap: ${JSON.stringify(`${cfg.gap}px`)}, alignItems: ${JSON.stringify(cfg.verticalAlign)} }}
+        >
+${colsMarkup}
+        </div>
+      </section>`;
+}
+
 function serializeSectionStyleAttrs(block: BuilderBlock): {
   outerClass: string;
   innerWrapClass: string;
   attrs: string;
-  itemCssComment: string;
+  scopedStyleTag: string;
 } {
   const desc = buildSectionStyleDescriptor(block);
   const isEdgeToEdge = desc.isEdgeToEdge;
   const isFullLine = desc.backgroundWidth === 'full-line';
-  const outerClass = isEdgeToEdge
+  const baseOuterClass = isEdgeToEdge
     ? 'w-full'
     : 'w-full max-w-[1400px] mx-auto px-6 sm:px-8';
+  const outerClass = `${baseOuterClass} ${desc.responsiveVisibilityClass}`.trim();
 
   const attrParts: string[] = [
     `data-block-id=${JSON.stringify(block.id)}`,
@@ -248,15 +448,18 @@ function serializeSectionStyleAttrs(block: BuilderBlock): {
     attrParts.push(`style={{ ${styleObjStr} }}`);
   }
 
-  const itemCssComment = desc.itemImageRadiusCss
-    ? `        {/* Estilos escopados por item:\n        ${desc.itemImageRadiusCss.replace(/\n/g, '\n        ')}\n        */}\n`
+  const combinedScopedCss = [desc.itemImageRadiusCss, desc.responsiveMediaCss]
+    .filter(Boolean)
+    .join('\n');
+  const scopedStyleTag = combinedScopedCss
+    ? `          <style>{${JSON.stringify(combinedScopedCss)}}</style>\n`
     : '';
 
   return {
     outerClass,
     innerWrapClass: desc.innerContainerClass,
     attrs: attrParts.join(' '),
-    itemCssComment,
+    scopedStyleTag,
   };
 }
 
@@ -264,7 +467,7 @@ function wrapSectionJsx(block: BuilderBlock, innerJsx: string, loaderComment: st
   const meta = serializeSectionStyleAttrs(block);
   return `${loaderComment}      <div className=${JSON.stringify(meta.outerClass)}>
         <div ${meta.attrs}>
-${meta.itemCssComment}          <div className=${JSON.stringify(meta.innerWrapClass)}>
+${meta.scopedStyleTag}          <div className=${JSON.stringify(meta.innerWrapClass)}>
 ${innerJsx
   .split('\n')
   .map((line) => `            ${line}`)
@@ -340,6 +543,94 @@ function SiteHeader() {
 `;
 }
 
+function renderLocalSiteFooterComponent(
+  cfg: EditableFooterConfig,
+  isLight: boolean
+): string {
+  const footerBg = cfg.backgroundColor || (isLight ? '#F9FAFB' : '#09090B');
+  const footerText = cfg.textColor || (isLight ? '#111827' : '#F4F4F5');
+  const borderCol = cfg.borderColor || (isLight ? '#E5E7EB' : 'rgba(255,255,255,0.08)');
+
+  return `
+function SiteFooter() {
+  return (
+    <footer
+      className="w-full border-t"
+      style={{
+        backgroundColor: ${JSON.stringify(footerBg)},
+        color: ${JSON.stringify(footerText)},
+        borderColor: ${JSON.stringify(borderCol)},
+      }}
+    >
+      <div className="max-w-[1400px] mx-auto px-6 sm:px-8 py-12 flex flex-col gap-10">
+        ${
+          cfg.showNewsletter
+            ? `<div className="p-6 rounded-2xl border flex flex-col lg:flex-row lg:items-center justify-between gap-4" style={{ borderColor: ${JSON.stringify(
+                borderCol
+              )} }}>
+          <div>
+            <h3 className="text-base font-bold">${cfg.newsletterTitle}</h3>
+            <p className="text-xs opacity-75 mt-1">${cfg.newsletterDescription}</p>
+          </div>
+          <form className="flex flex-wrap gap-2">
+            <input type="email" placeholder=${JSON.stringify(
+              cfg.newsletterPlaceholder
+            )} className="px-3.5 py-2 rounded-lg border text-xs bg-transparent" style={{ borderColor: ${JSON.stringify(
+                borderCol
+              )}, borderRadius: 'var(--site-radius-input, 10px)' }} />
+            <button type="submit" className="px-4 py-2 text-xs font-semibold text-white" style={{ backgroundColor: 'var(--site-primary, #16A34A)', borderRadius: 'var(--site-radius-button, 10px)' }}>
+              ${cfg.newsletterButtonText}
+            </button>
+          </form>
+        </div>`
+            : ''
+        }
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-8">
+          <div className="md:col-span-5 flex flex-col gap-3">
+            <span className="text-2xl font-black tracking-tighter">
+              ${cfg.logoText}<span style={{ color: 'var(--site-primary, #16A34A)' }}>${cfg.logoAccent}</span>
+            </span>
+            ${cfg.description ? `<p className="text-xs opacity-75 max-w-sm">${cfg.description}</p>` : ''}
+            ${cfg.phone ? `<span className="text-xs opacity-75">${cfg.phone}</span>` : ''}
+            ${cfg.email ? `<span className="text-xs opacity-75">${cfg.email}</span>` : ''}
+            ${cfg.address ? `<span className="text-xs opacity-75">${cfg.address}</span>` : ''}
+          </div>
+          <div className="md:col-span-7 grid grid-cols-2 sm:grid-cols-3 gap-6">
+            {${JSON.stringify(cfg.columns)}.map((col, idx) => (
+              <div key={idx} className="flex flex-col gap-2">
+                <h4 className="text-xs font-bold uppercase tracking-wider">{col.title}</h4>
+                <ul className="flex flex-col gap-1.5">
+                  {col.links.map((lnk, lIdx) => (
+                    <li key={lIdx}>
+                      <a href={lnk.href} className="text-xs opacity-75 hover:opacity-100">{lnk.label}</a>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="pt-6 border-t flex flex-col md:flex-row md:items-center justify-between gap-4 text-[11px] opacity-75" style={{ borderColor: ${JSON.stringify(
+          borderCol
+        )} }}>
+          <div className="flex flex-wrap gap-3">
+            <span>${cfg.copyrightText}</span>
+            ${cfg.cnpj ? `<span className="font-mono">${cfg.cnpj}</span>` : ''}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            ${cfg.showPaymentPix ? '<span className="px-2 py-0.5 rounded border border-current/20">Pix</span>' : ''}
+            ${cfg.showPaymentCard ? '<span className="px-2 py-0.5 rounded border border-current/20">Cartão</span>' : ''}
+            ${cfg.showPaymentBoleto ? '<span className="px-2 py-0.5 rounded border border-current/20">Boleto</span>' : ''}
+            ${cfg.showSecureBadge ? `<span className="px-2 py-0.5 rounded border border-emerald-500/40 text-emerald-500">${cfg.secureBadgeLabel}</span>` : ''}
+          </div>
+        </div>
+      </div>
+    </footer>
+  );
+}
+`;
+}
+
 export function generateCleanTsxCode({
   page,
   blocks,
@@ -358,8 +649,7 @@ export function generateCleanTsxCode({
   const includeHeader = page.layout.showGlobalHeader && globalHeader.enabled;
   const includeFooter = page.layout.showGlobalFooter && globalFooter.enabled;
   const headerConfig = normalizeGlobalHeaderProps(globalHeader.props);
-
-  if (includeFooter) onyxImports.add('OnyxFooter');
+  const footerConfig = normalizeGlobalFooterProps(globalFooter.props);
 
   for (const block of visibleBlocks) {
     const loaderComment =
@@ -412,6 +702,30 @@ export function generateCleanTsxCode({
           loaderComment
         )
       );
+    } else if (block.type === 'LayoutContainer') {
+      jsxSections.push(
+        wrapSectionJsx(
+          block,
+          renderLayoutContainerTsx(block.props).trim(),
+          loaderComment
+        )
+      );
+    } else if (block.type === 'ProductDetail') {
+      jsxSections.push(
+        wrapSectionJsx(
+          block,
+          renderProductDetailTsx(block.props, collectionItems).trim(),
+          loaderComment
+        )
+      );
+    } else if (block.type === 'FormBuilder') {
+      jsxSections.push(
+        wrapSectionJsx(
+          block,
+          renderFormBuilderTsx(block.props).trim(),
+          loaderComment
+        )
+      );
     } else {
       jsxSections.push(
         wrapSectionJsx(
@@ -441,22 +755,11 @@ export function generateCleanTsxCode({
   const localHeaderDef = includeHeader
     ? renderLocalSiteHeaderComponent(headerConfig, siteTheme.mode === 'light')
     : '';
-  const headerJsx = includeHeader ? '      <SiteHeader />\n' : '';
-
-  const footerJsx = includeFooter
-    ? `\n      <OnyxFooter
-        logo={
-          <span className="text-3xl font-black tracking-tighter">
-            ${String(globalFooter.props.logoText ?? 'ONYX')}
-            <span className="text-emerald-500">${String(
-              globalFooter.props.logoAccent ?? '.'
-            )}</span>
-          </span>
-        }
-        description=${serializePropValue(globalFooter.props.description ?? '')}
-        columns=${serializePropValue(globalFooter.props.columns ?? [])}
-      />`
+  const localFooterDef = includeFooter
+    ? renderLocalSiteFooterComponent(footerConfig, siteTheme.mode === 'light')
     : '';
+  const headerJsx = includeHeader ? '      <SiteHeader />\n' : '';
+  const footerJsx = includeFooter ? '\n      <SiteFooter />' : '';
 
   const headScriptsBlock =
     headScripts.length > 0
@@ -483,7 +786,7 @@ export const metadata = {
   description: ${JSON.stringify(page.seo.metaDescription)},
   robots: ${JSON.stringify(page.seo.noIndex ? 'noindex, nofollow' : 'index, follow')},
 };
-${headScriptsBlock}${localHeaderDef}
+${headScriptsBlock}${localHeaderDef}${localFooterDef}
 export default function ${componentName}() {
   return (
     <div

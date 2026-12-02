@@ -7,6 +7,8 @@ import {
 import '../plugins/builtinPlugins';
 
 import { ICON_CATALOG_LIST } from '../utils/iconCatalog';
+import { createDefaultLayoutContainerProps } from '../layout/layoutTypes';
+import { createDefaultFormBuilderProps } from '../forms/formTypes';
 
 export const FEATURE_ICON_OPTIONS = ICON_CATALOG_LIST.map((entry) => ({
   label: entry.label,
@@ -928,6 +930,87 @@ export const BLOCK_REGISTRY_LIST: readonly BlockSchemaDefinition[] = [
       CLASS_NAME_FIELD,
     ],
   },
+  {
+    type: 'LayoutContainer',
+    label: 'Colunas / Container Livre',
+    description:
+      'Grid flexível com colunas e elementos atômicos (título, texto, botão, imagem, vídeo, embed)',
+    category: 'Layout & Hero',
+    defaultProps: () => ({ ...createDefaultLayoutContainerProps() }),
+    fields: [
+      CLASS_NAME_FIELD,
+    ],
+  },
+  {
+    type: 'ProductDetail',
+    label: 'Página de Produto (PDP)',
+    description:
+      'Página detalhada de produto com galeria, variações de tamanho/cor, favoritos e carrinho',
+    category: 'E-commerce',
+    defaultProps: () => ({
+      name: 'Onyx Chrono Steel',
+      sku: 'ONX-CHR-42',
+      category: 'Wearables',
+      price: 349,
+      compareAtPrice: 429,
+      installments: '10x de R$ 34,90 sem juros',
+      imageUrl:
+        'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=1000&q=80',
+      gallery:
+        'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=1000&q=80\nhttps://images.unsplash.com/photo-1524592094714-0f0654e20314?auto=format&fit=crop&w=1000&q=80',
+      description:
+        'Relógio minimalista em aço escovado com vidro de safira e garantia oficial.',
+      sizes: '40mm|0, 42mm|0, 44mm|40',
+      colors: 'Preto Fosco:#111827, Prata Aço:#D4D4D8, Esmeralda:#16A34A',
+      specs:
+        'Caixa: Aço Inox 316L escovado\nVidro: Safira antirreflexo\nGarantia: 12 meses oficial Onyx',
+      addToCartLabel: 'Adicionar ao Carrinho',
+      backButtonLabel: 'Voltar para a vitrine',
+      backButtonHref: '/',
+      showSizeSelector: true,
+      showColorSelector: true,
+      inStock: true,
+    }),
+    fields: [
+      { key: 'name', label: 'Nome do Produto (fallback)', type: 'text', tab: 'content' },
+      { key: 'sku', label: 'SKU', type: 'text', tab: 'content' },
+      { key: 'category', label: 'Categoria', type: 'text', tab: 'content' },
+      { key: 'price', label: 'Preço Base', type: 'number', tab: 'content', min: 0 },
+      { key: 'compareAtPrice', label: 'Preço Anterior (De)', type: 'number', tab: 'content', min: 0 },
+      { key: 'installments', label: 'Parcelamento', type: 'text', tab: 'content' },
+      { key: 'imageUrl', label: 'Imagem Principal', type: 'image', tab: 'content' },
+      { key: 'gallery', label: 'Galeria (URLs por linha)', type: 'textarea', tab: 'content' },
+      { key: 'description', label: 'Descrição Curta', type: 'textarea', tab: 'content' },
+      { key: 'sizes', label: 'Tamanhos (ex: P|0, M|0, G|20)', type: 'text', tab: 'content' },
+      { key: 'colors', label: 'Cores (Nome:#HEX por vírgula)', type: 'text', tab: 'content' },
+      { key: 'specs', label: 'Especificações (Chave: Valor por linha)', type: 'textarea', tab: 'content' },
+      { key: 'addToCartLabel', label: 'Texto do Botão Comprar', type: 'text', tab: 'content' },
+      { key: 'backButtonLabel', label: 'Texto do Botão Voltar', type: 'text', tab: 'content' },
+      {
+        key: 'backButtonHref',
+        label: 'Destino ao Voltar',
+        type: 'text',
+        tab: 'content',
+        allowPagePicker: true,
+      },
+      { key: 'showSizeSelector', label: 'Exibir Seletor de Tamanhos', type: 'boolean', tab: 'style' },
+      { key: 'showColorSelector', label: 'Exibir Swatches de Cores', type: 'boolean', tab: 'style' },
+      { key: 'inStock', label: 'Em Estoque', type: 'boolean', tab: 'style' },
+      { key: 'imageRadius', label: 'Border Radius da Galeria', type: 'radius', tab: 'style', allowInherit: true },
+      CLASS_NAME_FIELD,
+    ],
+  },
+  {
+    type: 'FormBuilder',
+    label: 'Construtor de Formulário',
+    description:
+      'Formulário dinâmico com campos customizáveis, Webhook opcional e painel de Leads no CMS',
+    category: 'Conversion',
+    defaultProps: () => ({ ...createDefaultFormBuilderProps() }),
+    fields: [
+      CLASS_NAME_FIELD,
+    ],
+  },
 ];
 
 export const GLOBAL_HEADER_SCHEMA: readonly SchemaField[] = [
@@ -1179,6 +1262,37 @@ export const GLOBAL_HEADER_SCHEMA: readonly SchemaField[] = [
       { key: 'imageUrl', label: 'Imagem', type: 'image', tab: 'advanced' },
     ],
   },
+  {
+    key: 'checkoutMode',
+    label: 'Modo de Finalização (Checkout)',
+    type: 'select',
+    tab: 'advanced',
+    options: [
+      { label: 'Simulado (Meus Pedidos)', value: 'simulated' },
+      { label: 'Enviar Pedido no WhatsApp', value: 'whatsapp' },
+      { label: 'Link de Checkout Externo', value: 'external-url' },
+    ],
+  },
+  {
+    key: 'checkoutWhatsappNumber',
+    label: 'WhatsApp de Pedidos (ex: 5511999998888)',
+    type: 'text',
+    tab: 'advanced',
+    placeholder: 'Se vazio, usa o WhatsApp de atendimento',
+  },
+  {
+    key: 'checkoutExternalUrl',
+    label: 'URL de Checkout Externo (Stripe / MP / Asaas)',
+    type: 'text',
+    tab: 'advanced',
+    placeholder: 'https://checkout.seudominio.com/...',
+  },
+  {
+    key: 'checkoutPassQueryParams',
+    label: 'Anexar total/cupom/CEP via Query Params na URL',
+    type: 'boolean',
+    tab: 'advanced',
+  },
 ];
 
 export const GLOBAL_FOOTER_SCHEMA: readonly SchemaField[] = [
@@ -1195,6 +1309,13 @@ export const GLOBAL_FOOTER_SCHEMA: readonly SchemaField[] = [
     type: 'text',
     tab: 'content',
     placeholder: '.',
+  },
+  {
+    key: 'logoImageUrl',
+    label: 'Logo em Imagem (opcional)',
+    type: 'image',
+    tab: 'content',
+    placeholder: 'https://...',
   },
   {
     key: 'description',
@@ -1234,6 +1355,158 @@ export const GLOBAL_FOOTER_SCHEMA: readonly SchemaField[] = [
         ],
       },
     ],
+  },
+  {
+    key: 'phone',
+    label: 'Telefone',
+    type: 'text',
+    tab: 'content',
+    placeholder: '(11) 3000-4500',
+  },
+  {
+    key: 'whatsapp',
+    label: 'WhatsApp',
+    type: 'text',
+    tab: 'content',
+    placeholder: '(11) 99999-8888',
+  },
+  {
+    key: 'email',
+    label: 'E-mail de Contato',
+    type: 'text',
+    tab: 'content',
+    placeholder: 'contato@loja.com.br',
+  },
+  {
+    key: 'address',
+    label: 'Endereço',
+    type: 'text',
+    tab: 'content',
+    placeholder: 'Av. Paulista, 1400 · São Paulo, SP',
+  },
+  {
+    key: 'cnpj',
+    label: 'CNPJ / Registro',
+    type: 'text',
+    tab: 'content',
+    placeholder: 'CNPJ 00.000.000/0001-00',
+  },
+  {
+    key: 'copyrightText',
+    label: 'Texto de Copyright',
+    type: 'text',
+    tab: 'content',
+    placeholder: '© 2026 Sua Marca. Todos os direitos reservados.',
+  },
+  {
+    key: 'socialLinks',
+    label: 'Redes Sociais',
+    type: 'array',
+    tab: 'content',
+    itemLabelKey: 'label',
+    defaultItem: {
+      id: 'soc_new',
+      platform: 'instagram',
+      label: 'Instagram',
+      url: 'https://instagram.com',
+    },
+    itemSchema: [
+      {
+        key: 'platform',
+        label: 'Plataforma',
+        type: 'select',
+        tab: 'content',
+        options: [
+          { label: 'Instagram', value: 'instagram' },
+          { label: 'WhatsApp', value: 'whatsapp' },
+          { label: 'YouTube', value: 'youtube' },
+          { label: 'LinkedIn', value: 'linkedin' },
+          { label: 'TikTok', value: 'tiktok' },
+          { label: 'X / Twitter', value: 'x' },
+        ],
+      },
+      { key: 'label', label: 'Nome / Tooltip', type: 'text', tab: 'content' },
+      { key: 'url', label: 'URL do Perfil', type: 'text', tab: 'content' },
+    ],
+  },
+  {
+    key: 'backgroundColor',
+    label: 'Cor de Fundo do Footer',
+    type: 'color',
+    tab: 'style',
+  },
+  {
+    key: 'textColor',
+    label: 'Cor do Texto do Footer',
+    type: 'color',
+    tab: 'style',
+  },
+  {
+    key: 'borderColor',
+    label: 'Cor da Borda Superior',
+    type: 'color',
+    tab: 'style',
+  },
+  {
+    key: 'showNewsletter',
+    label: 'Exibir Mini Newsletter no Footer',
+    type: 'boolean',
+    tab: 'advanced',
+  },
+  {
+    key: 'newsletterTitle',
+    label: 'Título da Newsletter',
+    type: 'text',
+    tab: 'advanced',
+  },
+  {
+    key: 'newsletterDescription',
+    label: 'Subtítulo da Newsletter',
+    type: 'text',
+    tab: 'advanced',
+  },
+  {
+    key: 'newsletterPlaceholder',
+    label: 'Placeholder do E-mail',
+    type: 'text',
+    tab: 'advanced',
+  },
+  {
+    key: 'newsletterButtonText',
+    label: 'Botão da Newsletter',
+    type: 'text',
+    tab: 'advanced',
+  },
+  {
+    key: 'showPaymentPix',
+    label: 'Selo de Pagamento: Pix',
+    type: 'boolean',
+    tab: 'advanced',
+  },
+  {
+    key: 'showPaymentCard',
+    label: 'Selo de Pagamento: Cartão',
+    type: 'boolean',
+    tab: 'advanced',
+  },
+  {
+    key: 'showPaymentBoleto',
+    label: 'Selo de Pagamento: Boleto',
+    type: 'boolean',
+    tab: 'advanced',
+  },
+  {
+    key: 'showSecureBadge',
+    label: 'Exibir Selo de Site Seguro',
+    type: 'boolean',
+    tab: 'advanced',
+  },
+  {
+    key: 'secureBadgeLabel',
+    label: 'Texto do Selo Seguro',
+    type: 'text',
+    tab: 'advanced',
+    placeholder: 'Compra 100% Segura · SSL',
   },
 ];
 

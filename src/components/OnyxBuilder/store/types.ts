@@ -10,7 +10,12 @@ export type InspectorTab = 'content' | 'style' | 'advanced';
 export type HeaderInspectorTab = 'content' | 'style' | 'account' | 'advanced';
 export type PreviewVariantMode = 'active' | 'A' | 'B' | 'weighted';
 
-export type CmsBlockType = 'CollectionList' | 'CollectionItemDetail';
+export type CmsBlockType =
+  | 'CollectionList'
+  | 'CollectionItemDetail'
+  | 'LayoutContainer'
+  | 'ProductDetail'
+  | 'FormBuilder';
 export type BuilderBlockType = BlockData['type'] | CmsBlockType | (string & {});
 
 export type PageBackgroundType = 'default' | 'solid' | 'gradient';
@@ -129,6 +134,16 @@ export function normalizeSiteTheme(raw?: LegacySiteThemeInput | null): SiteTheme
 export type SectionBackgroundType = 'inherit' | 'solid' | 'gradient';
 export type SectionTextTone = 'auto' | 'light' | 'dark';
 export type SectionBackgroundWidth = 'contained' | 'full-bleed' | 'full-line';
+export type ResponsiveBreakpoint = 'desktop' | 'tablet' | 'mobile';
+export type SectionTextAlign = 'left' | 'center' | 'right';
+
+export interface ResponsiveStyleOverride {
+  hidden?: boolean;
+  paddingY?: number;
+  paddingX?: number;
+  textAlign?: SectionTextAlign;
+  columns?: number;
+}
 
 export interface BlockWrapperStyle {
   backgroundType?: SectionBackgroundType;
@@ -142,6 +157,7 @@ export interface BlockWrapperStyle {
   subtextColor?: string;
   iconColor?: string;
   iconBgColor?: string;
+  textAlign?: SectionTextAlign;
   paddingY?: number;
   paddingX?: number;
   maxWidth?: 'full' | '7xl' | '6xl' | '5xl';
@@ -149,6 +165,10 @@ export interface BlockWrapperStyle {
   buttonRadius?: string;
   cardRadius?: string;
   imageRadius?: string;
+  hideOnDesktop?: boolean;
+  hideOnTablet?: boolean;
+  hideOnMobile?: boolean;
+  responsive?: Partial<Record<ResponsiveBreakpoint, ResponsiveStyleOverride>>;
 }
 
 export function resolveSectionBackgroundType(

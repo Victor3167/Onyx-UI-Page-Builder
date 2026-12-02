@@ -1,13 +1,20 @@
 import React, { useState } from 'react';
 import {
+  AlignCenter,
+  AlignLeft,
+  AlignRight,
   FlaskConical,
   Globe,
+  Laptop,
   LayoutTemplate,
   Link2,
   Paintbrush,
   Plus,
+  RotateCcw,
   Scale,
   Sliders,
+  Smartphone,
+  Tablet,
   Trash2,
   Type,
   Unlink,
@@ -22,11 +29,15 @@ import type {
   BuilderBlock,
   HeaderInspectorTab,
   InspectorTab,
+  ResponsiveBreakpoint,
+  ResponsiveStyleOverride,
   SectionBackgroundType,
   SectionBackgroundWidth,
+  SectionTextAlign,
   SectionTextTone,
 } from './store/types';
 import { normalizeGlobalHeaderProps } from './header/headerTypes';
+import { normalizeGlobalFooterProps } from './footer/footerTypes';
 import {
   getBlockSchema,
   GLOBAL_FOOTER_SCHEMA,
@@ -36,6 +47,13 @@ import type { SchemaField } from './registry/schemaTypes';
 import { SchemaFieldRenderer } from './inspector/SchemaFieldRenderer';
 import { buildRestLoaderCacheKey } from './loaders/loaderEngine';
 import { RadiusPickerControl } from './panels/RadiusPickerControl';
+import { LayoutContainerInspector } from './layout/LayoutContainerInspector';
+import { FormBuilderInspector } from './forms/FormBuilderInspector';
+import {
+  hasBreakpointOverride,
+  isBlockHiddenOnBreakpoint,
+  resolveViewportBreakpoint,
+} from './utils/sectionStyling';
 
 const SECTION_BG_SWATCHES = [
   '#FFFFFF',
@@ -204,7 +222,10 @@ export const BuilderSidebar = ({
     const normalizedHeaderProps: Record<string, unknown> | null = isHeader
       ? { ...normalizeGlobalHeaderProps(slotObj.props) }
       : null;
-    const effectiveSlotProps = normalizedHeaderProps ?? slotObj.props;
+    const normalizedFooterProps: Record<string, unknown> = {
+      ...normalizeGlobalFooterProps(slotObj.props),
+    };
+    const effectiveSlotProps = normalizedHeaderProps ?? normalizedFooterProps;
 
     const globalSchema = isHeader ? GLOBAL_HEADER_SCHEMA : GLOBAL_FOOTER_SCHEMA;
     const currentGlobalTab: HeaderInspectorTab = isHeader ? headerTab : activeTab;
@@ -235,7 +256,7 @@ export const BuilderSidebar = ({
                 className="text-[11px] font-medium"
                 style={{ color: 'var(--studio-accent-text)' }}
               >
-                {isHeader ? 'EditableGlobalHeader' : 'OnyxFooter'}
+                {isHeader ? 'EditableGlobalHeader' : 'EditableGlobalFooter'}
               </p>
             </div>
             <button
@@ -452,6 +473,69 @@ export const BuilderSidebar = ({
       : null;
   const focusNonce = ctx?.focusedFieldRequest?.nonce;
 
+  const activeBreakpoint: ResponsiveBreakpoint = ctx
+    ? resolveViewportBreakpoint(ctx.viewMode, ctx.customViewportWidth)
+    : 'desktop';
+
+  const handleBreakpointSelect = (bp: ResponsiveBreakpoint) => {
+    ctx?.setViewMode(bp);
+  };
+
+  const activeRespOverride: ResponsiveStyleOverride =
+    wrapperStyle.responsive?.[activeBreakpoint] ?? {};
+
+  const updateBreakpointOverride = (
+    bp: ResponsiveBreakpoint,
+    patch: Partial<ResponsiveStyleOverride>,
+    coalesceSuffix: string
+  ) => {
+    const currentResp = wrapperStyle.responsive ?? {};
+    const nextEntry: ResponsiveStyleOverride = {
+      ...currentResp[bp],
+      ...patch,
+    };
+    const nextWrapperPatch: Partial<BlockWrapperStyle> = {
+      responsive: {
+        ...currentResp,
+        [bp]: nextEntry,
+      },
+    };
+    if (patch.hidden !== undefined) {
+      if (bp === 'desktop') nextWrapperPatch.hideOnDesktop = patch.hidden;
+      if (bp === 'tablet') nextWrapperPatch.hideOnTablet = patch.hidden;
+      if (bp === 'mobile') nextWrapperPatch.hideOnMobile = patch.hidden;
+    }
+    handleWrapperStylePatch(nextWrapperPatch, `resp-${bp}-${coalesceSuffix}`);
+  };
+
+  const clearBreakpointOverride = (bp: ResponsiveBreakpoint) => {
+    const currentResp = { ...wrapperStyle.responsive };
+    delete currentResp[bp];
+    const nextPatch: Partial<BlockWrapperStyle> = {
+      responsive: currentResp,
+    };
+    if (bp === 'desktop') nextPatch.hideOnDesktop = false;
+    if (bp === 'tablet') nextPatch.hideOnTablet = false;
+    if (bp === 'mobile') nextPatch.hideOnMobile = false;
+    handleWrapperStylePatch(nextPatch, `resp-${bp}-clear`);
+  };
+
+  const GRID_COLUMN_CAPABLE_TYPES = new Set([
+    'CategoryGrid',
+    'ProductShowcase',
+    'FeatureGrid',
+    'CollectionList',
+    'LayoutContainer',
+    'PricingTable',
+  ]);
+  const supportsGridColumns = GRID_COLUMN_CAPABLE_TYPES.has(
+    String(selectedBlock.type)
+  );
+  const isHiddenOnActiveBp = isBlockHiddenOnBreakpoint(
+    wrapperStyle,
+    activeBreakpoint
+  );
+
   return (
     <aside
       className="w-[332px] h-full border-l flex flex-col"
@@ -570,7 +654,37 @@ export const BuilderSidebar = ({
       <div className="flex-1 overflow-y-auto p-4 studio-scrollbar flex flex-col gap-4">
         {activeTab === 'content' && (
           <>
-            {contentFields.length === 0 ? (
+            {selectedBlock.type === 'LayoutContainer' ? (
+              <LayoutContainerInspector
+                props={props}
+                onChange={(nextProps) => {
+                  if (ctx) {
+                    ctx.updateBlockProps(
+                      selectedBlock.id,
+                      nextProps,
+                      `layout:${selectedBlock.id}`
+                    );
+                  } else {
+                    propUpdateBlock?.(selectedBlock.id, nextProps);
+                  }
+                }}
+              />
+            ) : selectedBlock.type === 'FormBuilder' ? (
+              <FormBuilderInspector
+                props={props}
+                onChange={(nextProps) => {
+                  if (ctx) {
+                    ctx.updateBlockProps(
+                      selectedBlock.id,
+                      nextProps,
+                      `form:${selectedBlock.id}`
+                    );
+                  } else {
+                    propUpdateBlock?.(selectedBlock.id, nextProps);
+                  }
+                }}
+              />
+            ) : contentFields.length === 0 ? (
               <p
                 className="text-xs text-center py-8"
                 style={{ color: 'var(--studio-text-muted)' }}
@@ -618,6 +732,291 @@ export const BuilderSidebar = ({
 
         {activeTab === 'style' && (
           <>
+            {/* 0. Responsive Breakpoint Switcher & Overrides */}
+            {ctx && (
+              <div
+                className="p-3 rounded-xl border flex flex-col gap-3"
+                style={{
+                  backgroundColor: 'var(--studio-surface-subtle)',
+                  borderColor: 'var(--studio-border)',
+                }}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span
+                    className="text-[11px] font-semibold uppercase tracking-wider"
+                    style={{ color: 'var(--studio-accent-text)' }}
+                  >
+                    Responsividade ({activeBreakpoint})
+                  </span>
+                  {hasBreakpointOverride(wrapperStyle, activeBreakpoint) && (
+                    <button
+                      type="button"
+                      onClick={() => clearBreakpointOverride(activeBreakpoint)}
+                      className="inline-flex items-center gap-1 text-[10px] font-medium hover:underline cursor-pointer"
+                      style={{ color: 'var(--studio-text-secondary)' }}
+                      title="Limpar ajustes específicos deste dispositivo"
+                    >
+                      <RotateCcw className="w-2.5 h-2.5" />
+                      Limpar
+                    </button>
+                  )}
+                </div>
+
+                <div
+                  className="grid grid-cols-3 gap-1 p-1 rounded-xl border"
+                  style={{
+                    backgroundColor: 'var(--studio-surface)',
+                    borderColor: 'var(--studio-border)',
+                  }}
+                >
+                  {(
+                    [
+                      { id: 'desktop', label: 'Desktop', icon: Laptop },
+                      { id: 'tablet', label: 'Tablet', icon: Tablet },
+                      { id: 'mobile', label: 'Mobile', icon: Smartphone },
+                    ] as const
+                  ).map((bp) => {
+                    const Icon = bp.icon;
+                    const isSelected = activeBreakpoint === bp.id;
+                    const hasCustom = hasBreakpointOverride(wrapperStyle, bp.id);
+                    return (
+                      <button
+                        key={bp.id}
+                        type="button"
+                        onClick={() => handleBreakpointSelect(bp.id)}
+                        className="relative flex items-center justify-center gap-1 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer"
+                        style={
+                          isSelected
+                            ? {
+                                backgroundColor: 'var(--studio-accent-soft)',
+                                color: 'var(--studio-accent-text)',
+                              }
+                            : { color: 'var(--studio-text-secondary)' }
+                        }
+                      >
+                        <Icon className="w-3.5 h-3.5" />
+                        <span>{bp.label}</span>
+                        {hasCustom && (
+                          <span
+                            className="w-1.5 h-1.5 rounded-full shrink-0"
+                            style={{ backgroundColor: '#16A34A' }}
+                            title="Possui overrides personalizados neste breakpoint"
+                          />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <label className="flex items-center justify-between gap-2 cursor-pointer">
+                  <span className="text-xs">
+                    Ocultar no{' '}
+                    <strong>
+                      {activeBreakpoint === 'desktop'
+                        ? 'Desktop'
+                        : activeBreakpoint === 'tablet'
+                        ? 'Tablet'
+                        : 'Mobile'}
+                    </strong>
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={isHiddenOnActiveBp}
+                    onChange={(e) =>
+                      updateBreakpointOverride(
+                        activeBreakpoint,
+                        { hidden: e.target.checked },
+                        'hidden'
+                      )
+                    }
+                    className="accent-[#16A34A]"
+                  />
+                </label>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="flex flex-col gap-1">
+                    <label
+                      className="text-[10px] font-medium"
+                      style={{ color: 'var(--studio-text-secondary)' }}
+                    >
+                      Padding Vertical ({activeBreakpoint})
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={160}
+                      step={4}
+                      value={
+                        typeof activeRespOverride.paddingY === 'number'
+                          ? activeRespOverride.paddingY
+                          : ''
+                      }
+                      placeholder={
+                        typeof wrapperStyle.paddingY === 'number'
+                          ? `Herdar (${wrapperStyle.paddingY}px)`
+                          : 'Auto'
+                      }
+                      onChange={(e) =>
+                        updateBreakpointOverride(
+                          activeBreakpoint,
+                          {
+                            paddingY:
+                              e.target.value === ''
+                                ? undefined
+                                : Number(e.target.value),
+                          },
+                          'paddingY'
+                        )
+                      }
+                      className="px-2 py-1 rounded-lg border text-xs"
+                      style={{
+                        backgroundColor: 'var(--studio-surface)',
+                        borderColor: 'var(--studio-border)',
+                      }}
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <label
+                      className="text-[10px] font-medium"
+                      style={{ color: 'var(--studio-text-secondary)' }}
+                    >
+                      Padding Horiz. ({activeBreakpoint})
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={96}
+                      step={4}
+                      value={
+                        typeof activeRespOverride.paddingX === 'number'
+                          ? activeRespOverride.paddingX
+                          : ''
+                      }
+                      placeholder={
+                        typeof wrapperStyle.paddingX === 'number'
+                          ? `Herdar (${wrapperStyle.paddingX}px)`
+                          : 'Auto'
+                      }
+                      onChange={(e) =>
+                        updateBreakpointOverride(
+                          activeBreakpoint,
+                          {
+                            paddingX:
+                              e.target.value === ''
+                                ? undefined
+                                : Number(e.target.value),
+                          },
+                          'paddingX'
+                        )
+                      }
+                      className="px-2 py-1 rounded-lg border text-xs"
+                      style={{
+                        backgroundColor: 'var(--studio-surface)',
+                        borderColor: 'var(--studio-border)',
+                      }}
+                    />
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2">
+                  <span
+                    className="text-[11px]"
+                    style={{ color: 'var(--studio-text-secondary)' }}
+                  >
+                    Alinhamento ({activeBreakpoint})
+                  </span>
+                  <div
+                    className="flex items-center gap-0.5 p-0.5 rounded-lg border"
+                    style={{
+                      backgroundColor: 'var(--studio-surface)',
+                      borderColor: 'var(--studio-border)',
+                    }}
+                  >
+                    {(
+                      [
+                        { id: 'left', icon: AlignLeft, label: 'Esquerda' },
+                        { id: 'center', icon: AlignCenter, label: 'Centro' },
+                        { id: 'right', icon: AlignRight, label: 'Direita' },
+                      ] as const
+                    ).map((al) => {
+                      const AlignIcon = al.icon;
+                      const isAlActive = activeRespOverride.textAlign === al.id;
+                      return (
+                        <button
+                          key={al.id}
+                          type="button"
+                          onClick={() =>
+                            updateBreakpointOverride(
+                              activeBreakpoint,
+                              {
+                                textAlign: isAlActive
+                                  ? undefined
+                                  : (al.id as SectionTextAlign),
+                              },
+                              'align'
+                            )
+                          }
+                          className="p-1 rounded cursor-pointer"
+                          style={
+                            isAlActive
+                              ? {
+                                  backgroundColor: 'var(--studio-accent-soft)',
+                                  color: 'var(--studio-accent-text)',
+                                }
+                              : { color: 'var(--studio-text-secondary)' }
+                          }
+                          title={al.label}
+                        >
+                          <AlignIcon className="w-3.5 h-3.5" />
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {supportsGridColumns && (
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className="text-[11px]"
+                      style={{ color: 'var(--studio-text-secondary)' }}
+                    >
+                      Colunas ({activeBreakpoint})
+                    </span>
+                    <select
+                      value={
+                        typeof activeRespOverride.columns === 'number'
+                          ? String(activeRespOverride.columns)
+                          : ''
+                      }
+                      onChange={(e) =>
+                        updateBreakpointOverride(
+                          activeBreakpoint,
+                          {
+                            columns: e.target.value
+                              ? Number(e.target.value)
+                              : undefined,
+                          },
+                          'columns'
+                        )
+                      }
+                      className="px-2 py-1 rounded-lg border text-xs"
+                      style={{
+                        backgroundColor: 'var(--studio-surface)',
+                        borderColor: 'var(--studio-border)',
+                      }}
+                    >
+                      <option value="">Padrão do bloco</option>
+                      <option value="1">1 Coluna</option>
+                      <option value="2">2 Colunas</option>
+                      <option value="3">3 Colunas</option>
+                      <option value="4">4 Colunas</option>
+                      <option value="5">5 Colunas</option>
+                    </select>
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* 1. Section Background Controls at Top of Style Tab */}
             {ctx && (
               <div className="flex flex-col gap-3">

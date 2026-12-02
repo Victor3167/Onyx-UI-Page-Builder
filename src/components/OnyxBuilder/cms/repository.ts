@@ -2,6 +2,7 @@ import type { ReusableSymbol, SiteThemeTokens } from '../store/types';
 import type {
   CmsCollection,
   CmsCollectionItem,
+  CmsLead,
   CmsPage,
   CmsProjectData,
   GlobalLayoutSlot,
@@ -41,4 +42,8 @@ export interface CmsRepository {
 
   saveSiteTheme(theme: SiteThemeTokens): Promise<SiteThemeTokens>;
   resetToSeed(): Promise<CmsProjectData>;
+
+  listLeads(): Promise<CmsLead[]>;
+  addLead(lead: CmsLead): Promise<CmsLead>;
+  deleteLead(leadId: string): Promise<void>;
 }

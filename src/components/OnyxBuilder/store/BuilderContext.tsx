@@ -44,6 +44,7 @@ import {
   slugify,
   type CmsCollection,
   type CmsCollectionItem,
+  type CmsLead,
   type CmsPage,
   type CmsProjectData,
   type GlobalLayoutSlot,
@@ -56,11 +57,14 @@ import {
 } from '../cms/types';
 import type { CmsRepository } from '../cms/repository';
 import {
+  CMS_LEADS_SYNC_STORAGE_KEY,
+  CMS_PREVIEW_SYNC_CHANNEL,
   LocalCmsRepository,
   MemoryCmsRepository,
 } from '../cms/localRepository';
 import { createSeedCmsProject } from '../cms/seedData';
 import { processUploadedImageFile } from '../cms/mediaUtils';
+import { downloadProjectBackup } from '../cms/projectBackup';
 import type {
   PropLoaderBinding,
   RestApiLoaderConfig,
@@ -202,7 +206,10 @@ type CmsStoreAction =
   | { type: 'DELETE_COLLECTION_ITEM'; itemId: string }
   | { type: 'ADD_MEDIA'; asset: MediaAsset }
   | { type: 'UPDATE_MEDIA'; id: string; patch: { name?: string; alt?: string } }
-  | { type: 'DELETE_MEDIA'; id: string };
+  | { type: 'DELETE_MEDIA'; id: string }
+  | { type: 'HYDRATE_LEADS'; leads: CmsLead[] }
+  | { type: 'ADD_LEAD'; lead: CmsLead }
+  | { type: 'DELETE_LEAD'; id: string };
 
 function blocksDiffer(a: BuilderBlock[], b: BuilderBlock[] | null): boolean {
   if (!b) return true;
@@ -1197,6 +1204,38 @@ function cmsReducer(state: CmsEditorState, action: CmsStoreAction): CmsEditorSta
         },
       };
 
+    case 'HYDRATE_LEADS':
+      return {
+        ...state,
+        project: {
+          ...state.project,
+          leads: deepClone(action.leads),
+        },
+      };
+
+    case 'ADD_LEAD': {
+      const existing = state.project.leads ?? [];
+      if (existing.some((l) => l.id === action.lead.id)) {
+        return state;
+      }
+      return {
+        ...state,
+        project: {
+          ...state.project,
+          leads: [deepClone(action.lead), ...existing],
+        },
+      };
+    }
+
+    case 'DELETE_LEAD':
+      return {
+        ...state,
+        project: {
+          ...state.project,
+          leads: (state.project.leads ?? []).filter((l) => l.id !== action.id),
+        },
+      };
+
     default: {
       const nextHistory = reduceHistory(state.history, action);
       if (nextHistory === state.history) return state;
@@ -1354,6 +1393,26 @@ export interface BuilderContextValue {
   setIsPagesModalOpen: (open: boolean) => void;
   isCollectionsModalOpen: boolean;
   setIsCollectionsModalOpen: (open: boolean) => void;
+  isCommandPaletteOpen: boolean;
+  setIsCommandPaletteOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  isAuditModalOpen: boolean;
+  setIsAuditModalOpen: (open: boolean) => void;
+  isBackupModalOpen: boolean;
+  setIsBackupModalOpen: (open: boolean) => void;
+  exportProjectBackup: () => void;
+  importProjectBackup: (project: CmsProjectData) => Promise<void>;
+  leads: CmsLead[];
+  isLeadsModalOpen: boolean;
+  setIsLeadsModalOpen: (open: boolean) => void;
+  addLead: (input: {
+    formName: string;
+    sourcePageSlug: string;
+    sourcePageTitle: string;
+    fields: Record<string, string>;
+    webhookStatus?: 'sent' | 'failed' | 'skipped';
+  }) => Promise<CmsLead>;
+  deleteLead: (leadId: string) => Promise<void>;
+  refreshLeadsFromRepository: () => Promise<void>;
   canUndo: boolean;
   canRedo: boolean;
   setActiveBlockId: (id: string | null) => void;
@@ -1489,6 +1548,10 @@ export const BuilderProvider = ({
   const [isReleasesModalOpen, setIsReleasesModalOpen] = useState(false);
   const [isPluginsModalOpen, setIsPluginsModalOpen] = useState(false);
   const [isAiCopilotOpen, setIsAiCopilotOpen] = useState(false);
+  const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
+  const [isAuditModalOpen, setIsAuditModalOpen] = useState(false);
+  const [isBackupModalOpen, setIsBackupModalOpen] = useState(false);
+  const [isLeadsModalOpen, setIsLeadsModalOpen] = useState(false);
   const [previewVariantMode, setPreviewVariantMode] =
     useState<PreviewVariantMode>('active');
   const [previewWeightedSeed, setPreviewWeightedSeed] = useState<number>(() =>
@@ -1520,6 +1583,42 @@ export const BuilderProvider = ({
     return () => {
       cancelled = true;
     };
+  }, [repository]);
+
+  const refreshLeadsFromRepository = async () => {
+    try {
+      const freshLeads = await repository.listLeads();
+      dispatch({ type: 'HYDRATE_LEADS', leads: freshLeads });
+    } catch {
+      // Ignore transient storage errors
+    }
+  };
+
+  // Bidirectional sync for Leads submitted in Standalone Preview tabs
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    let channel: BroadcastChannel | null = null;
+    if ('BroadcastChannel' in window) {
+      channel = new window.BroadcastChannel(CMS_PREVIEW_SYNC_CHANNEL);
+      channel.onmessage = (event: MessageEvent<{ type?: string }>) => {
+        if (event.data?.type === 'leads-updated') {
+          void refreshLeadsFromRepository();
+        }
+      };
+    }
+
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === CMS_LEADS_SYNC_STORAGE_KEY) {
+        void refreshLeadsFromRepository();
+      }
+    };
+    window.addEventListener('storage', onStorage);
+
+    return () => {
+      channel?.close();
+      window.removeEventListener('storage', onStorage);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [repository]);
 
   // Debounced automatic persistence to CmsRepository
@@ -1670,14 +1769,39 @@ export const BuilderProvider = ({
     });
   };
 
-  // Global keyboard shortcuts (Undo / Redo / Escape)
+  // Global keyboard shortcuts (Ctrl+K Command Palette / Undo / Redo / Escape)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      const isMod = e.metaKey || e.ctrlKey;
+      const key = e.key.toLowerCase();
+
+      if (isMod && key === 'k') {
+        e.preventDefault();
+        setIsCommandPaletteOpen((prev) => !prev);
+        return;
+      }
+
       if (e.key === 'Escape') {
+        if (isCommandPaletteOpen) {
+          setIsCommandPaletteOpen(false);
+          return;
+        }
         if (isMediaModalOpen) {
           mediaPickerCallbackRef.current = null;
           setHasMediaPickerCallback(false);
           setIsMediaModalOpen(false);
+          return;
+        }
+        if (isAuditModalOpen) {
+          setIsAuditModalOpen(false);
+          return;
+        }
+        if (isBackupModalOpen) {
+          setIsBackupModalOpen(false);
+          return;
+        }
+        if (isLeadsModalOpen) {
+          setIsLeadsModalOpen(false);
           return;
         }
         if (isPagesModalOpen) {
@@ -1723,10 +1847,8 @@ export const BuilderProvider = ({
 
       if (isEditableTarget) return;
 
-      const isMod = e.metaKey || e.ctrlKey;
       if (!isMod) return;
 
-      const key = e.key.toLowerCase();
       if (key === 'z' && !e.shiftKey) {
         e.preventDefault();
         dispatch({ type: 'UNDO' });
@@ -1739,6 +1861,10 @@ export const BuilderProvider = ({
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [
+    isCommandPaletteOpen,
+    isAuditModalOpen,
+    isBackupModalOpen,
+    isLeadsModalOpen,
     isMediaModalOpen,
     isPagesModalOpen,
     isCollectionsModalOpen,
@@ -2145,6 +2271,48 @@ export const BuilderProvider = ({
     setIsPagesModalOpen,
     isCollectionsModalOpen,
     setIsCollectionsModalOpen,
+    isCommandPaletteOpen,
+    setIsCommandPaletteOpen,
+    isAuditModalOpen,
+    setIsAuditModalOpen,
+    isBackupModalOpen,
+    setIsBackupModalOpen,
+    exportProjectBackup: () => {
+      downloadProjectBackup(latestProjectRef.current);
+    },
+    importProjectBackup: async (project) => {
+      setIsSaving(true);
+      try {
+        setActiveBlockIdState(null);
+        setActiveGlobalSlotState(null);
+        await repository.saveProject(project);
+        dispatch({ type: 'HYDRATE_PROJECT', project });
+      } finally {
+        setIsSaving(false);
+      }
+    },
+    leads: state.project.leads ?? [],
+    isLeadsModalOpen,
+    setIsLeadsModalOpen,
+    addLead: async (input) => {
+      const lead: CmsLead = {
+        id: generateBuilderId('lead'),
+        formName: input.formName,
+        sourcePageSlug: input.sourcePageSlug,
+        sourcePageTitle: input.sourcePageTitle,
+        createdAt: new Date().toISOString(),
+        fields: input.fields,
+        webhookStatus: input.webhookStatus ?? 'skipped',
+      };
+      dispatch({ type: 'ADD_LEAD', lead });
+      await repository.addLead(lead);
+      return lead;
+    },
+    deleteLead: async (leadId) => {
+      dispatch({ type: 'DELETE_LEAD', id: leadId });
+      await repository.deleteLead(leadId);
+    },
+    refreshLeadsFromRepository,
     canUndo: canUndo(state.history),
     canRedo: canRedo(state.history),
     setActiveBlockId,

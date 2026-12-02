@@ -15,6 +15,11 @@ import {
 } from 'lucide-react';
 import { useBuilder } from '../store/BuilderContext';
 import { normalizePageSlug, slugify, type CmsPage, type PageKind } from './types';
+import {
+  PAGE_STARTER_TEMPLATES,
+  buildStarterTemplateBlocks,
+  type PageStarterTemplateId,
+} from './starterTemplates';
 
 export const PagesManagerModal = () => {
   const {
@@ -39,6 +44,8 @@ export const PagesManagerModal = () => {
   const [newSlug, setNewSlug] = useState('');
   const [slugTouched, setSlugTouched] = useState(false);
   const [newKind, setNewKind] = useState<PageKind>('static');
+  const [selectedTemplateId, setSelectedTemplateId] =
+    useState<PageStarterTemplateId>('blank');
   const [newCollectionId, setNewCollectionId] = useState(
     collections[0]?.id ?? ''
   );
@@ -62,11 +69,16 @@ export const PagesManagerModal = () => {
       kind: newKind,
       boundCollectionId:
         newKind === 'collection-template' ? newCollectionId : undefined,
+      initialBlocks:
+        newKind === 'static'
+          ? buildStarterTemplateBlocks(selectedTemplateId)
+          : undefined,
     });
     setNewTitle('');
     setNewSlug('');
     setSlugTouched(false);
     setNewKind('static');
+    setSelectedTemplateId('blank');
     setShowCreateForm(false);
   };
 
@@ -300,6 +312,78 @@ export const PagesManagerModal = () => {
                     Criar
                   </button>
                 </div>
+
+                {newKind === 'static' && (
+                  <div className="sm:col-span-12 pt-1 flex flex-col gap-2">
+                    <div className="flex items-center justify-between">
+                      <span
+                        className="text-[11px] font-semibold uppercase tracking-wider"
+                        style={{ color: 'var(--studio-accent-text)' }}
+                      >
+                        Modelo Inicial (Starter Template)
+                      </span>
+                      <span
+                        className="text-[11px]"
+                        style={{ color: 'var(--studio-text-muted)' }}
+                      >
+                        Escolha uma estrutura pronta ou comece em branco
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                      {PAGE_STARTER_TEMPLATES.map((tpl) => {
+                        const isSelected = selectedTemplateId === tpl.id;
+                        return (
+                          <button
+                            key={tpl.id}
+                            type="button"
+                            onClick={() => setSelectedTemplateId(tpl.id)}
+                            className="p-2.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between gap-1.5"
+                            style={{
+                              backgroundColor: isSelected
+                                ? 'var(--studio-accent-soft)'
+                                : 'var(--studio-surface)',
+                              borderColor: isSelected
+                                ? 'var(--studio-accent)'
+                                : 'var(--studio-border)',
+                            }}
+                          >
+                            <div className="flex items-center justify-between gap-1">
+                              <span
+                                className="text-[11px] font-semibold truncate"
+                                style={{
+                                  color: isSelected
+                                    ? 'var(--studio-accent-text)'
+                                    : 'var(--studio-text-primary)',
+                                }}
+                              >
+                                {tpl.name}
+                              </span>
+                              <span
+                                className="text-[9px] font-semibold px-1.5 py-0.5 rounded-full shrink-0"
+                                style={{
+                                  backgroundColor: isSelected
+                                    ? '#16A34A'
+                                    : 'var(--studio-surface-subtle)',
+                                  color: isSelected
+                                    ? '#FFFFFF'
+                                    : 'var(--studio-text-secondary)',
+                                }}
+                              >
+                                {tpl.badge}
+                              </span>
+                            </div>
+                            <p
+                              className="text-[10px] leading-snug line-clamp-2"
+                              style={{ color: 'var(--studio-text-secondary)' }}
+                            >
+                              {tpl.description}
+                            </p>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </form>
             )}
 

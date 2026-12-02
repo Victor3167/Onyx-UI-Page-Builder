@@ -6,11 +6,13 @@ import {
   type SiteThemeTokens,
 } from '../store/types';
 import { normalizeGlobalHeaderProps } from '../header/headerTypes';
+import { normalizeGlobalFooterProps } from '../footer/footerTypes';
 import type { CmsRepository } from './repository';
 import { createSeedCmsProject, type SeedProjectOptions } from './seedData';
 import type {
   CmsCollection,
   CmsCollectionItem,
+  CmsLead,
   CmsPage,
   CmsProjectData,
   GlobalLayoutSlot,
@@ -19,6 +21,7 @@ import type {
 
 export const CMS_PREVIEW_SYNC_CHANNEL = 'onyx-cms-preview-sync';
 export const CMS_PREVIEW_SYNC_STORAGE_KEY = 'onyx-cms:last-sync';
+export const CMS_LEADS_SYNC_STORAGE_KEY = 'onyx-cms:leads-sync';
 
 function broadcastPreviewSync(): void {
   if (typeof window === 'undefined') return;
@@ -29,6 +32,20 @@ function broadcastPreviewSync(): void {
       ch.close();
     }
     window.localStorage.setItem(CMS_PREVIEW_SYNC_STORAGE_KEY, String(Date.now()));
+  } catch {
+    // Ignore broadcast/storage errors in restricted contexts
+  }
+}
+
+export function broadcastLeadsSync(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if ('BroadcastChannel' in window) {
+      const ch = new window.BroadcastChannel(CMS_PREVIEW_SYNC_CHANNEL);
+      ch.postMessage({ type: 'leads-updated', timestamp: Date.now() });
+      ch.close();
+    }
+    window.localStorage.setItem(CMS_LEADS_SYNC_STORAGE_KEY, String(Date.now()));
   } catch {
     // Ignore broadcast/storage errors in restricted contexts
   }
@@ -131,6 +148,9 @@ abstract class BaseProjectRepository implements CmsRepository {
       const normalizedHeaderProps: Record<string, unknown> = {
         ...normalizeGlobalHeaderProps(stored.globalHeader?.props),
       };
+      const normalizedFooterProps: Record<string, unknown> = {
+        ...normalizeGlobalFooterProps(stored.globalFooter?.props),
+      };
       const normalized: CmsProjectData = {
         ...seededDefaults,
         ...stored,
@@ -139,10 +159,16 @@ abstract class BaseProjectRepository implements CmsRepository {
           ...stored.globalHeader,
           props: normalizedHeaderProps,
         },
+        globalFooter: {
+          ...seededDefaults.globalFooter,
+          ...stored.globalFooter,
+          props: normalizedFooterProps,
+        },
         siteTheme: normalizeSiteTheme(
           stored.siteTheme as LegacySiteThemeInput | undefined
         ),
         releases: Array.isArray(stored.releases) ? stored.releases : [],
+        leads: Array.isArray(stored.leads) ? stored.leads : [],
         enabledPluginIds: Array.isArray(stored.enabledPluginIds)
           ? stored.enabledPluginIds
           : seededDefaults.enabledPluginIds,
@@ -307,6 +333,44 @@ abstract class BaseProjectRepository implements CmsRepository {
     const seeded = createSeedCmsProject(this.seedOptions);
     await this.saveProject(seeded);
     return deepClone(seeded);
+  }
+
+  async listLeads(): Promise<CmsLead[]> {
+    const stored = await this.readPersisted();
+    if (stored && Array.isArray(stored.leads)) {
+      if (this.cache) {
+        this.cache.leads = deepClone(stored.leads);
+      }
+      return deepClone(stored.leads);
+    }
+    const project = await this.loadProject();
+    return deepClone(project.leads ?? []);
+  }
+
+  async addLead(lead: CmsLead): Promise<CmsLead> {
+    const fresh = (await this.readPersisted()) ?? (await this.loadProject());
+    const existingLeads = Array.isArray(fresh.leads) ? fresh.leads : [];
+    const cloned = deepClone(lead);
+    const nextProject: CmsProjectData = {
+      ...fresh,
+      leads: [cloned, ...existingLeads],
+    };
+    this.cache = deepClone(nextProject);
+    await this.writePersisted(nextProject);
+    broadcastLeadsSync();
+    return deepClone(cloned);
+  }
+
+  async deleteLead(leadId: string): Promise<void> {
+    const fresh = (await this.readPersisted()) ?? (await this.loadProject());
+    const existingLeads = Array.isArray(fresh.leads) ? fresh.leads : [];
+    const nextProject: CmsProjectData = {
+      ...fresh,
+      leads: existingLeads.filter((l) => l.id !== leadId),
+    };
+    this.cache = deepClone(nextProject);
+    await this.writePersisted(nextProject);
+    broadcastLeadsSync();
   }
 }
 

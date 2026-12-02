@@ -1,15 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Dices, FlaskConical, RefreshCw, X } from 'lucide-react';
-import { OnyxFooter } from 'onyx-ui-components';
 import {
   CMS_PREVIEW_SYNC_CHANNEL,
   CMS_PREVIEW_SYNC_STORAGE_KEY,
   LocalCmsRepository,
 } from './cms/localRepository';
 import { createSeedCmsProject } from './cms/seedData';
-import type { CmsPage, CmsProjectData, PreviewSource } from './cms/types';
+import type { CmsLead, CmsPage, CmsProjectData, PreviewSource } from './cms/types';
 import { normalizePageSlug } from './cms/types';
-import type { PreviewVariantMode } from './store/types';
+import { generateBuilderId, type PreviewVariantMode } from './store/types';
+import type { FormBuilderSubmitPayload } from './forms/FormBuilderBlock';
 import { buildSectionStyleDescriptor, buildSiteThemeCssVars } from './utils/sectionStyling';
 import {
   collectSearchableCatalogItems,
@@ -19,6 +19,8 @@ import {
 } from './SiteSectionRenderer';
 import { normalizeGlobalHeaderProps } from './header/headerTypes';
 import { EditableGlobalHeader } from './header/EditableGlobalHeader';
+import { normalizeGlobalFooterProps } from './footer/footerTypes';
+import { EditableGlobalFooter } from './footer/EditableGlobalFooter';
 import { CartDrawer } from './header/CartDrawer';
 import {
   StorefrontProvider,
@@ -180,7 +182,8 @@ export const StandaloneSitePreview = ({
     let channel: BroadcastChannel | null = null;
     if ('BroadcastChannel' in window) {
       channel = new window.BroadcastChannel(CMS_PREVIEW_SYNC_CHANNEL);
-      channel.onmessage = () => {
+      channel.onmessage = (event: MessageEvent<{ type?: string }>) => {
+        if (event.data?.type === 'leads-updated') return;
         void reloadProjectFromStorage();
       };
     }
@@ -310,6 +313,27 @@ export const StandaloneSitePreview = ({
     [activePage.slug, effectiveSource]
   );
 
+  const handleCaptureLead = useCallback(
+    async (payload: FormBuilderSubmitPayload) => {
+      const lead: CmsLead = {
+        id: generateBuilderId('lead'),
+        formName: payload.formName,
+        sourcePageSlug: activePage.slug,
+        sourcePageTitle: activePage.title,
+        createdAt: new Date().toISOString(),
+        fields: payload.fields,
+        webhookStatus: payload.webhookStatus ?? 'skipped',
+      };
+      try {
+        const repo = new LocalCmsRepository(repositoryKey);
+        await repo.addLead(lead);
+      } catch {
+        // Ignore persistence errors in restricted preview frames
+      }
+    },
+    [repositoryKey, activePage.slug, activePage.title]
+  );
+
   const siteTheme = project.siteTheme;
   const siteCssVars = useMemo(() => buildSiteThemeCssVars(siteTheme), [siteTheme]);
   const headerConfig = useMemo(
@@ -332,7 +356,10 @@ export const StandaloneSitePreview = ({
   const showFooter = Boolean(
     activePage.layout.showGlobalFooter && project.globalFooter.enabled
   );
-  const footerProps = project.globalFooter.props;
+  const footerConfig = useMemo(
+    () => normalizeGlobalFooterProps(project.globalFooter.props),
+    [project.globalFooter.props]
+  );
   const hasVariantsOnPage = blocks.some(
     (b) => b.variants && b.variants.length > 1
   );
@@ -380,44 +407,24 @@ export const StandaloneSitePreview = ({
             variantMode={variantMode}
             weightedSeed={weightedSeed}
             onNavigate={navigateStandalone}
+            onSubmitLead={handleCaptureLead}
           />
         </main>
 
         {showFooter && (
-          <div
-            className="onyx-global-footer w-full"
-            onClickCapture={(e) => {
-              const target = e.target as HTMLElement | null;
-              const anchor = target?.closest('a');
-              const href = anchor?.getAttribute('href');
-              if (href) {
-                e.preventDefault();
-                navigateStandalone(href);
-              }
-            }}
-          >
-            <OnyxFooter
-              logo={
-                <span className="text-3xl font-black tracking-tighter text-white">
-                  {String(footerProps.logoText ?? 'ONYX')}
-                  <span className="text-emerald-400">
-                    {String(footerProps.logoAccent ?? '.')}
-                  </span>
-                </span>
-              }
-              description={
-                typeof footerProps.description === 'string'
-                  ? footerProps.description
-                  : undefined
-              }
-              columns={
-                Array.isArray(footerProps.columns)
-                  ? (footerProps.columns as {
-                      title: string;
-                      links: { label: string; href: string }[];
-                    }[])
-                  : []
-              }
+          <div className="onyx-global-footer w-full">
+            <EditableGlobalFooter
+              config={footerConfig}
+              siteThemeMode={siteTheme.mode}
+              isInteractive
+              onNavigate={navigateStandalone}
+              onNewsletterLead={(email) => {
+                void handleCaptureLead({
+                  formName: 'Newsletter Footer',
+                  fields: { email },
+                  webhookStatus: 'skipped',
+                });
+              }}
             />
           </div>
         )}
@@ -449,6 +456,12 @@ export const StandaloneSitePreview = ({
           siteThemeMode={siteTheme.mode}
           freeShippingThreshold={headerConfig.freeShippingThreshold}
           coupons={headerConfig.coupons}
+          checkoutMode={headerConfig.checkoutMode}
+          checkoutWhatsappNumber={headerConfig.checkoutWhatsappNumber}
+          checkoutExternalUrl={headerConfig.checkoutExternalUrl}
+          checkoutPassQueryParams={headerConfig.checkoutPassQueryParams}
+          fallbackWhatsapp={headerConfig.contactWhatsapp}
+          storeName={headerConfig.logoText}
         />
 
         <StandaloneStorefrontNotice />
@@ -604,6 +617,7 @@ const StandaloneBlocksView = ({
   variantMode,
   weightedSeed,
   onNavigate,
+  onSubmitLead,
 }: {
   blocks: CmsPage['draftContent'];
   project: CmsProjectData;
@@ -612,6 +626,7 @@ const StandaloneBlocksView = ({
   variantMode: PreviewVariantMode;
   weightedSeed: number;
   onNavigate: (href: string, itemId?: string) => void;
+  onSubmitLead: (payload: FormBuilderSubmitPayload) => void | Promise<void>;
 }) => {
   const storefront = useOptionalStorefront();
 
@@ -626,6 +641,7 @@ const StandaloneBlocksView = ({
     previewVariantMode: variantMode,
     previewWeightedSeed: weightedSeed,
     onAddToCart: storefront?.addToCart,
+    onSubmitLead,
   };
 
   if (blocks.length === 0) {
@@ -642,14 +658,17 @@ const StandaloneBlocksView = ({
         const desc = buildSectionStyleDescriptor(block);
         const isEdgeToEdge = desc.isEdgeToEdge;
         const isFullLine = desc.backgroundWidth === 'full-line';
+        const scopedCss = [desc.itemImageRadiusCss, desc.responsiveMediaCss]
+          .filter(Boolean)
+          .join('\n');
         return (
           <div
             key={block.id}
-            className={
+            className={`${
               isEdgeToEdge
                 ? 'w-full'
                 : 'w-full max-w-[1400px] mx-auto px-6 sm:px-8'
-            }
+            } ${desc.responsiveVisibilityClass}`.trim()}
           >
             <div
               id={block.wrapperStyle?.anchorId || undefined}
@@ -672,9 +691,7 @@ const StandaloneBlocksView = ({
               } ${getBlockSemanticClass(block.type)}`}
               style={desc.outerStyle as React.CSSProperties}
             >
-              {desc.itemImageRadiusCss && (
-                <style>{desc.itemImageRadiusCss}</style>
-              )}
+              {scopedCss && <style>{scopedCss}</style>}
               <div className={desc.innerContainerClass}>
                 {renderOnyxBlockComponent(block, renderCtx)}
               </div>

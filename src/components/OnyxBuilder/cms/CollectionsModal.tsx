@@ -25,6 +25,7 @@ import {
   type CollectionFieldType,
   type PublishStatus,
 } from './types';
+import { RichTextEditor } from './RichTextEditor';
 
 const FIELD_TYPE_OPTIONS: readonly { label: string; value: CollectionFieldType }[] = [
   { label: 'Texto Curto', value: 'text' },
@@ -217,19 +218,6 @@ export const CollectionsModal = () => {
       ...activeCollection,
       fields: activeCollection.fields.filter((f) => f.id !== fieldId),
       updatedAt: new Date().toISOString(),
-    });
-  };
-
-  const appendMarkdownSnippet = (fieldKey: string, snippet: string) => {
-    if (!editingItem) return;
-    const current = String(editingItem.data[fieldKey] ?? '');
-    const separator = current && !current.endsWith('\n') ? '\n' : '';
-    setEditingItem({
-      ...editingItem,
-      data: {
-        ...editingItem.data,
-        [fieldKey]: `${current}${separator}${snippet}`,
-      },
     });
   };
 
@@ -836,50 +824,21 @@ export const CollectionsModal = () => {
                             if (field.type === 'richtext') {
                               return (
                                 <div key={field.id} className="flex flex-col gap-1.5">
-                                  <div className="flex items-center justify-between">
-                                    <label
-                                      className="text-xs font-medium"
-                                      style={{ color: 'var(--studio-text-secondary)' }}
-                                    >
-                                      {field.label}
-                                    </label>
-                                    <div className="flex items-center gap-1">
-                                      {[
-                                        { label: 'H2', snippet: '## Título da Seção' },
-                                        { label: 'Negrito', snippet: '**texto em destaque**' },
-                                        { label: 'Lista', snippet: '- Item da lista' },
-                                      ].map((btn) => (
-                                        <button
-                                          key={btn.label}
-                                          type="button"
-                                          onClick={() =>
-                                            appendMarkdownSnippet(
-                                              field.key,
-                                              btn.snippet
-                                            )
-                                          }
-                                          className="px-2 py-0.5 rounded border text-[10px] font-medium cursor-pointer"
-                                          style={{
-                                            backgroundColor:
-                                              'var(--studio-surface-subtle)',
-                                            borderColor: 'var(--studio-border)',
-                                          }}
-                                        >
-                                          {btn.label}
-                                        </button>
-                                      ))}
-                                    </div>
-                                  </div>
-                                  <textarea
-                                    rows={6}
+                                  <label
+                                    className="text-xs font-medium"
+                                    style={{ color: 'var(--studio-text-secondary)' }}
+                                  >
+                                    {field.label}
+                                  </label>
+                                  <RichTextEditor
+                                    editorKey={`${editingItem.id}:${field.key}`}
                                     value={typeof val === 'string' ? val : ''}
-                                    onChange={(e) => setVal(e.target.value)}
-                                    placeholder="Escreva usando parágrafos ou Markdown simples (## título, - lista, **negrito**)..."
-                                    className="px-3 py-2 rounded-lg border text-xs font-mono focus:outline-none resize-y"
-                                    style={{
-                                      backgroundColor: 'var(--studio-surface)',
-                                      borderColor: 'var(--studio-border)',
-                                    }}
+                                    onChange={(nextHtml) => setVal(nextHtml)}
+                                    onRequestImage={(onPick) =>
+                                      openMediaPicker((asset) =>
+                                        onPick(asset.url, asset.alt || asset.name)
+                                      )
+                                    }
                                   />
                                 </div>
                               );

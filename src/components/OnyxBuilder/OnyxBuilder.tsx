@@ -25,6 +25,10 @@ import { MediaLibraryModal } from './cms/MediaLibraryModal';
 import { ReleasesModal } from './cms/ReleasesModal';
 import { PluginsModal } from './plugins/PluginsModal';
 import { AiCopilotDrawer } from './ai/AiCopilotDrawer';
+import { CommandPalette } from './CommandPalette';
+import { ProjectBackupModal } from './cms/ProjectBackupModal';
+import { PrePublishAuditModal } from './audit/PrePublishAuditModal';
+import { LeadsModal } from './cms/LeadsModal';
 
 export interface OnyxBuilderProps {
   initialBlocks?: BlockData[];
@@ -139,6 +143,10 @@ const OnyxBuilderShell = ({
       <ReleasesModal />
       <PluginsModal />
       <AiCopilotDrawer aiGenerator={aiGenerator} />
+      <CommandPalette onPublish={handlePublishAndExport} />
+      <ProjectBackupModal />
+      <PrePublishAuditModal onPublish={handlePublishAndExport} />
+      <LeadsModal />
     </div>
   );
 };

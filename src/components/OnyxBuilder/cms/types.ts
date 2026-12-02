@@ -109,6 +109,16 @@ export interface PageRelease {
   seoSnapshot: PageSeoMetadata;
 }
 
+export interface CmsLead {
+  id: string;
+  formName: string;
+  sourcePageSlug: string;
+  sourcePageTitle: string;
+  createdAt: string;
+  fields: Record<string, string>;
+  webhookStatus?: 'sent' | 'failed' | 'skipped';
+}
+
 export interface CmsProjectData {
   pages: CmsPage[];
   globalHeader: GlobalLayoutSlot;
@@ -121,6 +131,7 @@ export interface CmsProjectData {
   releases: PageRelease[];
   enabledPluginIds: string[];
   pluginSettings: Record<string, Record<string, unknown>>;
+  leads: CmsLead[];
 }
 
 export function slugify(input: string): string {

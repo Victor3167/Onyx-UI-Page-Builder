@@ -17,7 +17,14 @@ import type {
   BuilderBlock,
   BuilderBlockType,
   PreviewVariantMode,
+  ResponsiveBreakpoint,
 } from './store/types';
+import { LayoutContainerBlock } from './layout/LayoutContainerBlock';
+import { ProductDetailBlock } from './ecommerce/ProductDetailBlock';
+import {
+  FormBuilderBlock,
+  type FormBuilderSubmitPayload,
+} from './forms/FormBuilderBlock';
 import {
   OnyxCollectionItemDetailBlock,
   OnyxCollectionListBlock,
@@ -71,7 +78,9 @@ export interface RenderBlockContext {
   restLoaderCache: Record<string, RestLoaderCacheEntry>;
   previewVariantMode: PreviewVariantMode;
   previewWeightedSeed: number;
+  activeBreakpoint?: ResponsiveBreakpoint;
   onAddToCart?: (product: StorefrontProductInput) => void;
+  onSubmitLead?: (payload: FormBuilderSubmitPayload) => void | Promise<void>;
 }
 
 export function pickWeightedVariant(
@@ -166,6 +175,11 @@ export function collectSearchableCatalogItems(
   }
 
   // 2. Products embedded in ProductShowcase blocks across pages
+  const productTemplatePage = pages.find(
+    (p) =>
+      p.kind === 'collection-template' &&
+      (p.boundCollectionId === 'col_products' || p.slug.includes('produto'))
+  );
   for (const page of pages) {
     for (const block of page.draftContent) {
       if (block.hidden || block.type !== 'ProductShowcase') continue;
@@ -178,6 +192,17 @@ export function collectSearchableCatalogItems(
         const id = String(p.id ?? p.name ?? '');
         if (!id || seenIds.has(`prod_${id}`)) continue;
         seenIds.add(`prod_${id}`);
+        const pNameLower = String(p.name ?? '').trim().toLowerCase();
+        const matchingCmsItem = productTemplatePage
+          ? collectionItems.find(
+              (ci) =>
+                ci.collectionId === productTemplatePage.boundCollectionId &&
+                (ci.id === id ||
+                  ci.slug === id ||
+                  ci.title.trim().toLowerCase() === pNameLower)
+            )
+          : undefined;
+
         results.push({
           id,
           title: String(p.name ?? 'Produto'),
@@ -187,10 +212,14 @@ export function collectSearchableCatalogItems(
             typeof p.badge === 'string' && p.badge ? p.badge : 'Produto',
           price: typeof p.price === 'number' ? p.price : 0,
           imageUrl: typeof p.imageUrl === 'string' ? p.imageUrl : undefined,
-          href: `${page.slug === '/' ? '' : page.slug}/#${block.id}`.replace(
-            '//',
-            '/'
-          ),
+          href:
+            matchingCmsItem && productTemplatePage
+              ? productTemplatePage.slug.replace('[slug]', matchingCmsItem.slug)
+              : `${page.slug === '/' ? '' : page.slug}/#${block.id}`.replace(
+                  '//',
+                  '/'
+                ),
+          collectionItemId: matchingCmsItem?.id,
           kind: 'product',
         });
       }
@@ -271,7 +300,59 @@ export function renderOnyxBlockComponent(
             }))
           : rawProducts;
 
-      return (
+      const productTemplatePage = cmsCtx?.isPreviewMode
+        ? cmsCtx.pages.find(
+            (p) =>
+              p.kind === 'collection-template' &&
+              (p.boundCollectionId === 'col_products' ||
+                p.slug.includes('produto'))
+          )
+        : undefined;
+
+      const handleShowcaseCardClickCapture = (
+        e: React.MouseEvent<HTMLDivElement>
+      ) => {
+        if (!cmsCtx?.isPreviewMode || !productTemplatePage) return;
+        const targetEl = e.target as HTMLElement | null;
+        if (!targetEl) return;
+        // Preserve Add-to-cart button / anchor clicks without navigating away
+        if (targetEl.closest('button, a')) return;
+
+        const gridEl = targetEl.closest('.grid');
+        if (!gridEl) return;
+        const cardEls = Array.from(gridEl.children);
+        const cardIdx = cardEls.findIndex((child) => child.contains(targetEl));
+        if (cardIdx === -1) return;
+
+        const clickedProd = rawProducts[cardIdx];
+        const colItems = cmsCtx.collectionItems.filter(
+          (i) => i.collectionId === productTemplatePage.boundCollectionId
+        );
+        if (colItems.length === 0) return;
+
+        const pId = String(clickedProd?.id ?? '');
+        const pName = String(clickedProd?.name ?? '').trim().toLowerCase();
+        const matchedItem =
+          colItems.find(
+            (ci) =>
+              ci.id === pId ||
+              ci.slug === pId ||
+              ci.title.trim().toLowerCase() === pName
+          ) ??
+          colItems[cardIdx % colItems.length] ??
+          colItems[0];
+
+        if (matchedItem) {
+          e.preventDefault();
+          const targetRoute = productTemplatePage.slug.replace(
+            '[slug]',
+            matchedItem.slug
+          );
+          cmsCtx.onNavigatePreview(targetRoute, matchedItem.id);
+        }
+      };
+
+      const showcaseEl = (
         <OnyxProductShowcase
           title={String(props.title ?? '')}
           subtitle={
@@ -283,6 +364,18 @@ export function renderOnyxBlockComponent(
           }
         />
       );
+
+      if (cmsCtx?.isPreviewMode && productTemplatePage) {
+        return (
+          <div
+            onClickCapture={handleShowcaseCardClickCapture}
+            className="[&_.grid>*]:cursor-pointer"
+          >
+            {showcaseEl}
+          </div>
+        );
+      }
+      return showcaseEl;
     }
 
     case 'CategoryGrid': {
@@ -368,8 +461,8 @@ export function renderOnyxBlockComponent(
         />
       );
 
-    case 'NewsletterBlock':
-      return (
+    case 'NewsletterBlock': {
+      const nlEl = (
         <OnyxNewsletterBlock
           title={String(props.title ?? '')}
           description={
@@ -397,6 +490,31 @@ export function renderOnyxBlockComponent(
           }
         />
       );
+
+      if (cmsCtx?.isPreviewMode && cmsCtx.onSubmitLead) {
+        return (
+          <div
+            onSubmitCapture={(e) => {
+              const form = e.target as HTMLFormElement | null;
+              const emailInput = form?.querySelector<HTMLInputElement>(
+                'input[type="email"], input'
+              );
+              const val = emailInput?.value.trim() ?? '';
+              if (val && val.includes('@')) {
+                void cmsCtx.onSubmitLead?.({
+                  formName: String(props.title ?? 'Newsletter'),
+                  fields: { email: val },
+                  webhookStatus: 'skipped',
+                });
+              }
+            }}
+          >
+            {nlEl}
+          </div>
+        );
+      }
+      return nlEl;
+    }
 
     case 'FeatureGrid': {
       const rawFeatures = Array.isArray(props.features) ? props.features : [];
@@ -626,6 +744,43 @@ export function renderOnyxBlockComponent(
         />
       );
     }
+
+    case 'LayoutContainer':
+      return (
+        <LayoutContainerBlock
+          rawProps={props}
+          isPreviewMode={Boolean(cmsCtx?.isPreviewMode)}
+          onNavigatePreview={
+            cmsCtx?.isPreviewMode
+              ? (href) => cmsCtx.onNavigatePreview(href)
+              : undefined
+          }
+          activeBreakpoint={cmsCtx?.activeBreakpoint}
+        />
+      );
+
+    case 'ProductDetail':
+      return (
+        <ProductDetailBlock
+          rawProps={props}
+          activeItem={cmsCtx?.activeTemplateItem ?? null}
+          isPreviewMode={Boolean(cmsCtx?.isPreviewMode)}
+          onNavigatePreview={
+            cmsCtx?.isPreviewMode
+              ? (href) => cmsCtx.onNavigatePreview(href)
+              : undefined
+          }
+        />
+      );
+
+    case 'FormBuilder':
+      return (
+        <FormBuilderBlock
+          rawProps={props}
+          isPreviewMode={Boolean(cmsCtx?.isPreviewMode)}
+          onSubmitLead={cmsCtx?.onSubmitLead}
+        />
+      );
 
     default: {
       const pluginBlock = getPluginBlockRegistration(block.type);
