@@ -1,4 +1,10 @@
 import { generateBuilderId } from '../store/types';
+import {
+  buildCanvasRootFromColumns,
+  normalizeCanvasRoot,
+  syncColumnsFromCanvasRoot,
+  type CanvasFrameNode,
+} from './canvas/canvasTypes';
 
 export type LayoutPreset =
   | '1-col'
@@ -116,6 +122,25 @@ export interface LayoutContainerConfig {
   maxWidth: LayoutMaxWidth;
   stackOnMobile: boolean;
   columns: LayoutColumn[];
+  /** Recursive native canvas tree (edit + render; synced with columns). */
+  canvasRoot?: CanvasFrameNode;
+}
+
+export function commitLayoutCanvasRoot(
+  config: LayoutContainerConfig,
+  nextRoot: CanvasFrameNode
+): LayoutContainerConfig {
+  const columns = syncColumnsFromCanvasRoot(
+    nextRoot,
+    config.layoutPreset,
+    config.columns
+  );
+  return {
+    ...config,
+    canvasRoot: nextRoot,
+    columns,
+    gap: nextRoot.gap ?? config.gap,
+  };
 }
 
 export const LAYOUT_PRESET_OPTIONS: readonly {
@@ -317,7 +342,7 @@ function normalizeAlign(v: unknown): LayoutAlign {
     : 'left';
 }
 
-function normalizeAtomicElement(raw: unknown): AtomicElement | null {
+export function normalizeAtomicElement(raw: unknown): AtomicElement | null {
   if (!isRecord(raw) || typeof raw.type !== 'string') return null;
   const id = typeof raw.id === 'string' && raw.id ? raw.id : generateBuilderId('el');
 
@@ -506,7 +531,7 @@ export function normalizeLayoutContainerProps(
       ? rec.horizontalAlign
       : 'start';
 
-  return {
+  const base: LayoutContainerConfig = {
     layoutPreset,
     gap: typeof rec.gap === 'number' && rec.gap >= 0 ? rec.gap : 24,
     verticalAlign,
@@ -516,6 +541,25 @@ export function normalizeLayoutContainerProps(
       typeof rec.stackOnMobile === 'boolean' ? rec.stackOnMobile : true,
     columns: parsedCols.slice(0, requiredCols),
   };
+
+  const canvasRoot = normalizeCanvasRoot(rec.canvasRoot, base);
+  const columns = syncColumnsFromCanvasRoot(
+    canvasRoot,
+    base.layoutPreset,
+    base.columns
+  );
+  return {
+    ...base,
+    columns,
+    canvasRoot,
+  };
+}
+
+export function refreshLayoutCanvasFromColumns(
+  config: LayoutContainerConfig
+): LayoutContainerConfig {
+  const canvasRoot = buildCanvasRootFromColumns(config);
+  return { ...config, canvasRoot };
 }
 
 /**

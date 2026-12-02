@@ -100,6 +100,9 @@ export const EditableBlockWrapper = ({
     if (!wrapperRef.current || !schema || !props) return;
     const targetEl = e.target as HTMLElement | null;
     if (targetEl?.closest('[data-inline-ignore="true"]')) return;
+    if (type === 'LayoutContainer' && targetEl?.closest('[data-canvas-node-id]')) {
+      return;
+    }
 
     e.preventDefault();
     e.stopPropagation();
@@ -183,6 +186,12 @@ export const EditableBlockWrapper = ({
         // Prevent accidental form submits/links inside rendered components while editing
         if (targetEl?.closest('a, button, form')) {
           e.preventDefault();
+        }
+        if (
+          type === 'LayoutContainer' &&
+          targetEl?.closest('[data-canvas-node-id]')
+        ) {
+          return;
         }
         e.stopPropagation();
         onClick(id);

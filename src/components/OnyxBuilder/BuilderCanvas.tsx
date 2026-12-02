@@ -187,9 +187,17 @@ const ReorderableBlock = ({
   const scopedCss = [
     desc.itemImageRadiusCss,
     desc.activeBreakpointColumnsCss,
+    desc.interactiveStateCss,
   ]
     .filter(Boolean)
     .join('\n');
+  const sectionSimulateState =
+    activeBlockId === block.id &&
+    !cmsRenderCtx?.activeLayoutNodeId &&
+    cmsRenderCtx?.canvasSimulateState &&
+    cmsRenderCtx.canvasSimulateState !== 'none'
+      ? cmsRenderCtx.canvasSimulateState
+      : undefined;
 
   return (
     <Reorder.Item
@@ -294,6 +302,7 @@ const ReorderableBlock = ({
             <div
               id={block.wrapperStyle?.anchorId || undefined}
               data-block-id={block.id}
+              data-simulate-state={sectionSimulateState}
               data-custom-bg={desc.hasCustomBg ? 'true' : undefined}
               data-custom-bg-type={desc.hasCustomBg ? desc.backgroundType : undefined}
               data-section-tone={desc.resolvedTone}
@@ -338,7 +347,22 @@ const ReorderableBlock = ({
               )}
               {scopedCss && <style>{scopedCss}</style>}
               <div className={desc.innerContainerClass}>
-                {renderOnyxBlockComponent(block, cmsRenderCtx)}
+                {renderOnyxBlockComponent(
+                  block,
+                  cmsRenderCtx
+                    ? {
+                        ...cmsRenderCtx,
+                        activeLayoutNodeId:
+                          activeBlockId === block.id
+                            ? cmsRenderCtx.activeLayoutNodeId
+                            : null,
+                        canvasSimulateState:
+                          activeBlockId === block.id
+                            ? cmsRenderCtx.canvasSimulateState
+                            : 'none',
+                      }
+                    : undefined
+                )}
               </div>
             </div>
           </AnimatedSectionWrapper>
@@ -560,6 +584,12 @@ export const BuilderCanvas = ({
         previewVariantMode: ctx.previewVariantMode,
         previewWeightedSeed: ctx.previewWeightedSeed,
         activeBreakpoint,
+        activeLayoutNodeId: isPreviewMode ? null : ctx.activeLayoutNodeId,
+        canvasSimulateState: isPreviewMode ? 'none' : ctx.canvasSimulateState,
+        onSelectLayoutNode: isPreviewMode ? undefined : ctx.setActiveLayoutNode,
+        onLayoutBlockPropsChange: isPreviewMode
+          ? undefined
+          : (blockId, nextProps) => ctx.updateBlockProps(blockId, nextProps),
         onSubmitLead: isPreviewMode
           ? async (payload) => {
               await ctx.addLead({
@@ -1318,6 +1348,7 @@ const InlinePreviewBlocksList = ({
         const scopedCss = [
           desc.itemImageRadiusCss,
           desc.activeBreakpointColumnsCss,
+          desc.interactiveStateCss,
         ]
           .filter(Boolean)
           .join('\n');

@@ -1,0 +1,281 @@
+import { generateBuilderId } from '../../store/types';
+import {
+  ATOMIC_ELEMENT_TYPES,
+  createDefaultAtomicElement,
+  type AtomicElement,
+  type AtomicElementType,
+} from '../layoutTypes';
+import type {
+  CanvasFrameNode,
+  CanvasLeafNode,
+  CanvasNode,
+} from './canvasTypes';
+
+export interface CanvasNodeIndexes {
+  nodeMap: Map<string, CanvasNode>;
+  parentMap: Map<string, string | null>;
+}
+
+const rootIndexCache = new WeakMap<CanvasFrameNode, CanvasNodeIndexes>();
+
+/**
+ * Cached O(1) lookup index for a canvas tree (WeakMap-backed per root reference).
+ */
+export function getCanvasNodeIndexes(root: CanvasFrameNode): CanvasNodeIndexes {
+  const cached = rootIndexCache.get(root);
+  if (cached) return cached;
+
+  const nodeMap = new Map<string, CanvasNode>();
+  const parentMap = new Map<string, string | null>();
+
+  const walk = (node: CanvasNode, parentId: string | null) => {
+    nodeMap.set(node.id, node);
+    parentMap.set(node.id, parentId);
+    if (node.kind === 'frame') {
+      for (const child of node.children) {
+        walk(child, node.id);
+      }
+    }
+  };
+
+  walk(root, null);
+  const built = { nodeMap, parentMap };
+  rootIndexCache.set(root, built);
+  return built;
+}
+
+/**
+ * Returns the ordered ancestor chain from root down to the target node.
+ */
+export function findCanvasNodeAncestors(
+  root: CanvasFrameNode,
+  nodeId: string
+): CanvasNode[] {
+  const { nodeMap, parentMap } = getCanvasNodeIndexes(root);
+  if (!nodeMap.has(nodeId)) return [];
+
+  const chain: CanvasNode[] = [];
+  let cursor: string | null | undefined = nodeId;
+  const guard = new Set<string>();
+
+  while (cursor && !guard.has(cursor)) {
+    guard.add(cursor);
+    const node = nodeMap.get(cursor);
+    if (!node) break;
+    chain.unshift(node);
+    cursor = parentMap.get(cursor) ?? null;
+  }
+
+  return chain;
+}
+
+export function findCanvasParentFrame(
+  root: CanvasFrameNode,
+  nodeId: string
+): CanvasFrameNode | null {
+  const { nodeMap, parentMap } = getCanvasNodeIndexes(root);
+  const parentId = parentMap.get(nodeId);
+  if (!parentId) return null;
+  const parent = nodeMap.get(parentId);
+  return parent && parent.kind === 'frame' ? parent : null;
+}
+
+export function createEmptyFrameNode(label = 'Frame'): CanvasFrameNode {
+  return {
+    kind: 'frame',
+    id: generateBuilderId('frame'),
+    label,
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    justifyContent: 'flex-start',
+    gap: 12,
+    position: 'relative',
+    sizing: { widthMode: 'fill' },
+    children: [],
+  };
+}
+
+export function createLeafNodeFromType(type: AtomicElementType): CanvasLeafNode {
+  const element = createDefaultAtomicElement(type);
+  return {
+    kind: 'leaf',
+    id: element.id,
+    element,
+    position: 'relative',
+    sizing: { widthMode: 'fill' },
+  };
+}
+
+export function getCanvasNodeDisplayLabel(node: CanvasNode): string {
+  if (node.kind === 'frame') {
+    return node.label?.trim() || (node.id === 'layout-root' ? 'Layout Raiz' : 'Frame');
+  }
+  if (node.label?.trim()) return node.label.trim();
+  const el = node.element;
+  if (el.type === 'heading' || el.type === 'paragraph') {
+    const clean = el.text.trim();
+    if (clean) return clean.length > 26 ? `${clean.slice(0, 26)}…` : clean;
+  }
+  if (el.type === 'button') {
+    const clean = el.label.trim();
+    if (clean) return `Botão: ${clean}`;
+  }
+  const meta = ATOMIC_ELEMENT_TYPES.find((t) => t.type === el.type);
+  return meta?.label ?? el.type;
+}
+
+export function updateCanvasNodeInTree(
+  root: CanvasFrameNode,
+  nodeId: string,
+  updater: (node: CanvasNode) => CanvasNode
+): CanvasFrameNode {
+  const visit = (node: CanvasNode): CanvasNode => {
+    const base =
+      node.kind === 'frame'
+        ? ({ ...node, children: node.children.map(visit) } as CanvasFrameNode)
+        : node;
+    return base.id === nodeId ? updater(base) : base;
+  };
+  const updated = visit(root);
+  return updated.kind === 'frame' ? updated : root;
+}
+
+export function insertCanvasNodeInTree(
+  root: CanvasFrameNode,
+  parentFrameId: string | null,
+  newNode: CanvasNode,
+  index?: number
+): CanvasFrameNode {
+  const targetId = parentFrameId || root.id;
+  return updateCanvasNodeInTree(root, targetId, (node) => {
+    if (node.kind !== 'frame') return node;
+    const nextChildren = [...node.children];
+    if (
+      typeof index === 'number' &&
+      index >= 0 &&
+      index <= nextChildren.length
+    ) {
+      nextChildren.splice(index, 0, newNode);
+    } else {
+      nextChildren.push(newNode);
+    }
+    return { ...node, children: nextChildren };
+  });
+}
+
+export function removeCanvasNodeFromTree(
+  root: CanvasFrameNode,
+  nodeId: string
+): CanvasFrameNode {
+  if (nodeId === root.id) return root;
+  const visit = (frame: CanvasFrameNode): CanvasFrameNode => ({
+    ...frame,
+    children: frame.children
+      .filter((c) => c.id !== nodeId)
+      .map((c) => (c.kind === 'frame' ? visit(c) : c)),
+  });
+  return visit(root);
+}
+
+export function cloneCanvasNodeWithNewIds(node: CanvasNode): CanvasNode {
+  if (node.kind === 'leaf') {
+    const nextElId = generateBuilderId('el');
+    const nextElement: AtomicElement = {
+      ...structuredClone(node.element),
+      id: nextElId,
+    };
+    return {
+      ...structuredClone(node),
+      id: nextElId,
+      element: nextElement,
+    };
+  }
+  return {
+    ...structuredClone(node),
+    id: generateBuilderId('frame'),
+    label: node.label ? `${node.label} (cópia)` : 'Frame (cópia)',
+    children: node.children.map(cloneCanvasNodeWithNewIds),
+  };
+}
+
+export function duplicateCanvasNodeInTree(
+  root: CanvasFrameNode,
+  nodeId: string
+): { root: CanvasFrameNode; newNodeId: string | null } {
+  if (nodeId === root.id) return { root, newNodeId: null };
+  let createdId: string | null = null;
+
+  const visit = (frame: CanvasFrameNode): CanvasFrameNode => {
+    const idx = frame.children.findIndex((c) => c.id === nodeId);
+    if (idx !== -1) {
+      const cloned = cloneCanvasNodeWithNewIds(frame.children[idx]);
+      createdId = cloned.id;
+      const nextChildren = [...frame.children];
+      nextChildren.splice(idx + 1, 0, cloned);
+      return { ...frame, children: nextChildren };
+    }
+    return {
+      ...frame,
+      children: frame.children.map((c) => (c.kind === 'frame' ? visit(c) : c)),
+    };
+  };
+
+  return { root: visit(root), newNodeId: createdId };
+}
+
+export function moveCanvasNodeInTree(
+  root: CanvasFrameNode,
+  nodeId: string,
+  direction: 'up' | 'down'
+): CanvasFrameNode {
+  if (nodeId === root.id) return root;
+
+  const visit = (frame: CanvasFrameNode): CanvasFrameNode => {
+    const idx = frame.children.findIndex((c) => c.id === nodeId);
+    if (idx !== -1) {
+      const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
+      if (targetIdx < 0 || targetIdx >= frame.children.length) return frame;
+      const nextChildren = [...frame.children];
+      const [moved] = nextChildren.splice(idx, 1);
+      nextChildren.splice(targetIdx, 0, moved);
+      return { ...frame, children: nextChildren };
+    }
+    return {
+      ...frame,
+      children: frame.children.map((c) => (c.kind === 'frame' ? visit(c) : c)),
+    };
+  };
+
+  return visit(root);
+}
+
+export function wrapCanvasNodeInFrame(
+  root: CanvasFrameNode,
+  nodeId: string,
+  frameLabel = 'Frame Grupo'
+): { root: CanvasFrameNode; wrapperFrameId: string | null } {
+  if (nodeId === root.id) return { root, wrapperFrameId: null };
+  let createdFrameId: string | null = null;
+
+  const visit = (frame: CanvasFrameNode): CanvasFrameNode => {
+    const idx = frame.children.findIndex((c) => c.id === nodeId);
+    if (idx !== -1) {
+      const target = frame.children[idx];
+      const wrapper: CanvasFrameNode = {
+        ...createEmptyFrameNode(frameLabel),
+        children: [target],
+      };
+      createdFrameId = wrapper.id;
+      const nextChildren = [...frame.children];
+      nextChildren[idx] = wrapper;
+      return { ...frame, children: nextChildren };
+    }
+    return {
+      ...frame,
+      children: frame.children.map((c) => (c.kind === 'frame' ? visit(c) : c)),
+    };
+  };
+
+  return { root: visit(root), wrapperFrameId: createdFrameId };
+}

@@ -762,7 +762,11 @@ const StandaloneBlocksView = ({
         const desc = buildSectionStyleDescriptor(block);
         const isEdgeToEdge = desc.isEdgeToEdge;
         const isFullLine = desc.backgroundWidth === 'full-line';
-        const scopedCss = [desc.itemImageRadiusCss, desc.responsiveMediaCss]
+        const scopedCss = [
+          desc.itemImageRadiusCss,
+          desc.responsiveMediaCss,
+          desc.interactiveStateCss,
+        ]
           .filter(Boolean)
           .join('\n');
         return (

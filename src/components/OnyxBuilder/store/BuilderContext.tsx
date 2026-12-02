@@ -77,6 +77,7 @@ import {
   buildRestLoaderCacheKey,
   fetchRestApiLoader,
 } from '../loaders/loaderEngine';
+import type { CanvasSimulateState } from '../layout/canvas/canvasTypes';
 
 const STUDIO_THEME_STORAGE_KEY = 'onyx-builder:studio-theme';
 
@@ -1509,6 +1510,10 @@ export interface BuilderContextValue {
   canUndo: boolean;
   canRedo: boolean;
   setActiveBlockId: (id: string | null) => void;
+  activeLayoutNodeId: string | null;
+  setActiveLayoutNode: (blockId: string, nodeId: string | null) => void;
+  canvasSimulateState: CanvasSimulateState;
+  setCanvasSimulateState: (state: CanvasSimulateState) => void;
   setStudioTheme: (theme: StudioTheme) => void;
   toggleStudioTheme: () => void;
   setViewMode: (mode: ViewportMode) => void;
@@ -1613,6 +1618,11 @@ export const BuilderProvider = ({
   const [isSaving, setIsSaving] = useState(false);
 
   const [activeBlockId, setActiveBlockIdState] = useState<string | null>(null);
+  const [activeLayoutNodeId, setActiveLayoutNodeIdState] = useState<string | null>(
+    null
+  );
+  const [canvasSimulateState, setCanvasSimulateStateState] =
+    useState<CanvasSimulateState>('none');
   const [activeGlobalSlot, setActiveGlobalSlotState] =
     useState<GlobalSlotKey | null>(null);
   const [previewItemId, setPreviewItemId] = useState<string | null>(null);
@@ -1858,12 +1868,30 @@ export const BuilderProvider = ({
 
   const setActiveBlockId = (id: string | null) => {
     setActiveBlockIdState(id);
+    setActiveLayoutNodeIdState(null);
+    setCanvasSimulateStateState('none');
     if (id) setActiveGlobalSlotState(null);
+  };
+
+  const setActiveLayoutNode = (blockId: string, nodeId: string | null) => {
+    setActiveBlockIdState(blockId);
+    setActiveLayoutNodeIdState(nodeId);
+    setCanvasSimulateStateState('none');
+    setActiveGlobalSlotState(null);
+  };
+
+  const setCanvasSimulateState = (state: CanvasSimulateState) => {
+    if (isPreviewMode) return;
+    setCanvasSimulateStateState(state);
   };
 
   const setActiveGlobalSlot = (slot: GlobalSlotKey | null) => {
     setActiveGlobalSlotState(slot);
-    if (slot) setActiveBlockIdState(null);
+    if (slot) {
+      setActiveBlockIdState(null);
+      setActiveLayoutNodeIdState(null);
+      setCanvasSimulateStateState('none');
+    }
   };
 
   const setStudioTheme = (theme: StudioTheme) => {
@@ -2005,6 +2033,8 @@ export const BuilderProvider = ({
 
   const selectPage = (pageId: string) => {
     setActiveBlockIdState(null);
+    setActiveLayoutNodeIdState(null);
+    setCanvasSimulateStateState('none');
     setActiveGlobalSlotState(null);
     dispatch({ type: 'SELECT_PAGE', pageId });
   };
@@ -2510,6 +2540,10 @@ export const BuilderProvider = ({
     canUndo: canUndo(state.history),
     canRedo: canRedo(state.history),
     setActiveBlockId,
+    activeLayoutNodeId,
+    setActiveLayoutNode,
+    canvasSimulateState,
+    setCanvasSimulateState,
     setStudioTheme,
     toggleStudioTheme,
     setViewMode,
@@ -2517,7 +2551,12 @@ export const BuilderProvider = ({
     setZoom,
     setIsPreviewMode: (preview) => {
       setIsPreviewMode(preview);
-      if (!preview) setPreviewSource('draft');
+      setCanvasSimulateStateState('none');
+      if (preview) {
+        setActiveLayoutNodeIdState(null);
+      } else {
+        setPreviewSource('draft');
+      }
     },
     setIsLeftPanelOpen,
     setLeftPanelTab,
@@ -2538,7 +2577,11 @@ export const BuilderProvider = ({
     },
     deleteBlock: (id) => {
       dispatch({ type: 'DELETE_BLOCK', id });
-      if (activeBlockId === id) setActiveBlockIdState(null);
+      if (activeBlockId === id) {
+        setActiveBlockIdState(null);
+        setActiveLayoutNodeIdState(null);
+        setCanvasSimulateStateState('none');
+      }
     },
     duplicateBlock: (id) => {
       const newId = generateBuilderId('blk');

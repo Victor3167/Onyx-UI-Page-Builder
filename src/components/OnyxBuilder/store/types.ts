@@ -191,6 +191,86 @@ export type SectionEntranceAnimation =
   | 'slide-left'
   | 'zoom-in';
 
+export type VisualInteractionState = 'default' | 'hover' | 'active' | 'focus';
+export type BorderLineStyle = 'none' | 'solid' | 'dashed' | 'dotted';
+export type BoxShadowPreset =
+  | 'none'
+  | 'subtle'
+  | 'medium'
+  | 'elevated'
+  | 'glow'
+  | 'custom';
+export type OverflowMode = 'visible' | 'hidden' | 'clip' | 'auto';
+export type PositionMode = 'static' | 'relative' | 'sticky' | 'absolute';
+
+export interface BorderStyle {
+  top?: number;
+  right?: number;
+  bottom?: number;
+  left?: number;
+  linked?: boolean;
+  style?: BorderLineStyle;
+  color?: string;
+  radiusTopLeft?: number;
+  radiusTopRight?: number;
+  radiusBottomRight?: number;
+  radiusBottomLeft?: number;
+  radiusLinked?: boolean;
+}
+
+export interface BoxShadowConfig {
+  preset?: BoxShadowPreset;
+  x?: number;
+  y?: number;
+  blur?: number;
+  spread?: number;
+  color?: string;
+  inset?: boolean;
+}
+
+export interface EffectsStyle {
+  opacity?: number;
+  shadow?: BoxShadowConfig;
+  backdropBlur?: number;
+  overflow?: OverflowMode;
+  cursor?: string;
+}
+
+export interface PositionStyle {
+  position?: PositionMode;
+  top?: string;
+  right?: string;
+  bottom?: string;
+  left?: string;
+  zIndex?: number;
+}
+
+export interface TransformStyle {
+  scale?: number;
+  translateX?: number;
+  translateY?: number;
+  rotate?: number;
+}
+
+export interface InteractiveStateStyle {
+  backgroundColor?: string;
+  textColor?: string;
+  borderColor?: string;
+  boxShadow?: string;
+  opacity?: number;
+  scale?: number;
+  translateY?: number;
+  rotate?: number;
+}
+
+export interface InteractiveStatesConfig {
+  hover?: InteractiveStateStyle;
+  active?: InteractiveStateStyle;
+  focus?: InteractiveStateStyle;
+  transitionDurationMs?: number;
+  transitionEasing?: string;
+}
+
 export interface SectionTypographyStyle {
   fontFamily?: string;
   fontSize?: string;
@@ -246,6 +326,11 @@ export interface BlockWrapperStyle {
   buttonPaddingY?: number;
   headingTypography?: SectionTypographyStyle;
   bodyTypography?: SectionTypographyStyle;
+  border?: BorderStyle;
+  effects?: EffectsStyle;
+  position?: PositionStyle;
+  transform?: TransformStyle;
+  interactiveStates?: InteractiveStatesConfig;
   entranceAnimation?: SectionEntranceAnimation;
   animationDurationMs?: number;
   animationDelayMs?: number;

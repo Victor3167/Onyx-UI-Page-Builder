@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   AlignCenter,
   AlignLeft,
   AlignRight,
+  ArrowLeft,
   FlaskConical,
   Globe,
   Laptop,
@@ -31,6 +32,7 @@ import type {
   BuilderBlock,
   HeaderInspectorTab,
   InspectorTab,
+  PositionMode,
   ResponsiveBreakpoint,
   ResponsiveStyleOverride,
   SectionBackgroundType,
@@ -38,6 +40,7 @@ import type {
   SectionEntranceAnimation,
   SectionTextAlign,
   SectionTextTone,
+  VisualInteractionState,
 } from './store/types';
 import { normalizeGlobalHeaderProps } from './header/headerTypes';
 import { normalizeGlobalFooterProps } from './footer/footerTypes';
@@ -52,7 +55,26 @@ import { buildRestLoaderCacheKey } from './loaders/loaderEngine';
 import { RadiusPickerControl } from './panels/RadiusPickerControl';
 import { BoxModelControl } from './panels/BoxModelControl';
 import { TypographySectionControl } from './panels/TypographySectionControl';
+import { InteractiveStateControl } from './panels/InteractiveStateControl';
+import { BorderControl } from './panels/BorderControl';
+import { EffectsControl } from './panels/EffectsControl';
+import { PositionControl } from './panels/PositionControl';
 import { LayoutContainerInspector } from './layout/LayoutContainerInspector';
+import {
+  commitLayoutCanvasRoot,
+  normalizeLayoutContainerProps,
+} from './layout/layoutTypes';
+import {
+  buildCanvasRootFromColumns,
+  findCanvasNode,
+  type CanvasFrameNode,
+  type CanvasNode,
+  type NodeVisualStyle,
+} from './layout/canvas/canvasTypes';
+import {
+  getCanvasNodeDisplayLabel,
+  updateCanvasNodeInTree,
+} from './layout/canvas/nodeTreeUtils';
 import { FormBuilderInspector } from './forms/FormBuilderInspector';
 import { buildAvailableFontOptions } from './utils/googleFontsLoader';
 import {
@@ -192,6 +214,8 @@ export const BuilderSidebar = ({
   const ctx = useOptionalBuilder();
   const [fallbackTab, setFallbackTab] = useState<InspectorTab>('content');
   const [headerTab, setHeaderTab] = useState<HeaderInspectorTab>('content');
+  const [activeVisualState, setActiveVisualState] =
+    useState<VisualInteractionState>('default');
 
   const selectedBlock: BuilderBlock | null = ctx
     ? ctx.selectedBlock
@@ -202,6 +226,10 @@ export const BuilderSidebar = ({
         props: (propSelectedBlock.props as Record<string, unknown>) ?? {},
       }
     : null;
+
+  useEffect(() => {
+    setActiveVisualState('default');
+  }, [selectedBlock?.id, ctx?.activeLayoutNodeId]);
 
   const activeTab = ctx ? ctx.inspectorTab : fallbackTab;
   const setActiveTab = ctx ? ctx.setInspectorTab : setFallbackTab;
@@ -731,6 +759,530 @@ export const BuilderSidebar = ({
 
         {activeTab === 'style' && (
           <>
+            {selectedBlock.type === 'LayoutContainer' &&
+            ctx &&
+            ctx.activeLayoutNodeId ? (
+              (() => {
+                const layoutCfg = normalizeLayoutContainerProps(props);
+                const canvasRoot: CanvasFrameNode =
+                  layoutCfg.canvasRoot ?? buildCanvasRootFromColumns(layoutCfg);
+                const nodeHit = findCanvasNode(
+                  canvasRoot,
+                  ctx.activeLayoutNodeId
+                );
+
+                if (!nodeHit) return null;
+
+                const targetNode = nodeHit.node;
+                const parentFrame = nodeHit.parent;
+                const nodeStyle: NodeVisualStyle = targetNode.style ?? {};
+                const isRootNode =
+                  targetNode.kind === 'frame' &&
+                  targetNode.id === canvasRoot.id;
+                const parentNeedsRelative =
+                  !isRootNode &&
+                  (targetNode.position ?? 'relative') === 'absolute' &&
+                  parentFrame !== null &&
+                  (parentFrame.position ?? 'static') === 'static';
+
+                const commitNodeUpdate = (
+                  updater: (node: CanvasNode) => CanvasNode,
+                  coalesceKey?: string
+                ) => {
+                  const nextRoot = updateCanvasNodeInTree(
+                    canvasRoot,
+                    targetNode.id,
+                    updater
+                  );
+                  const nextCfg = commitLayoutCanvasRoot(layoutCfg, nextRoot);
+                  ctx.updateBlockProps(
+                    selectedBlock.id,
+                    { ...props, ...nextCfg },
+                    coalesceKey
+                  );
+                };
+
+                const patchNodeVisualStyle = (
+                  patch: Partial<NodeVisualStyle>,
+                  suffix = 'style'
+                ) => {
+                  commitNodeUpdate(
+                    (curr) => ({
+                      ...curr,
+                      style: { ...curr.style, ...patch },
+                    }),
+                    `node:${selectedBlock.id}:${targetNode.id}:${suffix}`
+                  );
+                };
+
+                return (
+                  <div className="flex flex-col gap-3">
+                    {/* Node Context Banner */}
+                    <div
+                      className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-xs"
+                      style={{
+                        backgroundColor: 'var(--studio-accent-soft)',
+                        borderColor: 'var(--studio-accent)',
+                        color: 'var(--studio-accent-text)',
+                      }}
+                    >
+                      <span className="font-semibold truncate">
+                        Nó: {getCanvasNodeDisplayLabel(targetNode)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          ctx.setActiveLayoutNode(selectedBlock.id, null)
+                        }
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold hover:underline cursor-pointer shrink-0"
+                      >
+                        <ArrowLeft className="w-3 h-3" />
+                        <span>Seção</span>
+                      </button>
+                    </div>
+
+                    {/* Interactive States for Node */}
+                    <InteractiveStateControl
+                      activeState={activeVisualState}
+                      onChangeActiveState={setActiveVisualState}
+                      states={nodeStyle.interactiveStates}
+                      onChangeStates={(nextStates) =>
+                        patchNodeVisualStyle(
+                          { interactiveStates: nextStates },
+                          'states'
+                        )
+                      }
+                      simulatedState={ctx.canvasSimulateState}
+                      onToggleSimulate={(enabled) =>
+                        ctx.setCanvasSimulateState(
+                          enabled && activeVisualState !== 'default'
+                            ? activeVisualState
+                            : 'none'
+                        )
+                      }
+                    />
+
+                    {activeVisualState === 'default' && (
+                      <>
+                        {/* Node Background & Text Color */}
+                        <div
+                          className="p-3 rounded-xl border flex flex-col gap-2.5"
+                          style={{
+                            backgroundColor: 'var(--studio-surface-subtle)',
+                            borderColor: 'var(--studio-border)',
+                          }}
+                        >
+                          <span
+                            className="text-[11px] font-semibold uppercase tracking-wider"
+                            style={{ color: 'var(--studio-accent-text)' }}
+                          >
+                            Fundo & Cor do Nó
+                          </span>
+                          <div
+                            className="grid grid-cols-3 gap-1 p-0.5 rounded-lg border"
+                            style={{
+                              backgroundColor: 'var(--studio-surface)',
+                              borderColor: 'var(--studio-border)',
+                            }}
+                          >
+                            {(
+                              [
+                                { id: 'inherit', label: 'Herdar' },
+                                { id: 'solid', label: 'Sólida' },
+                                { id: 'gradient', label: 'Gradiente' },
+                              ] as const
+                            ).map((opt) => {
+                              const active =
+                                (nodeStyle.backgroundType ?? 'inherit') === opt.id;
+                              return (
+                                <button
+                                  key={opt.id}
+                                  type="button"
+                                  onClick={() =>
+                                    patchNodeVisualStyle(
+                                      {
+                                        backgroundType: opt.id,
+                                        ...(opt.id === 'solid' &&
+                                        !nodeStyle.backgroundColor
+                                          ? { backgroundColor: '#111827' }
+                                          : {}),
+                                        ...(opt.id === 'gradient' &&
+                                        !nodeStyle.gradientFrom
+                                          ? {
+                                              gradientFrom: '#065F46',
+                                              gradientTo: '#16A34A',
+                                              gradientAngle: 135,
+                                            }
+                                          : {}),
+                                      },
+                                      'bgType'
+                                    )
+                                  }
+                                  className="py-1 rounded text-[11px] font-semibold cursor-pointer"
+                                  style={
+                                    active
+                                      ? {
+                                          backgroundColor:
+                                            'var(--studio-accent-soft)',
+                                          color: 'var(--studio-accent-text)',
+                                        }
+                                      : { color: 'var(--studio-text-secondary)' }
+                                  }
+                                >
+                                  {opt.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+
+                          {nodeStyle.backgroundType === 'solid' && (
+                            <div className="flex items-center gap-1.5">
+                              <input
+                                type="color"
+                                value={
+                                  /^#[0-9a-fA-F]{6}$/.test(
+                                    nodeStyle.backgroundColor || ''
+                                  )
+                                    ? nodeStyle.backgroundColor
+                                    : '#111827'
+                                }
+                                onChange={(e) =>
+                                  patchNodeVisualStyle(
+                                    { backgroundColor: e.target.value },
+                                    'bgColor'
+                                  )
+                                }
+                                className="w-7 h-7 rounded border p-0.5 cursor-pointer shrink-0"
+                                style={{ borderColor: 'var(--studio-border)' }}
+                              />
+                              <input
+                                type="text"
+                                value={nodeStyle.backgroundColor ?? ''}
+                                placeholder="#111827"
+                                onChange={(e) =>
+                                  patchNodeVisualStyle(
+                                    { backgroundColor: e.target.value },
+                                    'bgColor'
+                                  )
+                                }
+                                className="flex-1 min-w-0 px-2 py-1 rounded border text-xs font-mono"
+                                style={{
+                                  backgroundColor: 'var(--studio-surface)',
+                                  borderColor: 'var(--studio-border)',
+                                }}
+                              />
+                            </div>
+                          )}
+
+                          {nodeStyle.backgroundType === 'gradient' && (
+                            <div className="grid grid-cols-2 gap-1.5">
+                              <input
+                                type="text"
+                                value={nodeStyle.gradientFrom ?? '#065F46'}
+                                onChange={(e) =>
+                                  patchNodeVisualStyle(
+                                    { gradientFrom: e.target.value },
+                                    'gradFrom'
+                                  )
+                                }
+                                className="px-2 py-1 rounded border text-[11px] font-mono"
+                                style={{
+                                  backgroundColor: 'var(--studio-surface)',
+                                  borderColor: 'var(--studio-border)',
+                                }}
+                                title="Cor inicial"
+                              />
+                              <input
+                                type="text"
+                                value={nodeStyle.gradientTo ?? '#16A34A'}
+                                onChange={(e) =>
+                                  patchNodeVisualStyle(
+                                    { gradientTo: e.target.value },
+                                    'gradTo'
+                                  )
+                                }
+                                className="px-2 py-1 rounded border text-[11px] font-mono"
+                                style={{
+                                  backgroundColor: 'var(--studio-surface)',
+                                  borderColor: 'var(--studio-border)',
+                                }}
+                                title="Cor final"
+                              />
+                            </div>
+                          )}
+
+                          <div className="grid grid-cols-2 gap-2">
+                            <div className="flex flex-col gap-0.5">
+                              <label
+                                className="text-[10px]"
+                                style={{ color: 'var(--studio-text-muted)' }}
+                              >
+                                Cor do Texto
+                              </label>
+                              <input
+                                type="text"
+                                placeholder="Herdar"
+                                value={nodeStyle.textColor ?? ''}
+                                onChange={(e) =>
+                                  patchNodeVisualStyle(
+                                    { textColor: e.target.value.trim() || undefined },
+                                    'textColor'
+                                  )
+                                }
+                                className="px-2 py-1 rounded border text-[11px] font-mono"
+                                style={{
+                                  backgroundColor: 'var(--studio-surface)',
+                                  borderColor: 'var(--studio-border)',
+                                }}
+                              />
+                            </div>
+                            <div className="flex flex-col gap-0.5">
+                              <label
+                                className="text-[10px]"
+                                style={{ color: 'var(--studio-text-muted)' }}
+                              >
+                                Arredondamento
+                              </label>
+                              <input
+                                type="text"
+                                placeholder="Ex: 12px"
+                                value={nodeStyle.borderRadius ?? ''}
+                                onChange={(e) =>
+                                  patchNodeVisualStyle(
+                                    {
+                                      borderRadius:
+                                        e.target.value.trim() || undefined,
+                                    },
+                                    'radius'
+                                  )
+                                }
+                                className="px-2 py-1 rounded border text-[11px] font-mono"
+                                style={{
+                                  backgroundColor: 'var(--studio-surface)',
+                                  borderColor: 'var(--studio-border)',
+                                }}
+                              />
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Node Padding & Margin (4 sides) */}
+                        <div
+                          className="p-3 rounded-xl border flex flex-col gap-2"
+                          style={{
+                            backgroundColor: 'var(--studio-surface-subtle)',
+                            borderColor: 'var(--studio-border)',
+                          }}
+                        >
+                          <span
+                            className="text-[11px] font-semibold uppercase tracking-wider"
+                            style={{ color: 'var(--studio-accent-text)' }}
+                          >
+                            Espaçamento do Nó (px)
+                          </span>
+                          <div className="grid grid-cols-4 gap-1">
+                            {(
+                              [
+                                { key: 'paddingTop', label: 'Pad T' },
+                                { key: 'paddingRight', label: 'Pad R' },
+                                { key: 'paddingBottom', label: 'Pad B' },
+                                { key: 'paddingLeft', label: 'Pad L' },
+                              ] as const
+                            ).map((p) => (
+                              <div key={p.key} className="flex flex-col gap-0.5">
+                                <span
+                                  className="text-[9px] text-center"
+                                  style={{ color: 'var(--studio-text-muted)' }}
+                                >
+                                  {p.label}
+                                </span>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  placeholder="0"
+                                  value={nodeStyle[p.key] ?? ''}
+                                  onChange={(e) =>
+                                    patchNodeVisualStyle(
+                                      {
+                                        [p.key]:
+                                          e.target.value === ''
+                                            ? undefined
+                                            : Math.max(0, Number(e.target.value)),
+                                      },
+                                      p.key
+                                    )
+                                  }
+                                  className="px-1 py-1 rounded border text-[10px] text-center"
+                                  style={{
+                                    backgroundColor: 'var(--studio-surface)',
+                                    borderColor: 'var(--studio-border)',
+                                  }}
+                                />
+                              </div>
+                            ))}
+                          </div>
+                          <div className="grid grid-cols-4 gap-1">
+                            {(
+                              [
+                                { key: 'marginTop', label: 'Mar T' },
+                                { key: 'marginRight', label: 'Mar R' },
+                                { key: 'marginBottom', label: 'Mar B' },
+                                { key: 'marginLeft', label: 'Mar L' },
+                              ] as const
+                            ).map((m) => (
+                              <div key={m.key} className="flex flex-col gap-0.5">
+                                <span
+                                  className="text-[9px] text-center"
+                                  style={{ color: 'var(--studio-text-muted)' }}
+                                >
+                                  {m.label}
+                                </span>
+                                <input
+                                  type="number"
+                                  placeholder="0"
+                                  value={nodeStyle[m.key] ?? ''}
+                                  onChange={(e) =>
+                                    patchNodeVisualStyle(
+                                      {
+                                        [m.key]:
+                                          e.target.value === ''
+                                            ? undefined
+                                            : Number(e.target.value),
+                                      },
+                                      m.key
+                                    )
+                                  }
+                                  className="px-1 py-1 rounded border text-[10px] text-center"
+                                  style={{
+                                    backgroundColor: 'var(--studio-surface)',
+                                    borderColor: 'var(--studio-border)',
+                                  }}
+                                />
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+
+                        <BorderControl
+                          border={nodeStyle.border}
+                          onChange={(nextBorder) =>
+                            patchNodeVisualStyle({ border: nextBorder }, 'border')
+                          }
+                        />
+
+                        <EffectsControl
+                          effects={nodeStyle.effects}
+                          onChange={(nextEffects) =>
+                            patchNodeVisualStyle(
+                              { effects: nextEffects },
+                              'effects'
+                            )
+                          }
+                        />
+
+                        {!isRootNode && (
+                          <PositionControl
+                            positionStyle={{
+                              position: targetNode.position ?? 'relative',
+                              top:
+                                targetNode.inset?.top != null
+                                  ? `${targetNode.inset.top}px`
+                                  : undefined,
+                              right:
+                                targetNode.inset?.right != null
+                                  ? `${targetNode.inset.right}px`
+                                  : undefined,
+                              bottom:
+                                targetNode.inset?.bottom != null
+                                  ? `${targetNode.inset.bottom}px`
+                                  : undefined,
+                              left:
+                                targetNode.inset?.left != null
+                                  ? `${targetNode.inset.left}px`
+                                  : undefined,
+                              zIndex: targetNode.zIndex,
+                            }}
+                            parentNeedsRelative={parentNeedsRelative}
+                            onMakeParentRelative={
+                              parentFrame
+                                ? () => {
+                                    const nextRoot = updateCanvasNodeInTree(
+                                      canvasRoot,
+                                      parentFrame.id,
+                                      (curr) =>
+                                        curr.kind === 'frame'
+                                          ? { ...curr, position: 'relative' }
+                                          : curr
+                                    );
+                                    const nextCfg = commitLayoutCanvasRoot(
+                                      layoutCfg,
+                                      nextRoot
+                                    );
+                                    ctx.updateBlockProps(selectedBlock.id, {
+                                      ...props,
+                                      ...nextCfg,
+                                    });
+                                  }
+                                : undefined
+                            }
+                            onChange={(nextPos) => {
+                              const parseNum = (s?: string) => {
+                                if (!s) return undefined;
+                                const cleaned = Number.parseFloat(s);
+                                return Number.isNaN(cleaned) ? undefined : cleaned;
+                              };
+                              commitNodeUpdate(
+                                (curr) => ({
+                                  ...curr,
+                                  position: (nextPos?.position ?? 'relative') as CanvasNode['position'],
+                                  inset: nextPos
+                                    ? {
+                                        top: parseNum(nextPos.top),
+                                        right: parseNum(nextPos.right),
+                                        bottom: parseNum(nextPos.bottom),
+                                        left: parseNum(nextPos.left),
+                                      }
+                                    : undefined,
+                                  zIndex: nextPos?.zIndex,
+                                }),
+                                `node:${selectedBlock.id}:${targetNode.id}:pos`
+                              );
+                            }}
+                          />
+                        )}
+                      </>
+                    )}
+                  </div>
+                );
+              })()
+            ) : (
+              <>
+            {/* Interactive States Selector for Section */}
+            {ctx && (
+              <InteractiveStateControl
+                activeState={activeVisualState}
+                onChangeActiveState={setActiveVisualState}
+                states={wrapperStyle.interactiveStates}
+                onChangeStates={(nextStates) =>
+                  handleWrapperStylePatch(
+                    { interactiveStates: nextStates },
+                    'interactiveStates'
+                  )
+                }
+                simulatedState={ctx.canvasSimulateState}
+                onToggleSimulate={(enabled) =>
+                  ctx.setCanvasSimulateState(
+                    enabled && activeVisualState !== 'default'
+                      ? activeVisualState
+                      : 'none'
+                  )
+                }
+              />
+            )}
+
+            {/* Default State Section Style Controls */}
+            {activeVisualState === 'default' && (
+              <>
             {/* 0. Responsive Breakpoint Switcher & Overrides */}
             {ctx && (
               <div
@@ -1539,6 +2091,40 @@ export const BuilderSidebar = ({
               </div>
             )}
 
+            {/* 4.5 Borders, Effects & Position Controls for Section */}
+            {ctx && (
+              <div className="flex flex-col gap-3">
+                <BorderControl
+                  border={wrapperStyle.border}
+                  onChange={(nextBorder) =>
+                    handleWrapperStylePatch({ border: nextBorder }, 'border')
+                  }
+                />
+                <EffectsControl
+                  effects={wrapperStyle.effects}
+                  onChange={(nextEffects) =>
+                    handleWrapperStylePatch({ effects: nextEffects }, 'effects')
+                  }
+                />
+                <PositionControl
+                  positionStyle={wrapperStyle.position}
+                  onChange={(nextPos) =>
+                    handleWrapperStylePatch(
+                      {
+                        position: nextPos
+                          ? {
+                              ...nextPos,
+                              position: (nextPos.position ?? 'static') as PositionMode,
+                            }
+                          : undefined,
+                      },
+                      'position'
+                    )
+                  }
+                />
+              </div>
+            )}
+
             {/* 5. Section Entrance Animation */}
             {ctx && (
               <div
@@ -1664,6 +2250,10 @@ export const BuilderSidebar = ({
                   </div>
                 )}
               </div>
+            )}
+              </>
+            )}
+              </>
             )}
           </>
         )}

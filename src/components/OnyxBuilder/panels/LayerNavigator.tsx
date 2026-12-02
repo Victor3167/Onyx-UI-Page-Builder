@@ -3,8 +3,10 @@ import {
   ArrowDown,
   ArrowUp,
   Box,
+  BoxSelect,
   ChevronDown,
   ChevronRight,
+  Copy,
   Eye,
   EyeOff,
   FileText,
@@ -13,10 +15,27 @@ import {
   Layers,
   Link2,
   Trash2,
+  Type as TypeIcon,
 } from 'lucide-react';
 import { useBuilder } from '../store/BuilderContext';
 import { getBlockSchema } from '../registry/blockRegistry';
 import type { BuilderBlock } from '../store/types';
+import {
+  commitLayoutCanvasRoot,
+  normalizeLayoutContainerProps,
+} from '../layout/layoutTypes';
+import {
+  buildCanvasRootFromColumns,
+  type CanvasFrameNode,
+  type CanvasNode,
+} from '../layout/canvas/canvasTypes';
+import {
+  duplicateCanvasNodeInTree,
+  getCanvasNodeDisplayLabel,
+  moveCanvasNodeInTree,
+  removeCanvasNodeFromTree,
+  wrapCanvasNodeInFrame,
+} from '../layout/canvas/nodeTreeUtils';
 
 function extractItemLabel(item: unknown, labelKey: string | undefined, index: number): string {
   if (typeof item === 'string') return item || `Item ${index + 1}`;
@@ -35,7 +54,10 @@ export const LayerNavigator = () => {
   const {
     blocks,
     activeBlockId,
+    activeLayoutNodeId,
     setActiveBlockId,
+    setActiveLayoutNode,
+    updateBlockProps,
     reorderBlocks,
     moveBlockUp,
     moveBlockDown,
@@ -46,6 +68,7 @@ export const LayerNavigator = () => {
 
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({});
   const [expandedContainers, setExpandedContainers] = useState<Record<string, boolean>>({});
+  const [expandedFrames, setExpandedFrames] = useState<Record<string, boolean>>({});
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
 
@@ -55,6 +78,10 @@ export const LayerNavigator = () => {
 
   const toggleContainer = (id: string) => {
     setExpandedContainers((prev) => ({ ...prev, [id]: !(prev[id] ?? true) }));
+  };
+
+  const toggleFrame = (frameKey: string) => {
+    setExpandedFrames((prev) => ({ ...prev, [frameKey]: !(prev[frameKey] ?? true) }));
   };
 
   const handleSelectSection = (block: BuilderBlock) => {
@@ -307,7 +334,192 @@ export const LayerNavigator = () => {
                   className="ml-4 pl-2.5 mt-1 mb-1 border-l flex flex-col gap-1"
                   style={{ borderColor: 'var(--studio-border)' }}
                 >
-                  {childrenConfig ? (
+                  {block.type === 'LayoutContainer' ? (
+                    (() => {
+                      const layoutCfg = normalizeLayoutContainerProps(block.props);
+                      const rootFrame: CanvasFrameNode =
+                        layoutCfg.canvasRoot ?? buildCanvasRootFromColumns(layoutCfg);
+
+                      const commitNextRoot = (nextRoot: CanvasFrameNode) => {
+                        const nextConfig = commitLayoutCanvasRoot(
+                          layoutCfg,
+                          nextRoot
+                        );
+                        updateBlockProps(block.id, {
+                          ...block.props,
+                          ...nextConfig,
+                        });
+                      };
+
+                      const renderCanvasTreeNode = (
+                        node: CanvasNode,
+                        depth: number
+                      ): React.ReactNode => {
+                        const isNodeSelected =
+                          activeBlockId === block.id &&
+                          activeLayoutNodeId === node.id;
+                        const isRootNode =
+                          node.kind === 'frame' && node.id === rootFrame.id;
+                        const frameKey = `${block.id}:${node.id}`;
+                        const isFrameOpen = expandedFrames[frameKey] ?? true;
+
+                        return (
+                          <div key={node.id} className="flex flex-col gap-0.5">
+                            <div
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setActiveLayoutNode(block.id, node.id);
+                              }}
+                              className="group/node flex items-center justify-between gap-1 px-1.5 py-1 rounded text-[11px] cursor-pointer transition-colors"
+                              style={{
+                                paddingLeft: `${6 + depth * 12}px`,
+                                backgroundColor: isNodeSelected
+                                  ? 'var(--studio-accent-soft)'
+                                  : 'transparent',
+                                color: isNodeSelected
+                                  ? 'var(--studio-accent-text)'
+                                  : 'var(--studio-text-secondary)',
+                              }}
+                            >
+                              <div className="flex items-center gap-1 min-w-0 flex-1">
+                                {node.kind === 'frame' ? (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      toggleFrame(frameKey);
+                                    }}
+                                    className="p-0.5 rounded hover:bg-black/5 shrink-0 cursor-pointer"
+                                  >
+                                    {isFrameOpen ? (
+                                      <ChevronDown className="w-3 h-3" />
+                                    ) : (
+                                      <ChevronRight className="w-3 h-3" />
+                                    )}
+                                  </button>
+                                ) : (
+                                  <span className="w-4 shrink-0" />
+                                )}
+                                {node.kind === 'frame' ? (
+                                  <FolderOpen className="w-3 h-3 shrink-0 opacity-80" />
+                                ) : (
+                                  <TypeIcon className="w-3 h-3 shrink-0 opacity-75" />
+                                )}
+                                <span className="truncate font-medium">
+                                  {getCanvasNodeDisplayLabel(node)}
+                                </span>
+                              </div>
+
+                              {!isRootNode && (
+                                <div className="flex items-center gap-0.5 opacity-0 group-hover/node:opacity-100 transition-opacity shrink-0">
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      commitNextRoot(
+                                        moveCanvasNodeInTree(
+                                          rootFrame,
+                                          node.id,
+                                          'up'
+                                        )
+                                      );
+                                    }}
+                                    className="p-0.5 rounded hover:bg-black/10 cursor-pointer"
+                                    title="Mover para cima"
+                                  >
+                                    <ArrowUp className="w-2.5 h-2.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      commitNextRoot(
+                                        moveCanvasNodeInTree(
+                                          rootFrame,
+                                          node.id,
+                                          'down'
+                                        )
+                                      );
+                                    }}
+                                    className="p-0.5 rounded hover:bg-black/10 cursor-pointer"
+                                    title="Mover para baixo"
+                                  >
+                                    <ArrowDown className="w-2.5 h-2.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      const wrapped = wrapCanvasNodeInFrame(
+                                        rootFrame,
+                                        node.id
+                                      );
+                                      commitNextRoot(wrapped.root);
+                                      if (wrapped.wrapperFrameId) {
+                                        setActiveLayoutNode(
+                                          block.id,
+                                          wrapped.wrapperFrameId
+                                        );
+                                      }
+                                    }}
+                                    className="p-0.5 rounded hover:bg-black/10 cursor-pointer"
+                                    title="Envolver em Frame"
+                                  >
+                                    <BoxSelect className="w-2.5 h-2.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      const dup = duplicateCanvasNodeInTree(
+                                        rootFrame,
+                                        node.id
+                                      );
+                                      commitNextRoot(dup.root);
+                                      if (dup.newNodeId) {
+                                        setActiveLayoutNode(block.id, dup.newNodeId);
+                                      }
+                                    }}
+                                    className="p-0.5 rounded hover:bg-black/10 cursor-pointer"
+                                    title="Duplicar"
+                                  >
+                                    <Copy className="w-2.5 h-2.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      commitNextRoot(
+                                        removeCanvasNodeFromTree(
+                                          rootFrame,
+                                          node.id
+                                        )
+                                      );
+                                      if (activeLayoutNodeId === node.id) {
+                                        setActiveLayoutNode(block.id, null);
+                                      }
+                                    }}
+                                    className="p-0.5 rounded hover:bg-red-500/10 text-red-500 cursor-pointer"
+                                    title="Excluir"
+                                  >
+                                    <Trash2 className="w-2.5 h-2.5" />
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+
+                            {node.kind === 'frame' &&
+                              isFrameOpen &&
+                              node.children.map((child) =>
+                                renderCanvasTreeNode(child, depth + 1)
+                              )}
+                          </div>
+                        );
+                      };
+
+                      return renderCanvasTreeNode(rootFrame, 0);
+                    })()
+                  ) : childrenConfig ? (
                     <>
                       <button
                         type="button"

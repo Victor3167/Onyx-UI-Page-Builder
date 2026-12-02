@@ -2,12 +2,19 @@ import type React from 'react';
 import {
   resolveSectionBackgroundType,
   type BlockWrapperStyle,
+  type BorderStyle,
+  type BoxShadowConfig,
   type BuilderBlock,
+  type EffectsStyle,
+  type InteractiveStateStyle,
+  type InteractiveStatesConfig,
+  type PositionStyle,
   type ResponsiveBreakpoint,
   type ResponsiveStyleOverride,
   type SectionBackgroundWidth,
   type SectionTextAlign,
   type SiteThemeTokens,
+  type TransformStyle,
   type ViewportMode,
 } from '../store/types';
 
@@ -347,6 +354,228 @@ export function buildItemImageRadiusCss(block: BuilderBlock): string {
   return rules.join('\n');
 }
 
+export function resolveBoxShadowCss(shadow?: BoxShadowConfig): string | undefined {
+  if (!shadow || shadow.preset === 'none') return undefined;
+  switch (shadow.preset) {
+    case 'subtle':
+      return '0 2px 8px rgba(0, 0, 0, 0.08)';
+    case 'medium':
+      return '0 10px 25px -5px rgba(0, 0, 0, 0.18), 0 8px 10px -6px rgba(0, 0, 0, 0.1)';
+    case 'elevated':
+      return '0 20px 45px -12px rgba(0, 0, 0, 0.35)';
+    case 'glow':
+      return '0 0 28px color-mix(in srgb, var(--site-primary, #16A34A) 45%, transparent)';
+    case 'custom': {
+      const x = typeof shadow.x === 'number' ? shadow.x : 0;
+      const y = typeof shadow.y === 'number' ? shadow.y : 10;
+      const blur = typeof shadow.blur === 'number' ? shadow.blur : 24;
+      const spread = typeof shadow.spread === 'number' ? shadow.spread : 0;
+      const color = sanitizeCssValue(shadow.color) || 'rgba(0, 0, 0, 0.22)';
+      return `${shadow.inset ? 'inset ' : ''}${x}px ${y}px ${blur}px ${spread}px ${color}`;
+    }
+    default:
+      return undefined;
+  }
+}
+
+export function buildBorderCssProps(
+  border?: BorderStyle
+): Record<string, string | number | undefined> {
+  if (!border) return {};
+  const out: Record<string, string | number | undefined> = {};
+
+  const hasWidth =
+    typeof border.top === 'number' ||
+    typeof border.right === 'number' ||
+    typeof border.bottom === 'number' ||
+    typeof border.left === 'number';
+
+  if (border.style && border.style !== 'none' && hasWidth) {
+    out.borderStyle = border.style;
+    out.borderColor =
+      sanitizeCssValue(border.color) || 'rgba(148, 163, 184, 0.35)';
+    out.borderTopWidth = `${typeof border.top === 'number' ? border.top : 0}px`;
+    out.borderRightWidth = `${typeof border.right === 'number' ? border.right : 0}px`;
+    out.borderBottomWidth = `${typeof border.bottom === 'number' ? border.bottom : 0}px`;
+    out.borderLeftWidth = `${typeof border.left === 'number' ? border.left : 0}px`;
+  } else if (border.style === 'none') {
+    out.borderStyle = 'none';
+    out.borderWidth = 0;
+  }
+
+  if (typeof border.radiusTopLeft === 'number') {
+    out.borderTopLeftRadius = `${border.radiusTopLeft}px`;
+  }
+  if (typeof border.radiusTopRight === 'number') {
+    out.borderTopRightRadius = `${border.radiusTopRight}px`;
+  }
+  if (typeof border.radiusBottomRight === 'number') {
+    out.borderBottomRightRadius = `${border.radiusBottomRight}px`;
+  }
+  if (typeof border.radiusBottomLeft === 'number') {
+    out.borderBottomLeftRadius = `${border.radiusBottomLeft}px`;
+  }
+
+  return out;
+}
+
+export function buildEffectsCssProps(
+  effects?: EffectsStyle
+): Record<string, string | number | undefined> {
+  if (!effects) return {};
+  const out: Record<string, string | number | undefined> = {};
+
+  if (typeof effects.opacity === 'number' && !Number.isNaN(effects.opacity)) {
+    const clamped = Math.max(0, Math.min(100, effects.opacity));
+    out.opacity = Number((clamped / 100).toFixed(2));
+  }
+
+  const shadowCss = resolveBoxShadowCss(effects.shadow);
+  if (shadowCss) {
+    out.boxShadow = shadowCss;
+  }
+
+  if (typeof effects.backdropBlur === 'number' && effects.backdropBlur > 0) {
+    const blurVal = `blur(${Math.min(40, Math.max(0, effects.backdropBlur))}px)`;
+    out.backdropFilter = blurVal;
+    out.WebkitBackdropFilter = blurVal;
+  }
+
+  if (effects.overflow) {
+    out.overflow = effects.overflow;
+  }
+
+  const cursor = sanitizeCssValue(effects.cursor);
+  if (cursor) {
+    out.cursor = cursor;
+  }
+
+  return out;
+}
+
+export function buildPositionCssProps(
+  position?: PositionStyle
+): Record<string, string | number | undefined> {
+  if (!position || !position.position) return {};
+  const out: Record<string, string | number | undefined> = {
+    position: position.position,
+  };
+  if (position.position !== 'static') {
+    const top = sanitizeCssValue(position.top);
+    const right = sanitizeCssValue(position.right);
+    const bottom = sanitizeCssValue(position.bottom);
+    const left = sanitizeCssValue(position.left);
+    if (top) out.top = /^\d+(\.\d+)?$/.test(top) ? `${top}px` : top;
+    if (right) out.right = /^\d+(\.\d+)?$/.test(right) ? `${right}px` : right;
+    if (bottom) out.bottom = /^\d+(\.\d+)?$/.test(bottom) ? `${bottom}px` : bottom;
+    if (left) out.left = /^\d+(\.\d+)?$/.test(left) ? `${left}px` : left;
+    if (typeof position.zIndex === 'number' && !Number.isNaN(position.zIndex)) {
+      out.zIndex = Math.round(position.zIndex);
+    }
+  }
+  return out;
+}
+
+export function buildTransformCssValue(
+  transform?: TransformStyle
+): string | undefined {
+  if (!transform) return undefined;
+  const parts: string[] = [];
+  if (typeof transform.translateX === 'number' && transform.translateX !== 0) {
+    parts.push(`translateX(${transform.translateX}px)`);
+  }
+  if (typeof transform.translateY === 'number' && transform.translateY !== 0) {
+    parts.push(`translateY(${transform.translateY}px)`);
+  }
+  if (typeof transform.scale === 'number' && transform.scale !== 1) {
+    parts.push(`scale(${transform.scale})`);
+  }
+  if (typeof transform.rotate === 'number' && transform.rotate !== 0) {
+    parts.push(`rotate(${transform.rotate}deg)`);
+  }
+  return parts.length > 0 ? parts.join(' ') : undefined;
+}
+
+function stateStyleToDeclarations(state?: InteractiveStateStyle): string[] {
+  if (!state) return [];
+  const decls: string[] = [];
+  const bg = sanitizeCssValue(state.backgroundColor);
+  const text = sanitizeCssValue(state.textColor);
+  const borderColor = sanitizeCssValue(state.borderColor);
+  const boxShadow = sanitizeCssValue(state.boxShadow);
+
+  if (bg) decls.push(`background-color: ${bg} !important;`);
+  if (text) decls.push(`color: ${text} !important;`);
+  if (borderColor) decls.push(`border-color: ${borderColor} !important;`);
+  if (boxShadow) decls.push(`box-shadow: ${boxShadow} !important;`);
+  if (typeof state.opacity === 'number' && !Number.isNaN(state.opacity)) {
+    const clamped = Math.max(0, Math.min(100, state.opacity));
+    decls.push(`opacity: ${(clamped / 100).toFixed(2)} !important;`);
+  }
+
+  const transforms: string[] = [];
+  if (typeof state.translateY === 'number' && state.translateY !== 0) {
+    transforms.push(`translateY(${state.translateY}px)`);
+  }
+  if (typeof state.scale === 'number' && state.scale !== 1) {
+    transforms.push(`scale(${state.scale})`);
+  }
+  if (typeof state.rotate === 'number' && state.rotate !== 0) {
+    transforms.push(`rotate(${state.rotate}deg)`);
+  }
+  if (transforms.length > 0) {
+    decls.push(`transform: ${transforms.join(' ')} !important;`);
+  }
+
+  return decls;
+}
+
+export function buildInteractiveStateCss(
+  selector: string,
+  states?: InteractiveStatesConfig
+): string {
+  if (!selector || !states) return '';
+  const hoverDecls = stateStyleToDeclarations(states.hover);
+  const activeDecls = stateStyleToDeclarations(states.active);
+  const focusDecls = stateStyleToDeclarations(states.focus);
+
+  if (
+    hoverDecls.length === 0 &&
+    activeDecls.length === 0 &&
+    focusDecls.length === 0
+  ) {
+    return '';
+  }
+
+  const duration =
+    typeof states.transitionDurationMs === 'number' && states.transitionDurationMs >= 0
+      ? Math.round(states.transitionDurationMs)
+      : 200;
+  const easing = sanitizeCssValue(states.transitionEasing) || 'ease';
+
+  const rules: string[] = [
+    `${selector} { transition-property: background-color, color, border-color, box-shadow, opacity, transform; transition-duration: ${duration}ms; transition-timing-function: ${easing}; }`,
+  ];
+
+  if (hoverDecls.length > 0) {
+    rules.push(
+      `${selector}:hover, ${selector}[data-simulate-state="hover"] { ${hoverDecls.join(' ')} }`
+    );
+  }
+  if (activeDecls.length > 0) {
+    rules.push(
+      `${selector}:active, ${selector}[data-simulate-state="active"] { ${activeDecls.join(' ')} }`
+    );
+  }
+  if (focusDecls.length > 0) {
+    rules.push(
+      `${selector}:focus-visible, ${selector}:focus, ${selector}[data-simulate-state="focus"] { ${focusDecls.join(' ')} }`
+    );
+  }
+
+  return rules.join('\n');
+}
+
 export interface SectionStyleDescriptor {
   hasCustomBg: boolean;
   backgroundType: 'inherit' | 'solid' | 'gradient';
@@ -361,6 +590,7 @@ export interface SectionStyleDescriptor {
   responsiveVisibilityClass: string;
   activeBreakpointColumnsCss: string;
   responsiveMediaCss: string;
+  interactiveStateCss: string;
   sectionDataAttrs: Record<string, string | undefined>;
   outerStyle: Record<string, string | number | undefined>;
   innerContainerClass: string;
@@ -577,6 +807,15 @@ export function buildSectionStyleDescriptor(
     sectionDataAttrs['data-b-btnpy'] = '1';
   }
 
+  Object.assign(outerStyle, buildBorderCssProps(ws?.border));
+  Object.assign(outerStyle, buildEffectsCssProps(ws?.effects));
+  Object.assign(outerStyle, buildPositionCssProps(ws?.position));
+
+  const transformCss = buildTransformCssValue(ws?.transform);
+  if (transformCss) {
+    outerStyle.transform = transformCss;
+  }
+
   // Heading Typography tokens
   const hTypo = ws?.headingTypography;
   if (hTypo) {
@@ -673,6 +912,13 @@ export function buildSectionStyleDescriptor(
         }`.trim()
       : innerMax;
 
+  const interactiveStateCss = safeBlockId
+    ? buildInteractiveStateCss(
+        `.onyx-block-scope[data-block-id="${safeBlockId}"]`,
+        ws?.interactiveStates
+      )
+    : '';
+
   return {
     hasCustomBg,
     backgroundType,
@@ -687,6 +933,7 @@ export function buildSectionStyleDescriptor(
     responsiveVisibilityClass: buildResponsiveVisibilityClasses(ws),
     activeBreakpointColumnsCss,
     responsiveMediaCss: buildResponsiveMediaQueryCss(block),
+    interactiveStateCss,
     sectionDataAttrs,
     outerStyle,
     innerContainerClass,

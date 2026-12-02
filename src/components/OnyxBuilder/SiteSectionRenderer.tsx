@@ -45,6 +45,7 @@ import {
 } from './plugins/pluginRegistry';
 import type { SearchableCatalogItem } from './header/headerTypes';
 import type { StorefrontProductInput } from './storefront/StorefrontContext';
+import type { CanvasSimulateState } from './layout/canvas/canvasTypes';
 
 function stripItemStyleKeys<T>(items: T[]): T[] {
   return items.map((item) => {
@@ -89,6 +90,13 @@ export interface RenderBlockContext {
   activeBreakpoint?: ResponsiveBreakpoint;
   onAddToCart?: (product: StorefrontProductInput) => void;
   onSubmitLead?: (payload: FormBuilderSubmitPayload) => void | Promise<void>;
+  activeLayoutNodeId?: string | null;
+  canvasSimulateState?: CanvasSimulateState;
+  onSelectLayoutNode?: (blockId: string, nodeId: string) => void;
+  onLayoutBlockPropsChange?: (
+    blockId: string,
+    nextProps: Record<string, unknown>
+  ) => void;
 }
 
 export function pickWeightedVariant(
@@ -758,6 +766,7 @@ export function renderOnyxBlockComponent(
       return (
         <LayoutContainerBlock
           rawProps={props}
+          blockId={block.id}
           isPreviewMode={Boolean(cmsCtx?.isPreviewMode)}
           onNavigatePreview={
             cmsCtx?.isPreviewMode
@@ -765,6 +774,14 @@ export function renderOnyxBlockComponent(
               : undefined
           }
           activeBreakpoint={cmsCtx?.activeBreakpoint}
+          activeLayoutNodeId={cmsCtx?.activeLayoutNodeId}
+          canvasSimulateState={cmsCtx?.canvasSimulateState}
+          onSelectLayoutNode={cmsCtx?.onSelectLayoutNode}
+          onLayoutPropsChange={
+            cmsCtx?.onLayoutBlockPropsChange
+              ? (next) => cmsCtx.onLayoutBlockPropsChange!(block.id, next)
+              : undefined
+          }
         />
       );
 
