@@ -53,12 +53,18 @@ import {
   useOptionalStorefront,
 } from './storefront/StorefrontContext';
 import { NodeSelectionOverlay } from './layout/canvas/NodeSelectionOverlay';
+import type {
+  FreeAtomicPresetType,
+  FreeCanvasPresetId,
+} from './layout/canvas/freeElementPresets';
 
 interface DropZoneProps {
   index: number;
   position: 'top' | 'bottom';
   onDropBlock: (type: BuilderBlockType, index: number) => void;
   onDropSymbol: (symbolId: string, index: number) => void;
+  onDropFreePreset?: (presetId: FreeCanvasPresetId, index: number) => void;
+  onDropFreeAtomic?: (atomicType: FreeAtomicPresetType, index: number) => void;
 }
 
 const BlockDropZone = ({
@@ -66,6 +72,8 @@ const BlockDropZone = ({
   position,
   onDropBlock,
   onDropSymbol,
+  onDropFreePreset,
+  onDropFreeAtomic,
 }: DropZoneProps) => {
   const [isOver, setIsOver] = useState(false);
 
@@ -88,6 +96,16 @@ const BlockDropZone = ({
         e.preventDefault();
         e.stopPropagation();
         setIsOver(false);
+        const freePresetId = e.dataTransfer.getData('application/x-onyx-free-preset');
+        if (freePresetId && onDropFreePreset) {
+          onDropFreePreset(freePresetId as FreeCanvasPresetId, index);
+          return;
+        }
+        const freeAtomicType = e.dataTransfer.getData('application/x-onyx-free-atomic');
+        if (freeAtomicType && onDropFreeAtomic) {
+          onDropFreeAtomic(freeAtomicType as FreeAtomicPresetType, index);
+          return;
+        }
         const symbolId = e.dataTransfer.getData('application/x-onyx-symbol');
         if (symbolId) {
           onDropSymbol(symbolId, index);
@@ -132,6 +150,8 @@ interface ReorderableBlockProps {
   onShowOnBreakpoint?: (id: string, wrapperStyle: BlockWrapperStyle | undefined) => void;
   onAddBlockType: (type: BuilderBlockType, index?: number) => void;
   onInsertSymbol?: (symbolId: string, index?: number) => void;
+  onInsertFreePreset?: (presetId: FreeCanvasPresetId, index?: number) => void;
+  onInsertFreeAtomic?: (atomicType: FreeAtomicPresetType, index?: number) => void;
   onSaveAsSymbol?: (id: string, name: string) => void;
   onDetachSymbol?: (id: string) => void;
   onEnableVariants?: (id: string) => void;
@@ -162,6 +182,8 @@ const ReorderableBlock = ({
   onShowOnBreakpoint,
   onAddBlockType,
   onInsertSymbol,
+  onInsertFreePreset,
+  onInsertFreeAtomic,
   onSaveAsSymbol,
   onDetachSymbol,
   onEnableVariants,
@@ -217,6 +239,8 @@ const ReorderableBlock = ({
         position="top"
         onDropBlock={onAddBlockType}
         onDropSymbol={(symId, idx) => onInsertSymbol?.(symId, idx)}
+        onDropFreePreset={onInsertFreePreset}
+        onDropFreeAtomic={onInsertFreeAtomic}
       />
 
       {block.hidden ? (
@@ -375,6 +399,8 @@ const ReorderableBlock = ({
         position="bottom"
         onDropBlock={onAddBlockType}
         onDropSymbol={(symId, idx) => onInsertSymbol?.(symId, idx)}
+        onDropFreePreset={onInsertFreePreset}
+        onDropFreeAtomic={onInsertFreeAtomic}
       />
     </Reorder.Item>
   );
@@ -718,6 +744,20 @@ export const BuilderCanvas = ({
     if (isPreviewMode) return;
     e.preventDefault();
     setIsDragOver(false);
+    const freePresetId = e.dataTransfer.getData('application/x-onyx-free-preset');
+    if (freePresetId && ctx) {
+      ctx.insertFreePreset(
+        freePresetId as 'section-frame' | 'flex-row-2' | 'grid-3-cards' | 'hero-free'
+      );
+      return;
+    }
+    const freeAtomicType = e.dataTransfer.getData('application/x-onyx-free-atomic');
+    if (freeAtomicType && ctx) {
+      ctx.insertFreeAtomicElement(
+        freeAtomicType as 'heading' | 'paragraph' | 'button' | 'image'
+      );
+      return;
+    }
     const symbolId = e.dataTransfer.getData('application/x-onyx-symbol');
     if (symbolId && ctx) {
       ctx.insertSymbol(symbolId);
@@ -1032,6 +1072,12 @@ export const BuilderCanvas = ({
                       onAddBlockType={handleAddBlockType}
                       onInsertSymbol={(symId, idx) =>
                         ctx?.insertSymbol(symId, idx)
+                      }
+                      onInsertFreePreset={(presetId, idx) =>
+                        ctx?.insertFreePreset(presetId, idx)
+                      }
+                      onInsertFreeAtomic={(atomicType, idx) =>
+                        ctx?.insertFreeAtomicElement(atomicType, idx)
                       }
                       onSaveAsSymbol={(id, name) =>
                         ctx?.saveAsSymbol(id, name)

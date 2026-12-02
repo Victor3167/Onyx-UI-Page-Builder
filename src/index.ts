@@ -68,6 +68,7 @@ export {
   type EditableBlockWrapperProps,
 } from './components/OnyxBuilder/EditableBlockWrapper';
 export { BuilderTopbar } from './components/OnyxBuilder/BuilderTopbar';
+export { StudioLeftRail } from './components/OnyxBuilder/StudioLeftRail';
 export { BuilderProvider, useBuilder } from './components/OnyxBuilder/store/BuilderContext';
 export {
   BLOCK_CATEGORIES,
@@ -466,3 +467,15 @@ export {
   sanitizeRichTextHtml,
   stripHtmlTags,
 } from './components/OnyxBuilder/cms/richTextUtils';
+export {
+  FREE_ATOMIC_PRESETS,
+  FREE_CANVAS_PRESETS,
+  buildFreeAtomicSection,
+  buildFreeCanvasPreset,
+  buildSeedBentoFramesBlock,
+  type BuiltFreeCanvasPreset,
+  type FreeAtomicPresetMeta,
+  type FreeAtomicPresetType,
+  type FreeCanvasPresetId,
+  type FreeCanvasPresetMeta,
+} from './components/OnyxBuilder/layout/canvas/freeElementPresets';

@@ -4,12 +4,15 @@ import {
   AlignLeft,
   AlignRight,
   ArrowLeft,
+  ChevronRight,
   FlaskConical,
   Globe,
   Laptop,
   LayoutTemplate,
   Link2,
+  Moon,
   Paintbrush,
+  Palette,
   Play,
   Plus,
   RotateCcw,
@@ -17,6 +20,7 @@ import {
   Sliders,
   Smartphone,
   Sparkles,
+  Sun,
   Tablet,
   Trash2,
   Type,
@@ -80,6 +84,7 @@ import {
   type NodeVisualStyle,
 } from './layout/canvas/canvasTypes';
 import {
+  findCanvasNodeAncestors,
   getCanvasNodeDisplayLabel,
   updateCanvasNodeInTree,
 } from './layout/canvas/nodeTreeUtils';
@@ -198,8 +203,8 @@ const INSPECTOR_TABS: readonly {
   label: string;
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
+  { id: 'style', label: 'Design', icon: Paintbrush },
   { id: 'content', label: 'Conteúdo', icon: Type },
-  { id: 'style', label: 'Estilo', icon: Paintbrush },
   { id: 'advanced', label: 'Avançado', icon: Sliders },
 ];
 
@@ -220,7 +225,7 @@ export const BuilderSidebar = ({
   onClose: propOnClose,
 }: BuilderSidebarProps) => {
   const ctx = useOptionalBuilder();
-  const [fallbackTab, setFallbackTab] = useState<InspectorTab>('content');
+  const [fallbackTab, setFallbackTab] = useState<InspectorTab>('style');
   const [headerTab, setHeaderTab] = useState<HeaderInspectorTab>('content');
   const [activeVisualState, setActiveVisualState] =
     useState<VisualInteractionState>('default');
@@ -396,20 +401,383 @@ export const BuilderSidebar = ({
   }
 
   if (!selectedBlock) {
+    if (!ctx) {
+      return (
+        <aside
+          className="w-[332px] h-full border-l p-6 flex flex-col items-center justify-center text-center"
+          style={{
+            backgroundColor: 'var(--studio-surface)',
+            borderColor: 'var(--studio-border)',
+            color: 'var(--studio-text-secondary)',
+          }}
+        >
+          <LayoutTemplate className="w-10 h-10 mb-3 opacity-30" />
+          <p className="text-xs font-medium">
+            Selecione um bloco no canvas para editar suas propriedades.
+          </p>
+        </aside>
+      );
+    }
+
+    const fontOptions = buildAvailableFontOptions(
+      ctx.siteTheme.importedGoogleFonts
+    );
+    const pageBgValue =
+      ctx.siteTheme.backgroundColor ||
+      (ctx.siteTheme.mode === 'light' ? '#FFFFFF' : '#09090B');
+
     return (
-      <div
-        className="w-[332px] h-full border-l p-6 flex flex-col items-center justify-center text-center"
+      <aside
+        className="w-[332px] h-full border-l flex flex-col"
         style={{
           backgroundColor: 'var(--studio-surface)',
           borderColor: 'var(--studio-border)',
-          color: 'var(--studio-text-secondary)',
+          color: 'var(--studio-text-primary)',
         }}
       >
-        <LayoutTemplate className="w-10 h-10 mb-3 opacity-30" />
-        <p className="text-xs font-medium">
-          Selecione um bloco no canvas para editar suas propriedades.
-        </p>
-      </div>
+        <div
+          className="px-4 py-3 border-b flex items-center justify-between gap-2"
+          style={{ borderColor: 'var(--studio-border)' }}
+        >
+          <div className="min-w-0">
+            <h3 className="text-sm font-semibold truncate">
+              Página &amp; Tema Rápido
+            </h3>
+            <p
+              className="text-[11px] font-medium truncate"
+              style={{ color: 'var(--studio-accent-text)' }}
+            >
+              {ctx.activePage.title} ({ctx.activePage.slug})
+            </p>
+          </div>
+          <Palette
+            className="w-4 h-4 shrink-0"
+            style={{ color: 'var(--studio-accent)' }}
+          />
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-4 studio-scrollbar flex flex-col gap-4">
+          {/* Interactive Select Prompt */}
+          <div
+            className="p-3 rounded-xl border flex flex-col gap-2"
+            style={{
+              backgroundColor: 'var(--studio-accent-soft)',
+              borderColor: 'var(--studio-accent)',
+            }}
+          >
+            <p
+              className="text-xs font-medium leading-relaxed"
+              style={{ color: 'var(--studio-accent-text)' }}
+            >
+              Clique em qualquer elemento no canvas (ou nas Camadas) para abrir o
+              inspetor de Design.
+            </p>
+            {ctx.blocks.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  const bento = ctx.blocks.find(
+                    (b) => b.id === 'seed_bento_frames_1'
+                  );
+                  if (bento) {
+                    ctx.setActiveLayoutNode(bento.id, 'seed_bento_card_1');
+                  } else {
+                    ctx.setActiveBlockId(ctx.blocks[0].id);
+                  }
+                  ctx.setInspectorTab('style');
+                }}
+                className="self-start inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold text-white cursor-pointer"
+                style={{ backgroundColor: 'var(--studio-primary)' }}
+              >
+                <Paintbrush className="w-3 h-3" />
+                <span>Inspecionar primeiro elemento</span>
+              </button>
+            )}
+          </div>
+
+          {/* Site Theme Quick Mode & Colors */}
+          <div
+            className="p-3 rounded-xl border flex flex-col gap-3"
+            style={{
+              backgroundColor: 'var(--studio-surface-subtle)',
+              borderColor: 'var(--studio-border)',
+            }}
+          >
+            <span
+              className="text-[11px] font-semibold uppercase tracking-wider"
+              style={{ color: 'var(--studio-accent-text)' }}
+            >
+              Tema do Site Publicado
+            </span>
+
+            <div
+              className="grid grid-cols-2 gap-1 p-1 rounded-lg border"
+              style={{
+                backgroundColor: 'var(--studio-surface)',
+                borderColor: 'var(--studio-border)',
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => ctx.updateSiteTheme({ mode: 'light' })}
+                className="flex items-center justify-center gap-1.5 py-1.5 rounded-md text-xs font-semibold cursor-pointer transition-colors"
+                style={
+                  ctx.siteTheme.mode === 'light'
+                    ? {
+                        backgroundColor: 'var(--studio-accent-soft)',
+                        color: 'var(--studio-accent-text)',
+                      }
+                    : { color: 'var(--studio-text-secondary)' }
+                }
+              >
+                <Sun className="w-3.5 h-3.5" />
+                <span>Claro</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => ctx.updateSiteTheme({ mode: 'dark' })}
+                className="flex items-center justify-center gap-1.5 py-1.5 rounded-md text-xs font-semibold cursor-pointer transition-colors"
+                style={
+                  ctx.siteTheme.mode === 'dark'
+                    ? {
+                        backgroundColor: 'var(--studio-accent-soft)',
+                        color: 'var(--studio-accent-text)',
+                      }
+                    : { color: 'var(--studio-text-secondary)' }
+                }
+              >
+                <Moon className="w-3.5 h-3.5" />
+                <span>Escuro</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="flex flex-col gap-1">
+                <label
+                  className="text-[11px] font-medium"
+                  style={{ color: 'var(--studio-text-secondary)' }}
+                >
+                  Fundo da Página
+                </label>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="color"
+                    value={pageBgValue.startsWith('#') ? pageBgValue : '#09090B'}
+                    onChange={(e) =>
+                      ctx.updateSiteTheme({
+                        backgroundType: 'solid',
+                        backgroundColor: e.target.value,
+                      })
+                    }
+                    className="w-7 h-7 rounded border cursor-pointer shrink-0"
+                    style={{ borderColor: 'var(--studio-border)' }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      ctx.updateSiteTheme({
+                        backgroundType: 'default',
+                        backgroundColor: '',
+                      })
+                    }
+                    className="px-2 py-1 rounded border text-[10px] font-medium cursor-pointer"
+                    style={{
+                      backgroundColor: 'var(--studio-surface)',
+                      borderColor: 'var(--studio-border)',
+                      color: 'var(--studio-text-secondary)',
+                    }}
+                    title="Restaurar fundo padrão do tema"
+                  >
+                    Padrão
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <label
+                  className="text-[11px] font-medium"
+                  style={{ color: 'var(--studio-text-secondary)' }}
+                >
+                  Cor de Destaque
+                </label>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="color"
+                    value={ctx.siteTheme.primaryColor}
+                    onChange={(e) =>
+                      ctx.updateSiteTheme({ primaryColor: e.target.value })
+                    }
+                    className="w-7 h-7 rounded border cursor-pointer shrink-0"
+                    style={{ borderColor: 'var(--studio-border)' }}
+                  />
+                  <span className="text-[10px] font-mono opacity-80">
+                    {ctx.siteTheme.primaryColor}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Google Fonts Quick Picker */}
+          <div
+            className="p-3 rounded-xl border flex flex-col gap-2.5"
+            style={{
+              backgroundColor: 'var(--studio-surface-subtle)',
+              borderColor: 'var(--studio-border)',
+            }}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span
+                className="text-[11px] font-semibold uppercase tracking-wider"
+                style={{ color: 'var(--studio-accent-text)' }}
+              >
+                Google Fonts
+              </span>
+              <button
+                type="button"
+                onClick={() => ctx.setIsGoogleFontsModalOpen(true)}
+                className="text-[11px] font-semibold hover:underline cursor-pointer"
+                style={{ color: 'var(--studio-accent-text)' }}
+              >
+                Importar Fontes
+              </button>
+            </div>
+
+            <div className="flex flex-col gap-1">
+              <label
+                className="text-[11px] font-medium"
+                style={{ color: 'var(--studio-text-secondary)' }}
+              >
+                Fonte de Títulos
+              </label>
+              <select
+                value={ctx.siteTheme.headingFont || ctx.siteTheme.fontFamily}
+                onChange={(e) =>
+                  ctx.updateSiteTheme({ headingFont: e.target.value })
+                }
+                className="w-full rounded-lg px-2.5 py-1.5 text-xs border focus:outline-none"
+                style={{
+                  backgroundColor: 'var(--studio-surface)',
+                  borderColor: 'var(--studio-border)',
+                  color: 'var(--studio-text-primary)',
+                }}
+              >
+                {fontOptions.map((opt) => (
+                  <option key={`hf-${opt.value}`} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="flex flex-col gap-1">
+              <label
+                className="text-[11px] font-medium"
+                style={{ color: 'var(--studio-text-secondary)' }}
+              >
+                Fonte do Corpo
+              </label>
+              <select
+                value={ctx.siteTheme.bodyFont || ctx.siteTheme.fontFamily}
+                onChange={(e) =>
+                  ctx.updateSiteTheme({ bodyFont: e.target.value })
+                }
+                className="w-full rounded-lg px-2.5 py-1.5 text-xs border focus:outline-none"
+                style={{
+                  backgroundColor: 'var(--studio-surface)',
+                  borderColor: 'var(--studio-border)',
+                  color: 'var(--studio-text-primary)',
+                }}
+              >
+                {fontOptions.map((opt) => (
+                  <option key={`bf-${opt.value}`} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* Quick Page SEO */}
+          <div
+            className="p-3 rounded-xl border flex flex-col gap-2.5"
+            style={{
+              backgroundColor: 'var(--studio-surface-subtle)',
+              borderColor: 'var(--studio-border)',
+            }}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span
+                className="text-[11px] font-semibold uppercase tracking-wider"
+                style={{ color: 'var(--studio-accent-text)' }}
+              >
+                SEO Rápido da Página
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  ctx.setLeftPanelTab('seo');
+                  ctx.setIsLeftPanelOpen(true);
+                }}
+                className="text-[11px] font-semibold hover:underline cursor-pointer"
+                style={{ color: 'var(--studio-accent-text)' }}
+              >
+                Abrir SEO Completo
+              </button>
+            </div>
+
+            <div className="flex flex-col gap-1">
+              <label
+                className="text-[11px] font-medium"
+                style={{ color: 'var(--studio-text-secondary)' }}
+              >
+                Meta Title
+              </label>
+              <input
+                type="text"
+                value={ctx.activePage.seo.metaTitle}
+                onChange={(e) =>
+                  ctx.updatePageSeo(ctx.activePage.id, {
+                    metaTitle: e.target.value,
+                  })
+                }
+                placeholder="Título exibido nos buscadores"
+                className="w-full rounded-lg px-2.5 py-1.5 text-xs border focus:outline-none"
+                style={{
+                  backgroundColor: 'var(--studio-surface)',
+                  borderColor: 'var(--studio-border)',
+                  color: 'var(--studio-text-primary)',
+                }}
+              />
+            </div>
+
+            <div className="flex flex-col gap-1">
+              <label
+                className="text-[11px] font-medium"
+                style={{ color: 'var(--studio-text-secondary)' }}
+              >
+                Meta Description
+              </label>
+              <textarea
+                rows={2}
+                value={ctx.activePage.seo.metaDescription}
+                onChange={(e) =>
+                  ctx.updatePageSeo(ctx.activePage.id, {
+                    metaDescription: e.target.value,
+                  })
+                }
+                placeholder="Resumo da página para Google e compartilhamentos"
+                className="w-full rounded-lg px-2.5 py-1.5 text-xs border focus:outline-none resize-none"
+                style={{
+                  backgroundColor: 'var(--studio-surface)',
+                  borderColor: 'var(--studio-border)',
+                  color: 'var(--studio-text-primary)',
+                }}
+              />
+            </div>
+          </div>
+        </div>
+      </aside>
     );
   }
 
@@ -569,6 +937,19 @@ export const BuilderSidebar = ({
     activeBreakpoint
   );
 
+  const layoutBreadcrumbAncestors =
+    selectedBlock.type === 'LayoutContainer' && ctx?.activeLayoutNodeId
+      ? (() => {
+          const layoutCfg = normalizeLayoutContainerProps(props);
+          const root = layoutCfg.canvasRoot ?? buildCanvasRootFromColumns(layoutCfg);
+          return findCanvasNodeAncestors(root, ctx.activeLayoutNodeId);
+        })()
+      : [];
+  const activeBreadcrumbNode =
+    layoutBreadcrumbAncestors.length > 0
+      ? layoutBreadcrumbAncestors[layoutBreadcrumbAncestors.length - 1]
+      : null;
+
   return (
     <aside
       className="w-[332px] h-full border-l flex flex-col"
@@ -578,33 +959,86 @@ export const BuilderSidebar = ({
         color: 'var(--studio-text-primary)',
       }}
     >
-      {/* Inspector Header */}
+      {/* Inspector Header + Breadcrumb */}
       <div
         className="flex flex-col border-b"
         style={{ borderColor: 'var(--studio-border)' }}
       >
-        <div className="flex items-center justify-between px-4 pt-3.5 pb-2.5">
+        <div className="flex items-center justify-between px-4 pt-3 pb-2">
           <div className="min-w-0">
             <h3 className="text-sm font-semibold truncate">
-              {selectedBlock.customLabel || schema.label}
+              {activeBreadcrumbNode
+                ? getCanvasNodeDisplayLabel(activeBreadcrumbNode)
+                : selectedBlock.customLabel || schema.label}
             </h3>
             <p
-              className="text-[11px] font-medium"
+              className="text-[11px] font-medium truncate"
               style={{ color: 'var(--studio-accent-text)' }}
             >
-              {selectedBlock.type}
+              {activeBreadcrumbNode
+                ? `${
+                    activeBreadcrumbNode.kind === 'frame' ? 'Frame' : 'Elemento'
+                  } · ${selectedBlock.customLabel || schema.label}`
+                : selectedBlock.type}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg hover:bg-black/5 transition-colors cursor-pointer"
+            className="p-1.5 rounded-lg hover:bg-black/5 transition-colors cursor-pointer shrink-0"
             style={{ color: 'var(--studio-text-secondary)' }}
-            title="Fechar inspetor"
+            title="Limpar seleção (ver Configurações da Página)"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
+
+        {layoutBreadcrumbAncestors.length > 0 && ctx && (
+          <div
+            className="mx-3 mb-2 px-2 py-1 rounded-lg border flex items-center gap-1 overflow-x-auto text-[10px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            style={{
+              backgroundColor: 'var(--studio-surface-subtle)',
+              borderColor: 'var(--studio-border)',
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => ctx.setActiveLayoutNode(selectedBlock.id, null)}
+              className="font-medium hover:underline cursor-pointer shrink-0"
+              style={{ color: 'var(--studio-text-secondary)' }}
+            >
+              Seção
+            </button>
+            {layoutBreadcrumbAncestors.map((ancestor, idx) => {
+              const isLast = idx === layoutBreadcrumbAncestors.length - 1;
+              return (
+                <React.Fragment key={ancestor.id}>
+                  <ChevronRight
+                    className="w-2.5 h-2.5 shrink-0"
+                    style={{ color: 'var(--studio-text-muted)' }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      ctx.setActiveLayoutNode(selectedBlock.id, ancestor.id)
+                    }
+                    className={`truncate max-w-[100px] shrink-0 cursor-pointer ${
+                      isLast ? 'font-semibold' : 'hover:underline font-medium'
+                    }`}
+                    style={{
+                      color: isLast
+                        ? 'var(--studio-accent-text)'
+                        : 'var(--studio-text-secondary)',
+                    }}
+                    title={getCanvasNodeDisplayLabel(ancestor)}
+                  >
+                    {getCanvasNodeDisplayLabel(ancestor)}
+                  </button>
+                </React.Fragment>
+              );
+            })}
+          </div>
+        )}
 
         {/* Linked Symbol Banner */}
         {selectedBlock.symbolId && ctx && (
@@ -652,8 +1086,8 @@ export const BuilderSidebar = ({
           </div>
         )}
 
-        {/* 3 Schema Tabs: Conteúdo | Estilo | Avançado */}
-        <div className="grid grid-cols-3 px-3 gap-1">
+        {/* 3 Schema Tabs: Design | Conteúdo | Avançado */}
+        <div className="grid grid-cols-3 px-2 pb-1.5 gap-1">
           {INSPECTOR_TABS.map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.id;
@@ -662,14 +1096,16 @@ export const BuilderSidebar = ({
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
-                className="flex items-center justify-center gap-1.5 text-xs font-medium py-2 border-b-2 transition-colors cursor-pointer"
+                className="flex items-center justify-center gap-1.5 text-xs font-semibold py-1.5 rounded-lg border transition-colors cursor-pointer"
                 style={
                   active
                     ? {
+                        backgroundColor: 'var(--studio-accent-soft)',
                         borderColor: 'var(--studio-accent)',
                         color: 'var(--studio-accent-text)',
                       }
                     : {
+                        backgroundColor: 'transparent',
                         borderColor: 'transparent',
                         color: 'var(--studio-text-secondary)',
                       }
@@ -849,26 +1285,34 @@ export const BuilderSidebar = ({
                       </button>
                     </div>
 
-                    {/* Interactive States for Node */}
-                    <InteractiveStateControl
-                      activeState={activeVisualState}
-                      onChangeActiveState={setActiveVisualState}
-                      states={nodeStyle.interactiveStates}
-                      onChangeStates={(nextStates) =>
-                        patchNodeVisualStyle(
-                          { interactiveStates: nextStates },
-                          'states'
-                        )
-                      }
-                      simulatedState={ctx.canvasSimulateState}
-                      onToggleSimulate={(enabled) =>
-                        ctx.setCanvasSimulateState(
-                          enabled && activeVisualState !== 'default'
-                            ? activeVisualState
-                            : 'none'
-                        )
-                      }
-                    />
+                    {/* Interactive States for Node (Sticky in Design tab) */}
+                    <div
+                      className="sticky -top-4 z-10 -mx-4 px-4 pt-2 pb-2.5 border-b"
+                      style={{
+                        backgroundColor: 'var(--studio-surface)',
+                        borderColor: 'var(--studio-border)',
+                      }}
+                    >
+                      <InteractiveStateControl
+                        activeState={activeVisualState}
+                        onChangeActiveState={setActiveVisualState}
+                        states={nodeStyle.interactiveStates}
+                        onChangeStates={(nextStates) =>
+                          patchNodeVisualStyle(
+                            { interactiveStates: nextStates },
+                            'states'
+                          )
+                        }
+                        simulatedState={ctx.canvasSimulateState}
+                        onToggleSimulate={(enabled) =>
+                          ctx.setCanvasSimulateState(
+                            enabled && activeVisualState !== 'default'
+                              ? activeVisualState
+                              : 'none'
+                          )
+                        }
+                      />
+                    </div>
 
                     {activeVisualState === 'default' && (
                       <>
@@ -1313,27 +1757,35 @@ export const BuilderSidebar = ({
               })()
             ) : (
               <>
-            {/* Interactive States Selector for Section */}
+            {/* Interactive States Selector for Section (Sticky in Design tab) */}
             {ctx && (
-              <InteractiveStateControl
-                activeState={activeVisualState}
-                onChangeActiveState={setActiveVisualState}
-                states={wrapperStyle.interactiveStates}
-                onChangeStates={(nextStates) =>
-                  handleWrapperStylePatch(
-                    { interactiveStates: nextStates },
-                    'interactiveStates'
-                  )
-                }
-                simulatedState={ctx.canvasSimulateState}
-                onToggleSimulate={(enabled) =>
-                  ctx.setCanvasSimulateState(
-                    enabled && activeVisualState !== 'default'
-                      ? activeVisualState
-                      : 'none'
-                  )
-                }
-              />
+              <div
+                className="sticky -top-4 z-10 -mx-4 px-4 pt-2 pb-2.5 border-b"
+                style={{
+                  backgroundColor: 'var(--studio-surface)',
+                  borderColor: 'var(--studio-border)',
+                }}
+              >
+                <InteractiveStateControl
+                  activeState={activeVisualState}
+                  onChangeActiveState={setActiveVisualState}
+                  states={wrapperStyle.interactiveStates}
+                  onChangeStates={(nextStates) =>
+                    handleWrapperStylePatch(
+                      { interactiveStates: nextStates },
+                      'interactiveStates'
+                    )
+                  }
+                  simulatedState={ctx.canvasSimulateState}
+                  onToggleSimulate={(enabled) =>
+                    ctx.setCanvasSimulateState(
+                      enabled && activeVisualState !== 'default'
+                        ? activeVisualState
+                        : 'none'
+                    )
+                  }
+                />
+              </div>
             )}
 
             {/* Default State Section Style Controls */}

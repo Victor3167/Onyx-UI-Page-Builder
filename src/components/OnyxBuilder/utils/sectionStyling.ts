@@ -285,6 +285,15 @@ export function buildSiteThemeCssVars(
     sanitizeCssValue(siteTheme.fontFamily) ||
     baseFont;
 
+  const glassBg =
+    siteTheme.mode === 'light'
+      ? 'rgba(255, 255, 255, 0.76)'
+      : 'rgba(24, 24, 27, 0.62)';
+  const glassBorder =
+    siteTheme.mode === 'light'
+      ? 'rgba(15, 23, 42, 0.12)'
+      : 'rgba(255, 255, 255, 0.14)';
+
   return {
     '--site-primary': siteTheme.primaryColor,
     '--site-secondary': siteTheme.secondaryColor,
@@ -300,6 +309,8 @@ export function buildSiteThemeCssVars(
     '--site-bg': siteBg,
     '--site-bg-fade': siteBgFade,
     '--site-bg-image': siteBgImage,
+    '--site-glass-bg': glassBg,
+    '--site-glass-border': glassBorder,
   } as React.CSSProperties;
 }
 

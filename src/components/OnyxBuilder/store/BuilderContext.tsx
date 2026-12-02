@@ -78,9 +78,68 @@ import {
   buildRestLoaderCacheKey,
   fetchRestApiLoader,
 } from '../loaders/loaderEngine';
-import type { CanvasSimulateState } from '../layout/canvas/canvasTypes';
+import {
+  buildCanvasRootFromColumns,
+  findCanvasNode,
+  type CanvasFrameNode,
+  type CanvasSimulateState,
+} from '../layout/canvas/canvasTypes';
+import {
+  buildFreeAtomicSection,
+  buildFreeCanvasPreset,
+  type FreeAtomicPresetType,
+  type FreeCanvasPresetId,
+} from '../layout/canvas/freeElementPresets';
+import {
+  createLeafNodeFromType,
+  findCanvasParentFrame,
+  updateCanvasNodeInTree,
+} from '../layout/canvas/nodeTreeUtils';
+import {
+  commitLayoutCanvasRoot,
+  normalizeLayoutContainerProps,
+} from '../layout/layoutTypes';
 
 const STUDIO_THEME_STORAGE_KEY = 'onyx-builder:studio-theme';
+
+function findFirstNestedFrameId(root: CanvasFrameNode): string | null {
+  if (findCanvasNode(root, 'seed_bento_card_1')) {
+    return 'seed_bento_card_1';
+  }
+  for (const child of root.children) {
+    if (child.kind === 'frame') {
+      for (const grand of child.children) {
+        if (grand.kind === 'frame') return grand.id;
+      }
+      return child.id;
+    }
+  }
+  return root.id;
+}
+
+function pickInitialShowcaseTarget(
+  blocks: BuilderBlock[]
+): { blockId: string; nodeId: string | null } | null {
+  const framesBlock =
+    blocks.find((b) => b.id === 'seed_bento_frames_1' && b.type === 'LayoutContainer') ??
+    blocks.find(
+      (b) =>
+        b.type === 'LayoutContainer' &&
+        Boolean(normalizeLayoutContainerProps(b.props).canvasRoot)
+    );
+  if (framesBlock) {
+    const layoutCfg = normalizeLayoutContainerProps(framesBlock.props);
+    const root = layoutCfg.canvasRoot ?? buildCanvasRootFromColumns(layoutCfg);
+    return {
+      blockId: framesBlock.id,
+      nodeId: findFirstNestedFrameId(root),
+    };
+  }
+  if (blocks.length > 0) {
+    return { blockId: blocks[0].id, nodeId: null };
+  }
+  return null;
+}
 
 function readStoredStudioTheme(fallback: StudioTheme): StudioTheme {
   if (typeof window === 'undefined') return fallback;
@@ -131,6 +190,8 @@ type HistoryAction =
       index?: number;
       newId: string;
       overrideProps?: Record<string, unknown>;
+      wrapperStyle?: BlockWrapperStyle;
+      customLabel?: string;
     }
   | {
       type: 'UPDATE_BLOCK_PROPS';
@@ -273,6 +334,10 @@ function reduceHistory(
         props: action.overrideProps
           ? deepClone(action.overrideProps)
           : getDefaultPropsForBlock(action.blockType),
+        ...(action.wrapperStyle
+          ? { wrapperStyle: deepClone(action.wrapperStyle) }
+          : {}),
+        ...(action.customLabel ? { customLabel: action.customLabel } : {}),
       };
       const nextBlocks = [...present.blocks];
       if (typeof action.index === 'number') {
@@ -1536,6 +1601,9 @@ export interface BuilderContextValue {
   setIsSelectorOpen: (open: boolean) => void;
   setIsJsonModalOpen: (open: boolean) => void;
   addBlock: (type: BuilderBlockType, index?: number) => void;
+  insertFreePreset: (presetId: FreeCanvasPresetId, index?: number) => void;
+  insertFreeAtomicElement: (elementType: FreeAtomicPresetType, index?: number) => void;
+  resetDemoProject: () => Promise<void>;
   updateBlockProps: (
     id: string,
     props: Record<string, unknown>,
@@ -1627,10 +1695,20 @@ export const BuilderProvider = ({
   );
   const [isSaving, setIsSaving] = useState(false);
 
-  const [activeBlockId, setActiveBlockIdState] = useState<string | null>(null);
-  const [activeLayoutNodeId, setActiveLayoutNodeIdState] = useState<string | null>(
-    null
+  const initialTarget = useMemo(() => {
+    const home =
+      initialSeed.pages.find((p) => p.isHome) ?? initialSeed.pages[0];
+    return pickInitialShowcaseTarget(home.draftContent);
+  }, [initialSeed]);
+
+  const [activeBlockId, setActiveBlockIdState] = useState<string | null>(
+    () => initialTarget?.blockId ?? null
   );
+  const [activeLayoutNodeId, setActiveLayoutNodeIdState] = useState<string | null>(
+    () => initialTarget?.nodeId ?? null
+  );
+  const hasAutoSelectedInitialRef = useRef(false);
+  const userTouchedSelectionRef = useRef(false);
   const [canvasSimulateState, setCanvasSimulateStateState] =
     useState<CanvasSimulateState>('none');
   const [isInlineCanvasEditing, setIsInlineCanvasEditing] = useState(false);
@@ -1651,8 +1729,8 @@ export const BuilderProvider = ({
   const [isLeftPanelOpen, setIsLeftPanelOpen] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth > 768 : true
   );
-  const [leftPanelTab, setLeftPanelTab] = useState<LeftPanelTab>('blocks');
-  const [inspectorTab, setInspectorTab] = useState<InspectorTab>('content');
+  const [leftPanelTab, setLeftPanelTab] = useState<LeftPanelTab>('layers');
+  const [inspectorTab, setInspectorTab] = useState<InspectorTab>('style');
   const [focusedFieldRequest, setFocusedFieldRequest] =
     useState<FocusedFieldRequest | null>(null);
   const [isSelectorOpen, setIsSelectorOpen] = useState(false);
@@ -1878,6 +1956,7 @@ export const BuilderProvider = ({
   }, [blocks, restLoaderCache, state.project.apiConnections]);
 
   const setActiveBlockId = (id: string | null) => {
+    userTouchedSelectionRef.current = true;
     setActiveBlockIdState(id);
     setActiveLayoutNodeIdState(null);
     setCanvasSimulateStateState('none');
@@ -1885,10 +1964,14 @@ export const BuilderProvider = ({
   };
 
   const setActiveLayoutNode = (blockId: string, nodeId: string | null) => {
+    userTouchedSelectionRef.current = true;
     setActiveBlockIdState(blockId);
     setActiveLayoutNodeIdState(nodeId);
     setCanvasSimulateStateState('none');
     setActiveGlobalSlotState(null);
+    if (nodeId !== null) {
+      setInspectorTab('style');
+    }
   };
 
   const setCanvasSimulateState = (state: CanvasSimulateState) => {
@@ -1897,6 +1980,7 @@ export const BuilderProvider = ({
   };
 
   const setActiveGlobalSlot = (slot: GlobalSlotKey | null) => {
+    userTouchedSelectionRef.current = true;
     setActiveGlobalSlotState(slot);
     if (slot) {
       setActiveBlockIdState(null);
@@ -1904,6 +1988,22 @@ export const BuilderProvider = ({
       setCanvasSimulateStateState('none');
     }
   };
+
+  useEffect(() => {
+    if (!state.hydrated || hasAutoSelectedInitialRef.current) return;
+    hasAutoSelectedInitialRef.current = true;
+    if (userTouchedSelectionRef.current) return;
+    const target = pickInitialShowcaseTarget(state.history.present.blocks);
+    if (target) {
+      setActiveBlockIdState(target.blockId);
+      setActiveLayoutNodeIdState(target.nodeId);
+      setActiveGlobalSlotState(null);
+      setInspectorTab('style');
+    } else {
+      setActiveBlockIdState(null);
+      setActiveLayoutNodeIdState(null);
+    }
+  }, [state.hydrated, state.history.present.blocks]);
 
   const setStudioTheme = (theme: StudioTheme) => {
     setStudioThemeState(theme);
@@ -2582,6 +2682,89 @@ export const BuilderProvider = ({
       const newId = generateBuilderId('blk');
       dispatch({ type: 'ADD_BLOCK', blockType, index, newId });
       setActiveBlockId(newId);
+    },
+    insertFreePreset: (presetId, index) => {
+      const built = buildFreeCanvasPreset(presetId);
+      const newId = generateBuilderId('blk');
+      dispatch({
+        type: 'ADD_BLOCK',
+        blockType: 'LayoutContainer',
+        index,
+        newId,
+        overrideProps: built.props,
+        wrapperStyle: built.wrapperStyle,
+        customLabel: built.customLabel,
+      });
+      setActiveLayoutNode(newId, built.focusNodeId);
+      setInspectorTab('style');
+    },
+    insertFreeAtomicElement: (elementType, index) => {
+      if (selectedBlock?.type === 'LayoutContainer' && activeLayoutNodeId) {
+        const layoutCfg = normalizeLayoutContainerProps(selectedBlock.props);
+        const canvasRoot =
+          layoutCfg.canvasRoot ?? buildCanvasRootFromColumns(layoutCfg);
+        const hit = findCanvasNode(canvasRoot, activeLayoutNodeId);
+        const targetFrame =
+          hit?.node.kind === 'frame'
+            ? hit.node
+            : findCanvasParentFrame(canvasRoot, activeLayoutNodeId);
+        if (targetFrame) {
+          const newLeaf = createLeafNodeFromType(elementType);
+          const nextRoot = updateCanvasNodeInTree(
+            canvasRoot,
+            targetFrame.id,
+            (curr) =>
+              curr.kind === 'frame'
+                ? { ...curr, children: [...curr.children, newLeaf] }
+                : curr
+          );
+          const nextCfg = commitLayoutCanvasRoot(layoutCfg, nextRoot);
+          dispatch({
+            type: 'UPDATE_BLOCK_PROPS',
+            id: selectedBlock.id,
+            props: { ...selectedBlock.props, ...nextCfg },
+            coalesceKey: `layout:${selectedBlock.id}:insert-leaf`,
+          });
+          setActiveLayoutNode(selectedBlock.id, newLeaf.id);
+          setInspectorTab('style');
+          return;
+        }
+      }
+
+      const built = buildFreeAtomicSection(elementType);
+      const newId = generateBuilderId('blk');
+      dispatch({
+        type: 'ADD_BLOCK',
+        blockType: 'LayoutContainer',
+        index,
+        newId,
+        overrideProps: built.props,
+        customLabel: built.customLabel,
+      });
+      setActiveLayoutNode(newId, built.focusNodeId);
+      setInspectorTab('style');
+    },
+    resetDemoProject: async () => {
+      setIsSaving(true);
+      try {
+        const fresh = await repository.resetToSeed();
+        userTouchedSelectionRef.current = false;
+        dispatch({ type: 'HYDRATE_PROJECT', project: fresh });
+        const home = fresh.pages.find((p) => p.isHome) ?? fresh.pages[0];
+        const target = home ? pickInitialShowcaseTarget(home.draftContent) : null;
+        if (target) {
+          setActiveBlockIdState(target.blockId);
+          setActiveLayoutNodeIdState(target.nodeId);
+          setActiveGlobalSlotState(null);
+          setInspectorTab('style');
+        } else {
+          setActiveBlockIdState(null);
+          setActiveLayoutNodeIdState(null);
+        }
+        showStudioToast('Demo restaurada com a vitrine em Frames!');
+      } finally {
+        setIsSaving(false);
+      }
     },
     updateBlockProps: (id, props, coalesceKey) => {
       dispatch({ type: 'UPDATE_BLOCK_PROPS', id, props, coalesceKey });

@@ -14,6 +14,7 @@ import type { OnyxBuilderPlugin } from './plugins/types';
 import { registerPlugin } from './plugins/pluginRegistry';
 import type { AiPageGenerator } from './ai/aiClient';
 import { BuilderTopbar } from './BuilderTopbar';
+import { StudioLeftRail } from './StudioLeftRail';
 import { BlockPaletteSidebar } from './BlockPaletteSidebar';
 import { BuilderCanvas } from './BuilderCanvas';
 import { BuilderSidebar } from './BuilderSidebar';
@@ -60,8 +61,6 @@ const OnyxBuilderShell = ({
     siteTheme,
     studioTheme,
     isPreviewMode,
-    activeBlockId,
-    activeGlobalSlot,
     isSelectorOpen,
     setIsSelectorOpen,
     addBlock,
@@ -93,9 +92,6 @@ const OnyxBuilderShell = ({
     window.setTimeout(() => setPublishNotice(null), 2800);
   };
 
-  const showRightInspector =
-    !isPreviewMode && (Boolean(activeBlockId) || Boolean(activeGlobalSlot));
-
   return (
     <div
       data-studio-theme={studioTheme}
@@ -107,23 +103,20 @@ const OnyxBuilderShell = ({
       />
 
       <div className="flex-1 flex overflow-hidden relative">
-        {!isPreviewMode && <BlockPaletteSidebar />}
+        {!isPreviewMode && (
+          <>
+            <StudioLeftRail />
+            <BlockPaletteSidebar />
+          </>
+        )}
 
         <BuilderCanvas onFitScaleChange={setFitScalePercent} />
 
-        <AnimatePresence>
-          {showRightInspector && (
-            <motion.div
-              initial={{ width: 0, opacity: 0 }}
-              animate={{ width: 332, opacity: 1 }}
-              exit={{ width: 0, opacity: 0 }}
-              transition={{ type: 'spring', damping: 28, stiffness: 320 }}
-              className="overflow-hidden shrink-0 flex flex-col z-20"
-            >
-              <BuilderSidebar />
-            </motion.div>
-          )}
-        </AnimatePresence>
+        {!isPreviewMode && (
+          <div className="w-[332px] shrink-0 flex flex-col overflow-hidden z-20">
+            <BuilderSidebar />
+          </div>
+        )}
       </div>
 
       {/* Publish / Action Toast */}

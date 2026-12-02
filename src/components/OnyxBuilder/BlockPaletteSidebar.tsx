@@ -1,21 +1,23 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Bookmark,
-  Boxes,
   ChevronLeft,
+  Columns2,
   Database,
-  Globe,
+  Frame,
   GripVertical,
-  Layers,
+  Heading2,
+  Image as ImageIcon,
   LayoutGrid,
+  LayoutTemplate,
   MessageSquare,
-  Palette,
+  MousePointerClick,
   Plus,
   Puzzle,
   Search,
   ShoppingBag,
   Sparkles,
+  Type,
 } from 'lucide-react';
 import { useOptionalBuilder } from './store/BuilderContext';
 import type { BuilderBlockType, LeftPanelTab } from './store/types';
@@ -30,6 +32,21 @@ import { LayerNavigator } from './panels/LayerNavigator';
 import { SymbolsPanel } from './panels/SymbolsPanel';
 import { SiteThemePanel } from './panels/SiteThemePanel';
 import { PageSeoPanel } from './panels/PageSeoPanel';
+import {
+  FREE_ATOMIC_PRESETS,
+  FREE_CANVAS_PRESETS,
+  type FreeAtomicPresetType,
+  type FreeCanvasPresetId,
+} from './layout/canvas/freeElementPresets';
+import {
+  buildCanvasRootFromColumns,
+  findCanvasNode,
+} from './layout/canvas/canvasTypes';
+import { normalizeLayoutContainerProps } from './layout/layoutTypes';
+import {
+  findCanvasParentFrame,
+  getCanvasNodeDisplayLabel,
+} from './layout/canvas/nodeTreeUtils';
 
 const CATEGORY_ICONS: Record<
   BlockCategory,
@@ -41,6 +58,34 @@ const CATEGORY_ICONS: Record<
   Conversion: Sparkles,
   'CMS & Dinâmico': Database,
   Plugins: Puzzle,
+};
+
+const FREE_PRESET_ICONS: Record<
+  FreeCanvasPresetId,
+  React.ComponentType<{ className?: string }>
+> = {
+  'section-frame': Frame,
+  'flex-row-2': Columns2,
+  'grid-3-cards': LayoutGrid,
+  'hero-free': LayoutTemplate,
+};
+
+const FREE_ATOMIC_ICONS: Record<
+  FreeAtomicPresetType,
+  React.ComponentType<{ className?: string; style?: React.CSSProperties }>
+> = {
+  heading: Heading2,
+  paragraph: Type,
+  button: MousePointerClick,
+  image: ImageIcon,
+};
+
+const TAB_TITLES: Record<LeftPanelTab, string> = {
+  layers: 'Camadas',
+  blocks: 'Inserir',
+  symbols: 'Símbolos',
+  theme: 'Tema & Fontes',
+  seo: 'SEO & Metadados',
 };
 
 export const BLOCK_PALETTE = BLOCK_CATEGORIES.map((category) => ({
@@ -59,19 +104,6 @@ export interface BlockPaletteSidebarProps {
   onAddBlock?: (type: BuilderBlockType) => void;
 }
 
-const LEFT_TABS: readonly {
-  id: LeftPanelTab;
-  label: string;
-  shortLabel: string;
-  icon: React.ComponentType<{ className?: string }>;
-}[] = [
-  { id: 'blocks', label: 'Blocos', shortLabel: 'Blocos', icon: Boxes },
-  { id: 'layers', label: 'Camadas', shortLabel: 'Camadas', icon: Layers },
-  { id: 'symbols', label: 'Símbolos', shortLabel: 'Símbolos', icon: Bookmark },
-  { id: 'seo', label: 'SEO & Metadados', shortLabel: 'SEO', icon: Globe },
-  { id: 'theme', label: 'Tema do Site', shortLabel: 'Tema', icon: Palette },
-];
-
 export const BlockPaletteSidebar = ({
   isOpen: propIsOpen,
   onToggle: propOnToggle,
@@ -80,7 +112,7 @@ export const BlockPaletteSidebar = ({
   const ctx = useOptionalBuilder();
   useRegisteredPlugins();
   const [searchTerm, setSearchTerm] = useState('');
-  const [fallbackTab, setFallbackTab] = useState<LeftPanelTab>('blocks');
+  const [fallbackTab] = useState<LeftPanelTab>('blocks');
 
   const isOpen = propIsOpen ?? ctx?.isLeftPanelOpen ?? true;
   const onToggle =
@@ -88,11 +120,59 @@ export const BlockPaletteSidebar = ({
   const onAddBlock =
     propOnAddBlock ?? ((type: BuilderBlockType) => ctx?.addBlock(type));
   const activeTab = ctx?.leftPanelTab ?? fallbackTab;
-  const setActiveTab = ctx?.setLeftPanelTab ?? setFallbackTab;
 
-  const handleDragStart = (e: React.DragEvent, type: BuilderBlockType) => {
+  const normalizedQuery = searchTerm.toLowerCase().trim();
+
+  const filteredFreePresets = FREE_CANVAS_PRESETS.filter(
+    (p) =>
+      !normalizedQuery ||
+      p.label.toLowerCase().includes(normalizedQuery) ||
+      p.desc.toLowerCase().includes(normalizedQuery)
+  );
+
+  const filteredFreeAtomics = FREE_ATOMIC_PRESETS.filter(
+    (a) =>
+      !normalizedQuery ||
+      a.label.toLowerCase().includes(normalizedQuery) ||
+      a.desc.toLowerCase().includes(normalizedQuery)
+  );
+
+  let activeTargetFrameLabel: string | null = null;
+  if (
+    ctx?.selectedBlock?.type === 'LayoutContainer' &&
+    ctx.activeLayoutNodeId
+  ) {
+    const layoutCfg = normalizeLayoutContainerProps(ctx.selectedBlock.props);
+    const root = layoutCfg.canvasRoot ?? buildCanvasRootFromColumns(layoutCfg);
+    const hit = findCanvasNode(root, ctx.activeLayoutNodeId);
+    const targetFrame =
+      hit?.node.kind === 'frame'
+        ? hit.node
+        : findCanvasParentFrame(root, ctx.activeLayoutNodeId);
+    if (targetFrame) {
+      activeTargetFrameLabel = getCanvasNodeDisplayLabel(targetFrame);
+    }
+  }
+
+  const handleDragStartBlock = (e: React.DragEvent, type: BuilderBlockType) => {
     e.dataTransfer.setData('text/plain', type);
     e.dataTransfer.setData('application/x-onyx-block', type);
+    e.dataTransfer.effectAllowed = 'copy';
+  };
+
+  const handleDragStartFreePreset = (
+    e: React.DragEvent,
+    presetId: FreeCanvasPresetId
+  ) => {
+    e.dataTransfer.setData('application/x-onyx-free-preset', presetId);
+    e.dataTransfer.effectAllowed = 'copy';
+  };
+
+  const handleDragStartFreeAtomic = (
+    e: React.DragEvent,
+    atomicType: FreeAtomicPresetType
+  ) => {
+    e.dataTransfer.setData('application/x-onyx-free-atomic', atomicType);
     e.dataTransfer.effectAllowed = 'copy';
   };
 
@@ -109,21 +189,24 @@ export const BlockPaletteSidebar = ({
       })),
   })).filter((cat) => cat.blocks.length > 0);
 
-  const filteredPalette = dynamicPalette.map((cat) => ({
-    ...cat,
-    blocks: cat.blocks.filter(
-      (b) =>
-        b.label.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        b.desc.toLowerCase().includes(searchTerm.toLowerCase())
-    ),
-  })).filter((cat) => cat.blocks.length > 0);
+  const filteredPalette = dynamicPalette
+    .map((cat) => ({
+      ...cat,
+      blocks: cat.blocks.filter(
+        (b) =>
+          !normalizedQuery ||
+          b.label.toLowerCase().includes(normalizedQuery) ||
+          b.desc.toLowerCase().includes(normalizedQuery)
+      ),
+    }))
+    .filter((cat) => cat.blocks.length > 0);
 
   return (
     <AnimatePresence initial={false}>
       {isOpen && (
         <motion.aside
           initial={{ width: 0, opacity: 0 }}
-          animate={{ width: 320, opacity: 1 }}
+          animate={{ width: 288, opacity: 1 }}
           exit={{ width: 0, opacity: 0 }}
           transition={{ type: 'spring', damping: 28, stiffness: 320 }}
           className="border-r flex flex-col shrink-0 overflow-hidden select-none z-20"
@@ -132,8 +215,8 @@ export const BlockPaletteSidebar = ({
             borderColor: 'var(--studio-border)',
           }}
         >
-          <div className="w-[320px] h-full flex flex-col">
-            {/* Header + Close */}
+          <div className="w-[288px] h-full flex flex-col">
+            {/* Compact Header + Collapse */}
             <div
               className="px-3.5 py-2.5 border-b flex items-center justify-between"
               style={{ borderColor: 'var(--studio-border)' }}
@@ -142,7 +225,7 @@ export const BlockPaletteSidebar = ({
                 className="text-xs font-semibold uppercase tracking-wider"
                 style={{ color: 'var(--studio-text-secondary)' }}
               >
-                {LEFT_TABS.find((t) => t.id === activeTab)?.label}
+                {TAB_TITLES[activeTab]}
               </span>
               <button
                 type="button"
@@ -155,45 +238,7 @@ export const BlockPaletteSidebar = ({
               </button>
             </div>
 
-            {/* Navigation Tabs */}
-            <div
-              className="grid grid-cols-5 gap-1 p-1.5 border-b"
-              style={{
-                borderColor: 'var(--studio-border)',
-                backgroundColor: 'var(--studio-surface-subtle)',
-              }}
-            >
-              {LEFT_TABS.map((tab) => {
-                const Icon = tab.icon;
-                const active = activeTab === tab.id;
-                const disabled = !ctx && tab.id !== 'blocks';
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    disabled={disabled}
-                    onClick={() => setActiveTab(tab.id)}
-                    className="flex flex-col items-center justify-center gap-1 py-1.5 px-1 rounded-lg text-[10px] font-medium transition-colors cursor-pointer disabled:opacity-40"
-                    style={
-                      active
-                        ? {
-                            backgroundColor: 'var(--studio-accent-soft)',
-                            color: 'var(--studio-accent-text)',
-                          }
-                        : {
-                            color: 'var(--studio-text-secondary)',
-                          }
-                    }
-                    title={tab.label}
-                  >
-                    <Icon className="w-3.5 h-3.5" />
-                    <span className="truncate max-w-full">{tab.shortLabel}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Search (only on Blocks tab) */}
+            {/* Search (only on Inserir / Blocks tab) */}
             {activeTab === 'blocks' && (
               <div
                 className="p-3 border-b"
@@ -206,7 +251,7 @@ export const BlockPaletteSidebar = ({
                   />
                   <input
                     type="text"
-                    placeholder="Buscar bloco..."
+                    placeholder="Buscar elemento ou bloco..."
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
                     className="w-full rounded-lg pl-8 pr-3 py-1.5 text-xs border focus:outline-none transition-all"
@@ -224,12 +269,153 @@ export const BlockPaletteSidebar = ({
             <div className="flex-1 overflow-y-auto p-3 studio-scrollbar">
               {activeTab === 'blocks' && (
                 <div className="flex flex-col gap-5">
-                  {filteredPalette.length === 0 ? (
+                  {/* TOP SECTION: ELEMENTOS LIVRES (CANVAS) */}
+                  {(filteredFreePresets.length > 0 ||
+                    filteredFreeAtomics.length > 0) && (
+                    <div className="flex flex-col gap-2.5">
+                      <div className="flex items-center justify-between gap-2 px-0.5">
+                        <div
+                          className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider"
+                          style={{ color: 'var(--studio-accent-text)' }}
+                        >
+                          <Frame className="w-3.5 h-3.5" />
+                          <span>Elementos Livres (Canvas)</span>
+                        </div>
+                      </div>
+
+                      {filteredFreePresets.length > 0 && (
+                        <div className="grid grid-cols-2 gap-1.5">
+                          {filteredFreePresets.map((preset) => {
+                            const PresetIcon = FREE_PRESET_ICONS[preset.id];
+                            return (
+                              <button
+                                key={preset.id}
+                                type="button"
+                                draggable
+                                onDragStart={(e) =>
+                                  handleDragStartFreePreset(e, preset.id)
+                                }
+                                onClick={() => {
+                                  if (ctx) ctx.insertFreePreset(preset.id);
+                                  else onAddBlock('LayoutContainer');
+                                }}
+                                className="group flex flex-col items-start gap-1 p-2.5 rounded-xl border text-left transition-all cursor-grab active:cursor-grabbing hover:shadow-xs"
+                                style={{
+                                  backgroundColor: 'var(--studio-surface)',
+                                  borderColor: 'var(--studio-border)',
+                                }}
+                                title={`${preset.label} — ${preset.desc}`}
+                              >
+                                <div
+                                  className="w-6 h-6 rounded-md flex items-center justify-center"
+                                  style={{
+                                    backgroundColor: 'var(--studio-accent-soft)',
+                                    color: 'var(--studio-accent-text)',
+                                  }}
+                                >
+                                  <PresetIcon className="w-3.5 h-3.5" />
+                                </div>
+                                <span
+                                  className="text-[11px] font-semibold leading-tight truncate w-full"
+                                  style={{ color: 'var(--studio-text-primary)' }}
+                                >
+                                  {preset.label}
+                                </span>
+                                <span
+                                  className="text-[10px] leading-tight line-clamp-1 w-full"
+                                  style={{ color: 'var(--studio-text-secondary)' }}
+                                >
+                                  {preset.desc}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {filteredFreeAtomics.length > 0 && (
+                        <div className="flex flex-col gap-1.5">
+                          {activeTargetFrameLabel && (
+                            <div
+                              className="px-2 py-1 rounded-md text-[10px] font-medium truncate border"
+                              style={{
+                                backgroundColor: 'var(--studio-accent-soft)',
+                                borderColor: 'var(--studio-accent)',
+                                color: 'var(--studio-accent-text)',
+                              }}
+                              title={`Novo elemento será adicionado dentro de "${activeTargetFrameLabel}"`}
+                            >
+                              Inserir em: {activeTargetFrameLabel}
+                            </div>
+                          )}
+
+                          <div className="grid grid-cols-2 gap-1.5">
+                            {filteredFreeAtomics.map((atom) => {
+                              const AtomIcon = FREE_ATOMIC_ICONS[atom.type];
+                              return (
+                                <button
+                                  key={atom.type}
+                                  type="button"
+                                  draggable
+                                  onDragStart={(e) =>
+                                    handleDragStartFreeAtomic(e, atom.type)
+                                  }
+                                  onClick={() => {
+                                    if (ctx) {
+                                      ctx.insertFreeAtomicElement(atom.type);
+                                    } else {
+                                      onAddBlock('LayoutContainer');
+                                    }
+                                  }}
+                                  className="flex items-center gap-2 px-2.5 py-2 rounded-xl border text-left transition-all cursor-grab active:cursor-grabbing hover:shadow-xs"
+                                  style={{
+                                    backgroundColor: 'var(--studio-surface-subtle)',
+                                    borderColor: 'var(--studio-border)',
+                                  }}
+                                  title={
+                                    activeTargetFrameLabel
+                                      ? `Inserir ${atom.label} dentro de ${activeTargetFrameLabel}`
+                                      : `Criar seção livre com ${atom.label}`
+                                  }
+                                >
+                                  <AtomIcon
+                                    className="w-3.5 h-3.5 shrink-0"
+                                    style={{ color: 'var(--studio-accent-text)' }}
+                                  />
+                                  <div className="min-w-0">
+                                    <div
+                                      className="text-[11px] font-semibold truncate"
+                                      style={{ color: 'var(--studio-text-primary)' }}
+                                    >
+                                      {atom.label}
+                                    </div>
+                                    <div
+                                      className="text-[9px] truncate"
+                                      style={{
+                                        color: 'var(--studio-text-secondary)',
+                                      }}
+                                    >
+                                      {atom.desc}
+                                    </div>
+                                  </div>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* READY-MADE LIBRARY BLOCKS */}
+                  {filteredPalette.length === 0 &&
+                  filteredFreePresets.length === 0 &&
+                  filteredFreeAtomics.length === 0 ? (
                     <div
                       className="text-center text-xs py-8"
                       style={{ color: 'var(--studio-text-muted)' }}
                     >
-                      Nenhum bloco encontrado
+                      Nenhum elemento ou bloco encontrado
                     </div>
                   ) : (
                     filteredPalette.map((category) => {
@@ -250,7 +436,7 @@ export const BlockPaletteSidebar = ({
                                 key={block.type}
                                 draggable
                                 onDragStart={(e) =>
-                                  handleDragStart(e, block.type)
+                                  handleDragStartBlock(e, block.type)
                                 }
                                 onClick={() => onAddBlock(block.type)}
                                 className="group flex items-center justify-between p-2.5 rounded-xl border cursor-grab active:cursor-grabbing transition-all hover:shadow-xs"
@@ -333,17 +519,21 @@ export const BlockPaletteSidebar = ({
 
             {/* Footer Tip */}
             <div
-              className="px-3 py-2 border-t text-[11px] flex items-center justify-center"
+              className="px-3 py-2 border-t text-[11px] flex items-center justify-center text-center"
               style={{
                 borderColor: 'var(--studio-border)',
                 backgroundColor: 'var(--studio-surface-subtle)',
                 color: 'var(--studio-text-secondary)',
               }}
             >
-              {activeTab === 'blocks' && 'Arraste um bloco para o canvas ou clique'}
-              {activeTab === 'layers' && 'Arraste seções para reordenar ou oculte'}
-              {activeTab === 'symbols' && 'Edições em símbolos propagam entre páginas'}
-              {activeTab === 'seo' && 'Metadados e Open Graph salvos por página'}
+              {activeTab === 'blocks' &&
+                'Arraste ou clique para inserir no canvas'}
+              {activeTab === 'layers' &&
+                'Arraste camadas/nós para aninhar ou reordenar'}
+              {activeTab === 'symbols' &&
+                'Edições em símbolos propagam entre páginas'}
+              {activeTab === 'seo' &&
+                'Metadados e Open Graph salvos por página'}
               {activeTab === 'theme' && 'Tema isolado aplicado apenas ao site'}
             </div>
           </div>

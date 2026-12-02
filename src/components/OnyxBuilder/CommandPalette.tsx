@@ -18,6 +18,7 @@ import {
   Puzzle,
   Redo2,
   Rocket,
+  RotateCcw,
   Search,
   ShieldCheck,
   Sparkles,
@@ -97,6 +98,7 @@ export const CommandPalette = ({ onPublish }: CommandPaletteProps) => {
     studioTheme,
     toggleStudioTheme,
     exportProjectBackup,
+    resetDemoProject,
   } = useBuilder();
 
   const [query, setQuery] = useState('');
@@ -315,6 +317,22 @@ export const CommandPalette = ({ onPublish }: CommandPaletteProps) => {
         subtitle: 'Faz download imediato de todo o CMS local',
         icon: Download,
         onExecute: () => exportProjectBackup(),
+      },
+      {
+        id: 'act-reset-demo',
+        group: 'Ações Rápidas',
+        title: 'Resetar Demo (Vitrine Padrão em Frames)',
+        subtitle: 'Restaura o projeto inicial com Bento Grid de Frames na Home',
+        icon: RotateCcw,
+        onExecute: () => {
+          if (
+            window.confirm(
+              'Restaurar o projeto demo inicial (incluindo a vitrine em Frames na Home)? Alterações locais não exportadas serão substituídas.'
+            )
+          ) {
+            void resetDemoProject();
+          }
+        },
       }
     );
 
@@ -348,6 +366,7 @@ export const CommandPalette = ({ onPublish }: CommandPaletteProps) => {
     studioTheme,
     toggleStudioTheme,
     exportProjectBackup,
+    resetDemoProject,
   ]);
 
   const filteredItems = useMemo(() => {

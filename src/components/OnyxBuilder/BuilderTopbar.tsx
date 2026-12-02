@@ -1,39 +1,30 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
-  Archive,
   Check,
   Code,
-  Database,
   Dices,
   ExternalLink,
   Eye,
   EyeOff,
   FileText,
   FlaskConical,
-  Globe,
-  History,
-  Image as ImageIcon,
-  Inbox,
   Laptop,
   MonitorPlay,
   Moon,
-  PanelLeftOpen,
-  Puzzle,
+  Plus,
   Redo2,
   Rocket,
+  RotateCcw,
   Search,
   Settings2,
-  ShieldCheck,
   SlidersHorizontal,
   Smartphone,
-  Sparkles,
   Sun,
   Tablet,
   Undo2,
 } from 'lucide-react';
 import { useBuilder } from './store/BuilderContext';
 import { buildStandalonePreviewUrl } from './StandaloneSitePreview';
-import { runPageAudit } from './audit/pageAuditEngine';
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 
@@ -55,11 +46,7 @@ export const BuilderTopbar = ({
     activePage,
     selectPage,
     setIsPagesModalOpen,
-    setIsCollectionsModalOpen,
-    setIsReleasesModalOpen,
-    setIsPluginsModalOpen,
-    setIsAiCopilotOpen,
-    openMediaManager,
+    resetDemoProject,
     blocks,
     previewVariantMode,
     setPreviewVariantMode,
@@ -83,33 +70,12 @@ export const BuilderTopbar = ({
     previewSource,
     setPreviewSource,
     flushSaveNow,
-    isLeftPanelOpen,
     setIsLeftPanelOpen,
+    setLeftPanelTab,
     setIsJsonModalOpen,
     setIsCommandPaletteOpen,
-    setIsAuditModalOpen,
-    setIsBackupModalOpen,
-    setIsLeadsModalOpen,
-    setIsApiConnectionsModalOpen,
-    apiConnections,
-    leads,
-    siteTheme,
-    globalHeader,
-    media,
     isSaving,
   } = useBuilder();
-
-  const auditReport = useMemo(
-    () =>
-      runPageAudit({
-        page: activePage,
-        siteTheme,
-        globalHeader,
-        media,
-      }),
-    [activePage, siteTheme, globalHeader, media]
-  );
-  const auditIssuesCount = auditReport.errorsCount + auditReport.warningsCount;
 
   const [widthDraft, setWidthDraft] = useState(String(customViewportWidth));
 
@@ -139,7 +105,7 @@ export const BuilderTopbar = ({
 
     return (
       <header
-        className="flex-none h-14 px-4 flex items-center justify-between gap-2 border-b z-30 transition-colors"
+        className="flex-none h-12 px-4 flex items-center justify-between gap-2 border-b z-30 transition-colors"
         style={{
           backgroundColor: 'var(--studio-surface)',
           borderColor: 'var(--studio-border)',
@@ -282,7 +248,7 @@ export const BuilderTopbar = ({
             type="button"
             onClick={() => setViewMode('desktop')}
             className={cn(
-              'p-1.5 rounded-md transition-colors cursor-pointer',
+              'p-1 rounded-md transition-colors cursor-pointer',
               viewMode === 'desktop' ? 'shadow-xs' : 'hover:opacity-80'
             )}
             style={
@@ -301,7 +267,7 @@ export const BuilderTopbar = ({
             type="button"
             onClick={() => setViewMode('tablet')}
             className={cn(
-              'p-1.5 rounded-md transition-colors cursor-pointer',
+              'p-1 rounded-md transition-colors cursor-pointer',
               viewMode === 'tablet' ? 'shadow-xs' : 'hover:opacity-80'
             )}
             style={
@@ -320,7 +286,7 @@ export const BuilderTopbar = ({
             type="button"
             onClick={() => setViewMode('mobile')}
             className={cn(
-              'p-1.5 rounded-md transition-colors cursor-pointer',
+              'p-1 rounded-md transition-colors cursor-pointer',
               viewMode === 'mobile' ? 'shadow-xs' : 'hover:opacity-80'
             )}
             style={
@@ -340,7 +306,7 @@ export const BuilderTopbar = ({
         <button
           type="button"
           onClick={() => setIsPreviewMode(false)}
-          className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold text-white transition-colors cursor-pointer shrink-0"
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white transition-colors cursor-pointer shrink-0"
           style={{ backgroundColor: 'var(--studio-primary)' }}
         >
           <EyeOff className="w-3.5 h-3.5" />
@@ -353,50 +319,43 @@ export const BuilderTopbar = ({
   const isPublishedClean =
     activePage.status === 'published' && !activePage.hasUnpublishedChanges;
 
+  const currentWidthBadge =
+    viewMode === 'desktop'
+      ? '100%'
+      : viewMode === 'tablet'
+      ? '768px'
+      : viewMode === 'mobile'
+      ? '375px'
+      : `${customViewportWidth}px`;
+
   return (
     <header
-      className="flex-none h-14 px-3 sm:px-4 flex items-center justify-between gap-2 border-b z-30 transition-colors"
+      className="flex-none h-12 px-3 flex items-center justify-between gap-2 border-b z-30 transition-colors"
       style={{
         backgroundColor: 'var(--studio-surface)',
         borderColor: 'var(--studio-border)',
         color: 'var(--studio-text-primary)',
       }}
     >
-      {/* Left: Brand, Page Switcher & Undo/Redo */}
+      {/* Left: Brand, Page Switcher + Reset Demo & Quick "+ Inserir" */}
       <div className="flex items-center gap-2 min-w-0">
-        {!isLeftPanelOpen && (
-          <button
-            type="button"
-            onClick={() => setIsLeftPanelOpen(true)}
-            className="p-2 rounded-lg border transition-colors cursor-pointer shrink-0"
-            style={{
-              backgroundColor: 'var(--studio-surface-subtle)',
-              borderColor: 'var(--studio-border)',
-              color: 'var(--studio-accent-text)',
-            }}
-            title="Abrir painel lateral"
-          >
-            <PanelLeftOpen className="w-4 h-4" />
-          </button>
-        )}
-
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2 shrink-0 pl-0.5">
           <div
-            className="w-8 h-8 rounded-lg flex items-center justify-center text-white font-bold text-sm shadow-xs"
+            className="w-7 h-7 rounded-lg flex items-center justify-center text-white font-bold text-xs shadow-xs"
             style={{
               background: 'linear-gradient(135deg, #065F46 0%, #16A34A 100%)',
             }}
           >
             O
           </div>
-          <span className="hidden xl:inline font-semibold text-sm tracking-tight">
-            Onyx CMS
+          <span className="hidden lg:inline font-semibold text-xs tracking-tight">
+            Onyx
           </span>
         </div>
 
-        {/* Active Page Selector + Pages Manager */}
+        {/* Active Page Selector + Status + Pages Manager + Resetar Demo */}
         <div
-          className="flex items-center rounded-lg border p-0.5 ml-1"
+          className="flex items-center rounded-lg border p-0.5"
           style={{
             backgroundColor: 'var(--studio-surface-subtle)',
             borderColor: 'var(--studio-border)',
@@ -410,7 +369,7 @@ export const BuilderTopbar = ({
             <select
               value={activePage.id}
               onChange={(e) => selectPage(e.target.value)}
-              className="bg-transparent text-xs font-medium py-1 pr-1 focus:outline-none cursor-pointer max-w-[130px] sm:max-w-[170px]"
+              className="bg-transparent text-xs font-medium py-0.5 pr-1 focus:outline-none cursor-pointer max-w-[125px] sm:max-w-[170px]"
               style={{ color: 'var(--studio-text-primary)' }}
               title="Trocar página ativa"
             >
@@ -430,7 +389,7 @@ export const BuilderTopbar = ({
           </div>
 
           <span
-            className="hidden md:inline-flex items-center gap-1 px-1.5 py-0.5 mx-1 rounded text-[10px] font-semibold"
+            className="hidden md:inline-flex items-center gap-1 px-1.5 py-0.5 mx-0.5 rounded text-[10px] font-semibold"
             style={
               isPublishedClean
                 ? { backgroundColor: '#DCFCE7', color: '#065F46' }
@@ -459,189 +418,52 @@ export const BuilderTopbar = ({
           <button
             type="button"
             onClick={() => setIsPagesModalOpen(true)}
-            className="p-1.5 rounded-md hover:bg-black/5 transition-colors cursor-pointer"
+            className="p-1 rounded-md hover:bg-black/5 transition-colors cursor-pointer"
             style={{ color: 'var(--studio-text-secondary)' }}
             title="Gerenciar Páginas"
           >
             <Settings2 className="w-3.5 h-3.5" />
           </button>
-        </div>
-
-        {/* CMS Modules: Collections, Media, Plugins, Releases, AI Copilot */}
-        <div className="hidden md:flex items-center gap-1">
-          <button
-            type="button"
-            onClick={() => setIsCollectionsModalOpen(true)}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer"
-            style={{
-              backgroundColor: 'var(--studio-surface)',
-              borderColor: 'var(--studio-border)',
-              color: 'var(--studio-text-primary)',
-            }}
-            title="Gerenciar Coleções Dinâmicas"
-          >
-            <Database className="w-3.5 h-3.5" style={{ color: 'var(--studio-accent)' }} />
-            <span className="hidden xl:inline">Coleções</span>
-          </button>
 
           <button
             type="button"
-            onClick={openMediaManager}
-            className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer"
-            style={{
-              backgroundColor: 'var(--studio-surface)',
-              borderColor: 'var(--studio-border)',
-              color: 'var(--studio-text-primary)',
+            onClick={() => {
+              if (
+                window.confirm(
+                  'Restaurar o projeto demo inicial (incluindo a vitrine em Frames na Home)? Alterações locais não exportadas serão substituídas.'
+                )
+              ) {
+                void resetDemoProject();
+              }
             }}
-            title="Abrir Biblioteca de Mídia"
+            className="hidden xl:inline-flex items-center gap-1 px-1.5 py-0.5 ml-0.5 rounded-md text-[10px] font-medium hover:bg-black/5 transition-colors cursor-pointer"
+            style={{ color: 'var(--studio-text-secondary)' }}
+            title="Resetar Demo para a vitrine padrão com Bento Frames"
           >
-            <ImageIcon className="w-3.5 h-3.5" style={{ color: 'var(--studio-accent)' }} />
-            <span className="hidden 2xl:inline">Mídia</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setIsPluginsModalOpen(true)}
-            className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer"
-            style={{
-              backgroundColor: 'var(--studio-surface)',
-              borderColor: 'var(--studio-border)',
-              color: 'var(--studio-text-primary)',
-            }}
-            title="Gerenciar Plugins & Extensões"
-          >
-            <Puzzle className="w-3.5 h-3.5" style={{ color: 'var(--studio-accent)' }} />
-            <span className="hidden 2xl:inline">Plugins</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setIsApiConnectionsModalOpen(true)}
-            className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer"
-            style={{
-              backgroundColor: 'var(--studio-surface)',
-              borderColor: 'var(--studio-border)',
-              color: 'var(--studio-text-primary)',
-            }}
-            title="Central de APIs Externas"
-          >
-            <Globe className="w-3.5 h-3.5" style={{ color: 'var(--studio-accent)' }} />
-            <span className="hidden 2xl:inline">APIs</span>
-            {apiConnections.length > 0 && (
-              <span
-                className="px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none"
-                style={{
-                  backgroundColor: 'var(--studio-accent-soft)',
-                  color: 'var(--studio-accent-text)',
-                }}
-              >
-                {apiConnections.length}
-              </span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setIsReleasesModalOpen(true)}
-            className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer"
-            style={{
-              backgroundColor: 'var(--studio-surface)',
-              borderColor: 'var(--studio-border)',
-              color: 'var(--studio-text-primary)',
-            }}
-            title="Histórico de Releases & Rollback"
-          >
-            <History className="w-3.5 h-3.5" style={{ color: 'var(--studio-accent)' }} />
-            <span className="hidden 2xl:inline">Releases</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setIsLeadsModalOpen(true)}
-            className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer"
-            style={{
-              backgroundColor: 'var(--studio-surface)',
-              borderColor: 'var(--studio-border)',
-              color: 'var(--studio-text-primary)',
-            }}
-            title="Leads captados em formulários e newsletters"
-          >
-            <Inbox className="w-3.5 h-3.5" style={{ color: 'var(--studio-accent)' }} />
-            <span className="hidden 2xl:inline">Leads</span>
-            {leads.length > 0 && (
-              <span
-                className="px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none"
-                style={{
-                  backgroundColor: 'var(--studio-accent-soft)',
-                  color: 'var(--studio-accent-text)',
-                }}
-              >
-                {leads.length}
-              </span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setIsAiCopilotOpen(true)}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer"
-            style={{
-              backgroundColor: 'var(--studio-accent-soft)',
-              borderColor: 'var(--studio-accent)',
-              color: 'var(--studio-accent-text)',
-            }}
-            title="Abrir Copiloto de IA"
-          >
-            <Sparkles className="w-3.5 h-3.5" />
-            <span className="hidden lg:inline">IA</span>
+            <RotateCcw className="w-3 h-3" />
+            <span>Resetar Demo</span>
           </button>
         </div>
 
-        {/* Undo / Redo */}
-        <div
-          className="hidden sm:flex items-center gap-0.5 p-1 rounded-lg border"
-          style={{
-            backgroundColor: 'var(--studio-surface-subtle)',
-            borderColor: 'var(--studio-border)',
+        <button
+          type="button"
+          onClick={() => {
+            setLeftPanelTab('blocks');
+            setIsLeftPanelOpen(true);
           }}
+          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-white transition-colors shadow-xs cursor-pointer shrink-0"
+          style={{ backgroundColor: 'var(--studio-accent)' }}
+          title="Inserir Elementos Livres e Blocos"
         >
-          <button
-            type="button"
-            onClick={undo}
-            disabled={!canUndo}
-            className={cn(
-              'p-1.5 rounded-md transition-colors',
-              canUndo
-                ? 'cursor-pointer hover:bg-black/5'
-                : 'opacity-35 cursor-not-allowed'
-            )}
-            style={{ color: 'var(--studio-text-primary)' }}
-            title="Desfazer (Ctrl+Z)"
-          >
-            <Undo2 className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={redo}
-            disabled={!canRedo}
-            className={cn(
-              'p-1.5 rounded-md transition-colors',
-              canRedo
-                ? 'cursor-pointer hover:bg-black/5'
-                : 'opacity-35 cursor-not-allowed'
-            )}
-            style={{ color: 'var(--studio-text-primary)' }}
-            title="Refazer (Ctrl+Shift+Z)"
-          >
-            <Redo2 className="w-3.5 h-3.5" />
-          </button>
-        </div>
+          <Plus className="w-3.5 h-3.5" />
+          <span>Inserir</span>
+        </button>
       </div>
 
-      {/* Center: Responsive Viewport + Custom Width + Zoom */}
+      {/* Center: Breakpoint Switcher + Width + Zoom + Undo/Redo */}
       <div className="flex items-center gap-1.5">
         <div
-          className="flex items-center gap-0.5 p-1 rounded-lg border"
+          className="flex items-center gap-0.5 p-0.5 rounded-lg border"
           style={{
             backgroundColor: 'var(--studio-surface-subtle)',
             borderColor: 'var(--studio-border)',
@@ -696,8 +518,15 @@ export const BuilderTopbar = ({
             <Smartphone className="w-3.5 h-3.5" />
           </button>
 
+          <span
+            className="hidden md:inline px-1.5 text-[10px] font-mono"
+            style={{ color: 'var(--studio-text-muted)' }}
+          >
+            {currentWidthBadge}
+          </span>
+
           <div
-            className="hidden 2xl:flex items-center gap-1 pl-1.5 ml-1 border-l"
+            className="hidden 2xl:flex items-center gap-1 pl-1.5 ml-0.5 border-l"
             style={{ borderColor: 'var(--studio-border)' }}
           >
             <button
@@ -766,7 +595,7 @@ export const BuilderTopbar = ({
 
         {/* Zoom Controls */}
         <div
-          className="hidden xl:flex items-center gap-0.5 p-1 rounded-lg border"
+          className="hidden xl:flex items-center gap-0.5 p-0.5 rounded-lg border"
           style={{
             backgroundColor: 'var(--studio-surface-subtle)',
             borderColor: 'var(--studio-border)',
@@ -801,9 +630,49 @@ export const BuilderTopbar = ({
             );
           })}
         </div>
+
+        {/* Undo / Redo */}
+        <div
+          className="hidden sm:flex items-center gap-0.5 p-0.5 rounded-lg border"
+          style={{
+            backgroundColor: 'var(--studio-surface-subtle)',
+            borderColor: 'var(--studio-border)',
+          }}
+        >
+          <button
+            type="button"
+            onClick={undo}
+            disabled={!canUndo}
+            className={cn(
+              'p-1.5 rounded-md transition-colors',
+              canUndo
+                ? 'cursor-pointer hover:bg-black/5'
+                : 'opacity-35 cursor-not-allowed'
+            )}
+            style={{ color: 'var(--studio-text-primary)' }}
+            title="Desfazer (Ctrl+Z)"
+          >
+            <Undo2 className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={redo}
+            disabled={!canRedo}
+            className={cn(
+              'p-1.5 rounded-md transition-colors',
+              canRedo
+                ? 'cursor-pointer hover:bg-black/5'
+                : 'opacity-35 cursor-not-allowed'
+            )}
+            style={{ color: 'var(--studio-text-primary)' }}
+            title="Refazer (Ctrl+Shift+Z)"
+          >
+            <Redo2 className="w-3.5 h-3.5" />
+          </button>
+        </div>
       </div>
 
-      {/* Right: Saving Indicator, Command Palette, Audit, Backup, Theme, Preview, JSON, Publish */}
+      {/* Right: Search Ctrl+K, Studio Theme, Export </>, Preview, Publish */}
       <div className="flex items-center gap-1.5 shrink-0">
         <span
           className="hidden 2xl:inline text-[10px] mr-0.5"
@@ -815,80 +684,22 @@ export const BuilderTopbar = ({
         <button
           type="button"
           onClick={() => setIsCommandPaletteOpen(true)}
-          className="hidden sm:flex items-center gap-1.5 px-2 py-1.5 rounded-lg border text-xs transition-colors cursor-pointer"
+          className="hidden sm:flex items-center gap-1.5 px-2 py-1 rounded-lg border text-xs transition-colors cursor-pointer"
           style={{
             backgroundColor: 'var(--studio-surface-subtle)',
             borderColor: 'var(--studio-border)',
             color: 'var(--studio-text-secondary)',
           }}
-          title="Abrir Command Palette (Ctrl+K / Cmd+K)"
+          title="Busca Rápida / Command Palette (Ctrl+K)"
         >
           <Search className="w-3.5 h-3.5" style={{ color: 'var(--studio-accent)' }} />
-          <kbd className="text-[10px] font-mono opacity-80">⌘K</kbd>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setIsAuditModalOpen(true)}
-          className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer"
-          style={{
-            backgroundColor: 'var(--studio-surface)',
-            borderColor:
-              auditReport.errorsCount > 0
-                ? 'rgba(239, 68, 68, 0.45)'
-                : auditReport.warningsCount > 0
-                ? 'rgba(245, 158, 11, 0.45)'
-                : 'var(--studio-border)',
-            color: 'var(--studio-text-primary)',
-          }}
-          title={`Auditoria Pré-Publicação (Score ${auditReport.score}/100 · ${auditIssuesCount} pendência(s))`}
-        >
-          <ShieldCheck
-            className="w-3.5 h-3.5"
-            style={{
-              color:
-                auditReport.errorsCount > 0
-                  ? '#EF4444'
-                  : auditReport.warningsCount > 0
-                  ? '#F59E0B'
-                  : 'var(--studio-accent)',
-            }}
-          />
-          <span
-            className="px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none"
-            style={
-              auditReport.errorsCount > 0
-                ? { backgroundColor: 'rgba(239, 68, 68, 0.14)', color: '#DC2626' }
-                : auditReport.warningsCount > 0
-                ? { backgroundColor: 'rgba(245, 158, 11, 0.16)', color: '#D97706' }
-                : {
-                    backgroundColor: 'var(--studio-accent-soft)',
-                    color: 'var(--studio-accent-text)',
-                  }
-            }
-          >
-            {auditIssuesCount === 0 ? 'OK' : auditIssuesCount}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setIsBackupModalOpen(true)}
-          className="p-2 rounded-lg border transition-colors cursor-pointer"
-          style={{
-            backgroundColor: 'var(--studio-surface-subtle)',
-            borderColor: 'var(--studio-border)',
-            color: 'var(--studio-text-secondary)',
-          }}
-          title="Backup & Restauração (.onyx.json)"
-        >
-          <Archive className="w-3.5 h-3.5" />
+          <kbd className="text-[10px] font-mono opacity-80">Ctrl+K</kbd>
         </button>
 
         <button
           type="button"
           onClick={toggleStudioTheme}
-          className="p-2 rounded-lg border transition-colors cursor-pointer"
+          className="p-1.5 rounded-lg border transition-colors cursor-pointer"
           style={{
             backgroundColor: 'var(--studio-surface-subtle)',
             borderColor: 'var(--studio-border)',
@@ -905,6 +716,21 @@ export const BuilderTopbar = ({
           ) : (
             <Sun className="w-3.5 h-3.5" />
           )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setIsJsonModalOpen(true)}
+          className="hidden lg:flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-medium transition-colors cursor-pointer"
+          style={{
+            backgroundColor: 'var(--studio-surface)',
+            borderColor: 'var(--studio-border)',
+            color: 'var(--studio-text-secondary)',
+          }}
+          title="Exportar TSX Limpo / JSON Headless"
+        >
+          <Code className="w-3.5 h-3.5" />
+          <span className="hidden xl:inline">Exportar</span>
         </button>
 
         <div
@@ -928,9 +754,9 @@ export const BuilderTopbar = ({
               });
               window.open(url, '_blank');
             }}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer hover:bg-black/5"
+            className="flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer hover:bg-black/5"
             style={{ color: 'var(--studio-text-primary)' }}
-            title="Visualizar projeto em nova aba (Fullscreen)"
+            title="Visualizar site em nova aba"
           >
             <ExternalLink
               className="w-3.5 h-3.5"
@@ -941,7 +767,7 @@ export const BuilderTopbar = ({
           <button
             type="button"
             onClick={() => setIsPreviewMode(true)}
-            className="px-1.5 py-1.5 border-l transition-colors cursor-pointer hover:bg-black/5"
+            className="px-1.5 py-1 border-l transition-colors cursor-pointer hover:bg-black/5"
             style={{
               borderColor: 'var(--studio-border)',
               color: 'var(--studio-text-secondary)',
@@ -954,23 +780,8 @@ export const BuilderTopbar = ({
 
         <button
           type="button"
-          onClick={() => setIsJsonModalOpen(true)}
-          className="hidden lg:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer"
-          style={{
-            backgroundColor: 'var(--studio-surface)',
-            borderColor: 'var(--studio-border)',
-            color: 'var(--studio-text-secondary)',
-          }}
-          title="Exportar TSX Limpo / JSON Headless"
-        >
-          <Code className="w-3.5 h-3.5" />
-          <span className="hidden xl:inline">Exportar</span>
-        </button>
-
-        <button
-          type="button"
           onClick={onExport}
-          className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold text-white transition-colors shadow-xs cursor-pointer"
+          className="flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold text-white transition-colors shadow-xs cursor-pointer"
           style={{ backgroundColor: 'var(--studio-primary)' }}
           onMouseEnter={(e) => {
             e.currentTarget.style.backgroundColor = 'var(--studio-primary-hover)';
