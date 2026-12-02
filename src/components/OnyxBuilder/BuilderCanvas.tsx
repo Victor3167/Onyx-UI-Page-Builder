@@ -54,6 +54,18 @@ import {
 } from './storefront/StorefrontContext';
 import { NodeSelectionOverlay } from './layout/canvas/NodeSelectionOverlay';
 import {
+  buildCanvasRootFromColumns,
+  findCanvasNode,
+  isTextEditableLeaf,
+} from './layout/canvas/canvasTypes';
+import {
+  canMoveCanvasNode,
+  findCanvasParentFrame,
+  getCanvasNodeDisplayLabel,
+  isRootCanvasNode,
+} from './layout/canvas/nodeTreeUtils';
+import { normalizeLayoutContainerProps } from './layout/layoutTypes';
+import {
   isFreePaletteItem,
   resolveFreeDropPayload,
   type CanvasFreeDropPayload,
@@ -656,6 +668,36 @@ export const BuilderCanvas = ({
         onLayoutInlineEditingChange: isPreviewMode
           ? undefined
           : ctx.setIsInlineCanvasEditing,
+        inlineEditNodeRequest: isPreviewMode ? null : ctx.inlineEditNodeRequest,
+        onNodeContextMenu: isPreviewMode
+          ? undefined
+          : (blockId, nodeId, x, y) => {
+              const blk = blocks.find((b) => b.id === blockId);
+              if (!blk || blk.type !== 'LayoutContainer') return;
+              const layoutCfg = normalizeLayoutContainerProps(blk.props);
+              const root =
+                layoutCfg.canvasRoot ?? buildCanvasRootFromColumns(layoutCfg);
+              if (isRootCanvasNode(root, nodeId)) return;
+              const hit = findCanvasNode(root, nodeId);
+              if (!hit) return;
+              const parent = findCanvasParentFrame(root, nodeId);
+              const moveFlags = canMoveCanvasNode(root, nodeId);
+              const schema = getBlockSchema(blk.type);
+              setContextMenu({
+                mode: 'node',
+                blockId,
+                blockLabel: blk.customLabel || schema.label || blk.type,
+                nodeId,
+                nodeLabel: getCanvasNodeDisplayLabel(hit.node),
+                isTextEditable: isTextEditableLeaf(hit.node),
+                parentNodeId:
+                  parent && !isRootCanvasNode(root, parent.id) ? parent.id : null,
+                canMoveUp: moveFlags.canMoveUp,
+                canMoveDown: moveFlags.canMoveDown,
+                x,
+                y,
+              });
+            },
         onSubmitLead: isPreviewMode
           ? async (payload) => {
               await ctx.addLead({
@@ -1266,6 +1308,18 @@ export const BuilderCanvas = ({
             isHidden={isPreviewMode || ctx.isInlineCanvasEditing}
             isDragging={Boolean(ctx.draggingPaletteItem)}
             onSelectNode={ctx.setActiveLayoutNode}
+            onMoveNodeUp={(blkId, nodeId) =>
+              ctx.moveLayoutNode(blkId, nodeId, 'up')
+            }
+            onMoveNodeDown={(blkId, nodeId) =>
+              ctx.moveLayoutNode(blkId, nodeId, 'down')
+            }
+            onDuplicateNode={(blkId, nodeId) =>
+              ctx.duplicateLayoutNode(blkId, nodeId)
+            }
+            onDeleteNode={(blkId, nodeId) =>
+              ctx.deleteLayoutNode(blkId, nodeId)
+            }
           />
         )}
       </div>
@@ -1414,6 +1468,28 @@ export const BuilderCanvas = ({
           onMoveUp={(id) => ctx.moveBlockUp(id)}
           onMoveDown={(id) => ctx.moveBlockDown(id)}
           onDelete={(id) => ctx.deleteBlock(id)}
+          onEditNodeText={(blkId, nodeId) =>
+            ctx.requestInlineEditNode(blkId, nodeId)
+          }
+          onDuplicateNode={(blkId, nodeId) =>
+            ctx.duplicateLayoutNode(blkId, nodeId)
+          }
+          onWrapNodeInFrame={(blkId, nodeId) =>
+            ctx.wrapLayoutNodeInFrame(blkId, nodeId)
+          }
+          onMoveNodeUp={(blkId, nodeId) =>
+            ctx.moveLayoutNode(blkId, nodeId, 'up')
+          }
+          onMoveNodeDown={(blkId, nodeId) =>
+            ctx.moveLayoutNode(blkId, nodeId, 'down')
+          }
+          onSelectParentNode={(blkId, parentNodeId) =>
+            ctx.setActiveLayoutNode(blkId, parentNodeId)
+          }
+          onDeleteNode={(blkId, nodeId) =>
+            ctx.deleteLayoutNode(blkId, nodeId)
+          }
+          onSelectSection={(blkId) => ctx.setActiveLayoutNode(blkId, null)}
         />
       )}
     </div>

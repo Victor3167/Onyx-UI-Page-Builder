@@ -36,10 +36,12 @@ export interface CanvasNodeEditContext {
   useExternalOverlay?: boolean;
   onSelectNode: (nodeId: string) => void;
   onDoubleClickTextNode?: (nodeId: string) => void;
+  onContextMenuNode?: (node: TNode, x: number, y: number) => void;
   onNavigatePreview?: (href: string) => void;
   activeBreakpoint?: ResponsiveBreakpoint;
   stackOnMobile?: boolean;
   rootIsGrid?: boolean;
+  rootNodeId?: string;
   draggingPaletteItem?: DraggingPaletteItem | null;
   renderEmbeddedBlock?: (
     blockType: string,
@@ -133,12 +135,22 @@ export const CanvasNodeView = ({ node, edit }: CanvasNodeProps) => {
       ? edit.simulateState
       : undefined;
 
-  const isRootFrame = node.kind === 'frame' && node.id === 'layout-root';
+  const isRootFrame =
+    node.kind === 'frame' &&
+    (node.id === 'layout-root' || node.id === edit?.rootNodeId);
 
   const handleClick = (e: React.MouseEvent) => {
     if (!isEdit || !edit) return;
     e.stopPropagation();
     edit.onSelectNode(node.id);
+  };
+
+  const handleContextMenu = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!isEdit || !edit?.onContextMenuNode || isRootFrame) return;
+    e.preventDefault();
+    e.stopPropagation();
+    edit.onSelectNode(node.id);
+    edit.onContextMenuNode(node, e.clientX, e.clientY);
   };
 
   const handleDoubleClick = (e: React.MouseEvent) => {
@@ -233,6 +245,7 @@ export const CanvasNodeView = ({ node, edit }: CanvasNodeProps) => {
         style={leafNodeStyle(node)}
         onClick={handleClick}
         onDoubleClick={handleDoubleClick}
+        onContextMenu={handleContextMenu}
         onDragOver={handleLeafDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleLeafDrop}
@@ -315,6 +328,7 @@ export const CanvasNodeView = ({ node, edit }: CanvasNodeProps) => {
       style={frameNodeStyle(frame)}
       onClick={handleClick}
       onDoubleClick={handleDoubleClick}
+      onContextMenu={handleContextMenu}
       onDragOver={handleFrameDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleFrameDrop}

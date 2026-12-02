@@ -5,6 +5,7 @@ import {
   AlignRight,
   ArrowLeft,
   ChevronRight,
+  Copy,
   FlaskConical,
   Globe,
   Laptop,
@@ -86,6 +87,7 @@ import {
 import {
   findCanvasNodeAncestors,
   getCanvasNodeDisplayLabel,
+  isRootCanvasNode,
   updateCanvasNodeInTree,
 } from './layout/canvas/nodeTreeUtils';
 import { FormBuilderInspector } from './forms/FormBuilderInspector';
@@ -937,14 +939,20 @@ export const BuilderSidebar = ({
     activeBreakpoint
   );
 
-  const layoutBreadcrumbAncestors =
+  const { layoutBreadcrumbAncestors, isActiveNodeRoot } =
     selectedBlock.type === 'LayoutContainer' && ctx?.activeLayoutNodeId
       ? (() => {
           const layoutCfg = normalizeLayoutContainerProps(props);
           const root = layoutCfg.canvasRoot ?? buildCanvasRootFromColumns(layoutCfg);
-          return findCanvasNodeAncestors(root, ctx.activeLayoutNodeId);
+          return {
+            layoutBreadcrumbAncestors: findCanvasNodeAncestors(
+              root,
+              ctx.activeLayoutNodeId
+            ),
+            isActiveNodeRoot: isRootCanvasNode(root, ctx.activeLayoutNodeId),
+          };
         })()
-      : [];
+      : { layoutBreadcrumbAncestors: [], isActiveNodeRoot: true };
   const activeBreadcrumbNode =
     layoutBreadcrumbAncestors.length > 0
       ? layoutBreadcrumbAncestors[layoutBreadcrumbAncestors.length - 1]
@@ -964,7 +972,7 @@ export const BuilderSidebar = ({
         className="flex flex-col border-b"
         style={{ borderColor: 'var(--studio-border)' }}
       >
-        <div className="flex items-center justify-between px-4 pt-3 pb-2">
+        <div className="flex items-center justify-between gap-2 px-4 pt-3 pb-2">
           <div className="min-w-0">
             <h3 className="text-sm font-semibold truncate">
               {activeBreadcrumbNode
@@ -982,15 +990,49 @@ export const BuilderSidebar = ({
                 : selectedBlock.type}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-lg hover:bg-black/5 transition-colors cursor-pointer shrink-0"
-            style={{ color: 'var(--studio-text-secondary)' }}
-            title="Limpar seleção (ver Configurações da Página)"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-1 shrink-0">
+            {activeBreadcrumbNode && !isActiveNodeRoot && ctx && (
+              <>
+                <button
+                  type="button"
+                  onClick={() =>
+                    ctx.duplicateLayoutNode(
+                      selectedBlock.id,
+                      activeBreadcrumbNode.id
+                    )
+                  }
+                  className="p-1.5 rounded-lg hover:bg-black/5 transition-colors cursor-pointer"
+                  style={{ color: 'var(--studio-text-secondary)' }}
+                  title="Duplicar elemento selecionado"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    ctx.deleteLayoutNode(
+                      selectedBlock.id,
+                      activeBreadcrumbNode.id
+                    )
+                  }
+                  className="p-1.5 rounded-lg hover:bg-red-500/10 transition-colors cursor-pointer"
+                  style={{ color: 'var(--studio-danger)' }}
+                  title="Excluir elemento selecionado (Delete)"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-1.5 rounded-lg hover:bg-black/5 transition-colors cursor-pointer"
+              style={{ color: 'var(--studio-text-secondary)' }}
+              title="Limpar seleção (ver Configurações da Página)"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         {layoutBreadcrumbAncestors.length > 0 && ctx && (

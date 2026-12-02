@@ -10,6 +10,7 @@ import {
 import {
   buildCanvasRootFromColumns,
   findCanvasNode,
+  isTextEditableLeaf,
   walkCanvasNodes,
   type CanvasFrameNode,
   type CanvasSimulateState,
@@ -49,6 +50,17 @@ export interface LayoutContainerBlockProps {
   onSelectLayoutNode?: (blockId: string, nodeId: string) => void;
   onLayoutPropsChange?: (nextProps: Record<string, unknown>) => void;
   onInlineEditingChange?: (isEditing: boolean) => void;
+  inlineEditNodeRequest?: {
+    blockId: string;
+    nodeId: string;
+    nonce: number;
+  } | null;
+  onNodeContextMenu?: (
+    blockId: string,
+    nodeId: string,
+    x: number,
+    y: number
+  ) => void;
 }
 
 const MAX_WIDTH_CLASS: Record<string, string> = {
@@ -74,6 +86,8 @@ export const LayoutContainerBlock = ({
   onSelectLayoutNode,
   onLayoutPropsChange,
   onInlineEditingChange,
+  inlineEditNodeRequest = null,
+  onNodeContextMenu,
 }: LayoutContainerBlockProps) => {
   const config = useMemo(
     () => normalizeLayoutContainerProps(rawProps),
@@ -97,6 +111,22 @@ export const LayoutContainerBlock = ({
       window.removeEventListener('drop', clearDrop);
     };
   }, []);
+
+  useEffect(() => {
+    if (
+      isPreviewMode ||
+      !inlineEditNodeRequest ||
+      inlineEditNodeRequest.blockId !== blockId
+    ) {
+      return;
+    }
+    const hit = findCanvasNode(canvasRoot, inlineEditNodeRequest.nodeId);
+    if (hit && isTextEditableLeaf(hit.node)) {
+      setInlineEditNodeId(inlineEditNodeRequest.nodeId);
+      onInlineEditingChange?.(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inlineEditNodeRequest?.nonce, isPreviewMode, blockId]);
 
   const openInline = (nodeId: string) => {
     setInlineEditNodeId(nodeId);
@@ -143,11 +173,15 @@ export const LayoutContainerBlock = ({
           stackOnMobile: config.stackOnMobile,
           activeBreakpoint,
           rootIsGrid: true,
+          rootNodeId: canvasRoot.id,
           draggingPaletteItem,
           renderEmbeddedBlock,
           onNavigatePreview,
           onSelectNode: (nodeId) => onSelectLayoutNode(blockId, nodeId),
           onDoubleClickTextNode: openInline,
+          onContextMenuNode: onNodeContextMenu
+            ? (node, x, y) => onNodeContextMenu(blockId, node.id, x, y)
+            : undefined,
           activeDropTarget,
           onDragHoverTarget: setActiveDropTarget,
           onDropFreePayload: handleDropFreePayload,

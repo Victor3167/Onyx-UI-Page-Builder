@@ -102,6 +102,17 @@ export interface RenderBlockContext {
     nextProps: Record<string, unknown>
   ) => void;
   onLayoutInlineEditingChange?: (isEditing: boolean) => void;
+  inlineEditNodeRequest?: {
+    blockId: string;
+    nodeId: string;
+    nonce: number;
+  } | null;
+  onNodeContextMenu?: (
+    blockId: string,
+    nodeId: string,
+    x: number,
+    y: number
+  ) => void;
 }
 
 export function pickWeightedVariant(
@@ -802,6 +813,8 @@ export function renderOnyxBlockComponent(
               : undefined
           }
           onInlineEditingChange={cmsCtx?.onLayoutInlineEditingChange}
+          inlineEditNodeRequest={cmsCtx?.inlineEditNodeRequest}
+          onNodeContextMenu={cmsCtx?.onNodeContextMenu}
         />
       );
 

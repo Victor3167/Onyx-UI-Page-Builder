@@ -409,6 +409,7 @@ export {
 export {
   calcTreeDropPosition,
   canDropCanvasNode,
+  canMoveCanvasNode,
   cloneCanvasNodeWithNewIds,
   createEmptyFrameNode,
   createLeafNodeFromType,
@@ -420,16 +421,26 @@ export {
   insertCanvasNodeInTree,
   insertNodeRelativeToTarget,
   isCanvasDescendant,
+  isRootCanvasNode,
   moveCanvasNodeInTree,
   removeCanvasNodeFromTree,
   reparentCanvasNodeInTree,
   resolveDefaultContainerFrameId,
+  resolveDeleteShortcutAction,
+  resolveNextSelectionAfterNodeDelete,
   updateCanvasNodeInTree,
   wrapCanvasNodeInFrame,
   type CanvasDropEdge,
+  type DeleteShortcutResolution,
   type TreeDropPosition,
 } from './components/OnyxBuilder/layout/canvas/nodeTreeUtils';
-export { replacePresentHistory } from './components/OnyxBuilder/store/history';
+export {
+  replacePresentHistory,
+  createHistory,
+  pushHistory,
+  undoHistory,
+  redoHistory,
+} from './components/OnyxBuilder/store/history';
 export {
   ProductDetailBlock,
   type ProductDetailBlockProps,

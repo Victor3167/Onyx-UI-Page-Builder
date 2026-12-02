@@ -167,11 +167,18 @@ export function insertCanvasNodeInTree(
   });
 }
 
+export function isRootCanvasNode(
+  root: CanvasFrameNode,
+  nodeId: string
+): boolean {
+  return nodeId === root.id || nodeId === 'layout-root';
+}
+
 export function removeCanvasNodeFromTree(
   root: CanvasFrameNode,
   nodeId: string
 ): CanvasFrameNode {
-  if (nodeId === root.id) return root;
+  if (isRootCanvasNode(root, nodeId)) return root;
   const visit = (frame: CanvasFrameNode): CanvasFrameNode => ({
     ...frame,
     children: frame.children
@@ -441,4 +448,93 @@ export function insertNodeRelativeToTarget(
       : parentFrame.children.length;
 
   return insertCanvasNodeInTree(root, parentFrame.id, newNode, insertAt);
+}
+
+export function canMoveCanvasNode(
+  root: CanvasFrameNode,
+  nodeId: string
+): { canMoveUp: boolean; canMoveDown: boolean } {
+  if (isRootCanvasNode(root, nodeId)) {
+    return { canMoveUp: false, canMoveDown: false };
+  }
+  const parent = findCanvasParentFrame(root, nodeId);
+  if (!parent) return { canMoveUp: false, canMoveDown: false };
+  const idx = parent.children.findIndex((c) => c.id === nodeId);
+  return {
+    canMoveUp: idx > 0,
+    canMoveDown: idx >= 0 && idx < parent.children.length - 1,
+  };
+}
+
+/**
+ * Selects a neighboring sibling (or the non-root parent frame) after removing
+ * a node from `root`. Returns `null` when only the root section remains.
+ */
+export function resolveNextSelectionAfterNodeDelete(
+  root: CanvasFrameNode,
+  nodeId: string
+): string | null {
+  if (isRootCanvasNode(root, nodeId)) return null;
+  const parent = findCanvasParentFrame(root, nodeId);
+  if (!parent) return null;
+  const idx = parent.children.findIndex((c) => c.id === nodeId);
+  const remaining = parent.children.filter((c) => c.id !== nodeId);
+  if (remaining.length > 0) {
+    const safeIdx = Math.min(Math.max(0, idx), remaining.length - 1);
+    return remaining[safeIdx].id;
+  }
+  if (!isRootCanvasNode(root, parent.id)) {
+    return parent.id;
+  }
+  return null;
+}
+
+export type DeleteShortcutResolution =
+  | { action: 'none' }
+  | { action: 'delete-node'; blockId: string; nodeId: string }
+  | { action: 'delete-block'; blockId: string };
+
+/**
+ * Pure keyboard `Delete`/`Backspace` target resolution: deletes ONLY the active
+ * non-root canvas node when `activeLayoutNodeId` is selected, falling back to
+ * deleting the section only when no free node is selected.
+ */
+export function resolveDeleteShortcutAction(opts: {
+  isPreviewMode: boolean;
+  isInlineEditing: boolean;
+  isEditableTarget: boolean;
+  hasOpenModal: boolean;
+  activeBlockId: string | null;
+  activeBlockType: string | null;
+  activeLayoutNodeId: string | null;
+  canvasRoot?: CanvasFrameNode | null;
+}): DeleteShortcutResolution {
+  if (
+    opts.isPreviewMode ||
+    opts.isInlineEditing ||
+    opts.isEditableTarget ||
+    opts.hasOpenModal ||
+    !opts.activeBlockId
+  ) {
+    return { action: 'none' };
+  }
+
+  if (opts.activeBlockType === 'LayoutContainer' && opts.activeLayoutNodeId) {
+    if (opts.activeLayoutNodeId === 'layout-root') {
+      return { action: 'none' };
+    }
+    if (
+      opts.canvasRoot &&
+      isRootCanvasNode(opts.canvasRoot, opts.activeLayoutNodeId)
+    ) {
+      return { action: 'none' };
+    }
+    return {
+      action: 'delete-node',
+      blockId: opts.activeBlockId,
+      nodeId: opts.activeLayoutNodeId,
+    };
+  }
+
+  return { action: 'delete-block', blockId: opts.activeBlockId };
 }

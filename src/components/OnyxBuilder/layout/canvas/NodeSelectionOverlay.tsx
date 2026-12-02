@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef } from 'react';
+import { ArrowDown, ArrowUp, Copy, Trash2 } from 'lucide-react';
 import type { BuilderBlock } from '../../store/types';
 import { normalizeLayoutContainerProps } from '../layoutTypes';
 import {
@@ -6,8 +7,10 @@ import {
   type CanvasSimulateState,
 } from './canvasTypes';
 import {
+  canMoveCanvasNode,
   findCanvasNodeAncestors,
   getCanvasNodeDisplayLabel,
+  isRootCanvasNode,
 } from './nodeTreeUtils';
 
 interface NodeSelectionOverlayProps {
@@ -21,6 +24,10 @@ interface NodeSelectionOverlayProps {
   isHidden: boolean;
   isDragging?: boolean;
   onSelectNode: (blockId: string, nodeId: string | null) => void;
+  onMoveNodeUp?: (blockId: string, nodeId: string) => void;
+  onMoveNodeDown?: (blockId: string, nodeId: string) => void;
+  onDuplicateNode?: (blockId: string, nodeId: string) => void;
+  onDeleteNode?: (blockId: string, nodeId: string) => void;
 }
 
 function positionBoxFromElement(
@@ -57,6 +64,10 @@ export const NodeSelectionOverlay = ({
   isHidden,
   isDragging = false,
   onSelectNode,
+  onMoveNodeUp,
+  onMoveNodeDown,
+  onDuplicateNode,
+  onDeleteNode,
 }: NodeSelectionOverlayProps) => {
   const overlayRef = useRef<HTMLDivElement | null>(null);
   const selectedBoxRef = useRef<HTMLDivElement | null>(null);
@@ -70,13 +81,26 @@ export const NodeSelectionOverlay = ({
 
   const isSimulating = simulateState !== 'none';
 
-  const breadcrumbChain = useMemo(() => {
+  const { canvasRoot, breadcrumbChain, isSelectedRoot, moveState } = useMemo(() => {
     if (!activeBlock || !activeNodeId || activeBlock.type !== 'LayoutContainer') {
-      return [];
+      return {
+        canvasRoot: null,
+        breadcrumbChain: [],
+        isSelectedRoot: true,
+        moveState: { canMoveUp: false, canMoveDown: false },
+      };
     }
     const cfg = normalizeLayoutContainerProps(activeBlock.props);
     const root = cfg.canvasRoot ?? buildCanvasRootFromColumns(cfg);
-    return findCanvasNodeAncestors(root, activeNodeId);
+    const selectedRoot = isRootCanvasNode(root, activeNodeId);
+    return {
+      canvasRoot: root,
+      breadcrumbChain: findCanvasNodeAncestors(root, activeNodeId),
+      isSelectedRoot: selectedRoot,
+      moveState: selectedRoot
+        ? { canMoveUp: false, canMoveDown: false }
+        : canMoveCanvasNode(root, activeNodeId),
+    };
   }, [activeBlock, activeNodeId]);
 
   const parentNodeId =
@@ -132,9 +156,12 @@ export const NodeSelectionOverlay = ({
     }
 
     const overlayRect = overlay.getBoundingClientRect();
-    const isSelectedRoot = activeNodeId === 'layout-root';
+    const isRootTarget =
+      activeNodeId && canvasRoot
+        ? isRootCanvasNode(canvasRoot, activeNodeId)
+        : activeNodeId === 'layout-root';
     const selEl =
-      activeNodeId && !isSelectedRoot ? findNodeElement(activeNodeId) : null;
+      activeNodeId && !isRootTarget ? findNodeElement(activeNodeId) : null;
     const selRect = positionBoxFromElement(
       selectedBoxRef.current,
       selEl,
@@ -166,6 +193,7 @@ export const NodeSelectionOverlay = ({
     activeNodeId,
     parentNodeId,
     breadcrumbChain.length,
+    canvasRoot,
     findNodeElement,
     syncHoverBox,
   ]);
@@ -338,6 +366,66 @@ export const NodeSelectionOverlay = ({
             </React.Fragment>
           );
         })}
+
+        {activeBlockId && activeNodeId && !isSelectedRoot && (
+          <>
+            <span className="mx-0.5 h-3 w-px bg-white/25 shrink-0" />
+            {onMoveNodeUp && (
+              <button
+                type="button"
+                disabled={!moveState.canMoveUp}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onMoveNodeUp(activeBlockId, activeNodeId);
+                }}
+                title="Mover elemento acima"
+                className="p-0.5 rounded hover:bg-white/20 cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+              >
+                <ArrowUp className="w-2.5 h-2.5" />
+              </button>
+            )}
+            {onMoveNodeDown && (
+              <button
+                type="button"
+                disabled={!moveState.canMoveDown}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onMoveNodeDown(activeBlockId, activeNodeId);
+                }}
+                title="Mover elemento abaixo"
+                className="p-0.5 rounded hover:bg-white/20 cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+              >
+                <ArrowDown className="w-2.5 h-2.5" />
+              </button>
+            )}
+            {onDuplicateNode && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onDuplicateNode(activeBlockId, activeNodeId);
+                }}
+                title="Duplicar elemento"
+                className="p-0.5 rounded hover:bg-white/20 cursor-pointer"
+              >
+                <Copy className="w-2.5 h-2.5" />
+              </button>
+            )}
+            {onDeleteNode && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onDeleteNode(activeBlockId, activeNodeId);
+                }}
+                title="Excluir elemento (Delete)"
+                className="p-0.5 rounded text-red-200 hover:bg-red-500/80 hover:text-white cursor-pointer"
+              >
+                <Trash2 className="w-2.5 h-2.5" />
+              </button>
+            )}
+          </>
+        )}
       </div>
     </div>
   );

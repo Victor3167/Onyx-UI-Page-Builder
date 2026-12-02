@@ -101,8 +101,16 @@ import {
   type FreeCanvasPresetId,
 } from '../layout/canvas/freeElementPresets';
 import {
+  duplicateCanvasNodeInTree,
+  findCanvasParentFrame,
   insertNodeRelativeToTarget,
+  isRootCanvasNode,
+  moveCanvasNodeInTree,
+  removeCanvasNodeFromTree,
   resolveDefaultContainerFrameId,
+  resolveDeleteShortcutAction,
+  resolveNextSelectionAfterNodeDelete,
+  wrapCanvasNodeInFrame,
 } from '../layout/canvas/nodeTreeUtils';
 import {
   commitLayoutCanvasRoot,
@@ -1620,6 +1628,12 @@ export interface BuilderContextValue {
   setCanvasSimulateState: (state: CanvasSimulateState) => void;
   isInlineCanvasEditing: boolean;
   setIsInlineCanvasEditing: (editing: boolean) => void;
+  deleteLayoutNode: (blockId: string, nodeId: string) => void;
+  duplicateLayoutNode: (blockId: string, nodeId: string) => void;
+  moveLayoutNode: (blockId: string, nodeId: string, direction: 'up' | 'down') => void;
+  wrapLayoutNodeInFrame: (blockId: string, nodeId: string) => void;
+  inlineEditNodeRequest: { blockId: string; nodeId: string; nonce: number } | null;
+  requestInlineEditNode: (blockId: string, nodeId: string) => void;
   setStudioTheme: (theme: StudioTheme) => void;
   toggleStudioTheme: () => void;
   setViewMode: (mode: ViewportMode) => void;
@@ -1753,6 +1767,11 @@ export const BuilderProvider = ({
   const [canvasSimulateState, setCanvasSimulateStateState] =
     useState<CanvasSimulateState>('none');
   const [isInlineCanvasEditing, setIsInlineCanvasEditing] = useState(false);
+  const [inlineEditNodeRequest, setInlineEditNodeRequest] = useState<{
+    blockId: string;
+    nodeId: string;
+    nonce: number;
+  } | null>(null);
   const [draggingPaletteItem, setDraggingPaletteItem] =
     useState<DraggingPaletteItem | null>(null);
   const [activeGlobalSlot, setActiveGlobalSlotState] =
@@ -2078,7 +2097,90 @@ export const BuilderProvider = ({
     });
   };
 
-  // Global keyboard shortcuts (Ctrl+K Command Palette / Undo / Redo / Escape)
+  const requestInlineEditNode = (blockId: string, nodeId: string) => {
+    setActiveLayoutNode(blockId, nodeId);
+    setInlineEditNodeRequest({
+      blockId,
+      nodeId,
+      nonce: Date.now() + Math.random(),
+    });
+  };
+
+  const commitLayoutTreeUpdate = (
+    blockId: string,
+    transform: (
+      root: CanvasFrameNode
+    ) => { nextRoot: CanvasFrameNode; nextNodeId?: string | null; unchanged?: boolean }
+  ) => {
+    const targetBlock = blocks.find((b) => b.id === blockId);
+    if (!targetBlock || targetBlock.type !== 'LayoutContainer') return;
+    const layoutCfg = normalizeLayoutContainerProps(targetBlock.props);
+    const canvasRoot =
+      layoutCfg.canvasRoot ?? buildCanvasRootFromColumns(layoutCfg);
+    const outcome = transform(canvasRoot);
+    if (outcome.unchanged) return;
+    const nextCfg = commitLayoutCanvasRoot(layoutCfg, outcome.nextRoot);
+    dispatch({
+      type: 'UPDATE_BLOCK_PROPS',
+      id: blockId,
+      props: { ...targetBlock.props, ...nextCfg },
+    });
+    if (outcome.nextNodeId !== undefined) {
+      setActiveLayoutNode(blockId, outcome.nextNodeId);
+    }
+  };
+
+  const deleteLayoutNode = (blockId: string, nodeId: string) => {
+    commitLayoutTreeUpdate(blockId, (root) => {
+      if (isRootCanvasNode(root, nodeId)) {
+        return { nextRoot: root, unchanged: true };
+      }
+      const nextNodeId = resolveNextSelectionAfterNodeDelete(root, nodeId);
+      const nextRoot = removeCanvasNodeFromTree(root, nodeId);
+      return { nextRoot, nextNodeId };
+    });
+  };
+
+  const duplicateLayoutNode = (blockId: string, nodeId: string) => {
+    commitLayoutTreeUpdate(blockId, (root) => {
+      if (isRootCanvasNode(root, nodeId)) {
+        return { nextRoot: root, unchanged: true };
+      }
+      const { root: nextRoot, newNodeId } = duplicateCanvasNodeInTree(root, nodeId);
+      return {
+        nextRoot,
+        ...(newNodeId ? { nextNodeId: newNodeId } : {}),
+      };
+    });
+  };
+
+  const moveLayoutNode = (
+    blockId: string,
+    nodeId: string,
+    direction: 'up' | 'down'
+  ) => {
+    commitLayoutTreeUpdate(blockId, (root) => {
+      if (isRootCanvasNode(root, nodeId)) {
+        return { nextRoot: root, unchanged: true };
+      }
+      return { nextRoot: moveCanvasNodeInTree(root, nodeId, direction) };
+    });
+  };
+
+  const wrapLayoutNodeInFrame = (blockId: string, nodeId: string) => {
+    commitLayoutTreeUpdate(blockId, (root) => {
+      if (isRootCanvasNode(root, nodeId)) {
+        return { nextRoot: root, unchanged: true };
+      }
+      const { root: nextRoot, wrapperFrameId } = wrapCanvasNodeInFrame(root, nodeId);
+      return {
+        nextRoot,
+        ...(wrapperFrameId ? { nextNodeId: wrapperFrameId } : {}),
+      };
+    });
+  };
+
+  // Global keyboard shortcuts (Ctrl+K Command Palette / Undo / Redo / Delete / Escape)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       const isMod = e.metaKey || e.ctrlKey;
@@ -2089,6 +2191,30 @@ export const BuilderProvider = ({
         setIsCommandPaletteOpen((prev) => !prev);
         return;
       }
+
+      const target = e.target as HTMLElement | null;
+      const isEditableTarget =
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        target instanceof HTMLSelectElement ||
+        Boolean(target?.isContentEditable) ||
+        target?.getAttribute?.('contenteditable') === 'true';
+
+      const hasOpenModal =
+        isCommandPaletteOpen ||
+        isAuditModalOpen ||
+        isBackupModalOpen ||
+        isLeadsModalOpen ||
+        isMediaModalOpen ||
+        isPagesModalOpen ||
+        isCollectionsModalOpen ||
+        isReleasesModalOpen ||
+        isPluginsModalOpen ||
+        isAiCopilotOpen ||
+        isJsonModalOpen ||
+        isSelectorOpen ||
+        isGoogleFontsModalOpen ||
+        isApiConnectionsModalOpen;
 
       if (e.key === 'Escape') {
         if (isCommandPaletteOpen) {
@@ -2141,20 +2267,78 @@ export const BuilderProvider = ({
           setIsSelectorOpen(false);
           return;
         }
+        if (isGoogleFontsModalOpen) {
+          setIsGoogleFontsModalOpen(false);
+          return;
+        }
+        if (isApiConnectionsModalOpen) {
+          setIsApiConnectionsModalOpen(false);
+          return;
+        }
         if (isPreviewMode) {
           setIsPreviewMode(false);
           return;
         }
+        if (!isEditableTarget && !isInlineCanvasEditing) {
+          if (
+            activeBlockId &&
+            activeLayoutNodeId &&
+            selectedBlock?.type === 'LayoutContainer'
+          ) {
+            const cfg = normalizeLayoutContainerProps(selectedBlock.props);
+            const root = cfg.canvasRoot ?? buildCanvasRootFromColumns(cfg);
+            const parent = findCanvasParentFrame(root, activeLayoutNodeId);
+            if (parent && !isRootCanvasNode(root, parent.id)) {
+              setActiveLayoutNode(activeBlockId, parent.id);
+            } else {
+              setActiveLayoutNode(activeBlockId, null);
+            }
+            return;
+          }
+          if (activeBlockId || activeGlobalSlot) {
+            setActiveBlockId(null);
+            setActiveGlobalSlot(null);
+            return;
+          }
+        }
       }
 
-      const target = e.target as HTMLElement | null;
-      const isEditableTarget =
-        target instanceof HTMLInputElement ||
-        target instanceof HTMLTextAreaElement ||
-        target instanceof HTMLSelectElement ||
-        Boolean(target?.isContentEditable);
-
       if (isEditableTarget) return;
+
+      if (!isMod && (e.key === 'Delete' || e.key === 'Backspace')) {
+        const canvasRoot =
+          selectedBlock?.type === 'LayoutContainer'
+            ? normalizeLayoutContainerProps(selectedBlock.props).canvasRoot ??
+              buildCanvasRootFromColumns(
+                normalizeLayoutContainerProps(selectedBlock.props)
+              )
+            : null;
+        const resolution = resolveDeleteShortcutAction({
+          isPreviewMode,
+          isInlineEditing: isInlineCanvasEditing,
+          isEditableTarget,
+          hasOpenModal,
+          activeBlockId,
+          activeBlockType: selectedBlock ? String(selectedBlock.type) : null,
+          activeLayoutNodeId,
+          canvasRoot,
+        });
+        if (resolution.action === 'delete-node') {
+          e.preventDefault();
+          deleteLayoutNode(resolution.blockId, resolution.nodeId);
+          return;
+        }
+        if (resolution.action === 'delete-block') {
+          e.preventDefault();
+          dispatch({ type: 'DELETE_BLOCK', id: resolution.blockId });
+          if (activeBlockId === resolution.blockId) {
+            setActiveBlockIdState(null);
+            setActiveLayoutNodeIdState(null);
+            setCanvasSimulateStateState('none');
+          }
+          return;
+        }
+      }
 
       if (!isMod) return;
 
@@ -2182,7 +2366,15 @@ export const BuilderProvider = ({
     isAiCopilotOpen,
     isJsonModalOpen,
     isSelectorOpen,
+    isGoogleFontsModalOpen,
+    isApiConnectionsModalOpen,
     isPreviewMode,
+    isInlineCanvasEditing,
+    activeBlockId,
+    activeLayoutNodeId,
+    activeGlobalSlot,
+    selectedBlock,
+    blocks,
   ]);
 
   const selectPage = (pageId: string) => {
@@ -2711,6 +2903,12 @@ export const BuilderProvider = ({
     setCanvasSimulateState,
     isInlineCanvasEditing,
     setIsInlineCanvasEditing,
+    deleteLayoutNode,
+    duplicateLayoutNode,
+    moveLayoutNode,
+    wrapLayoutNodeInFrame,
+    inlineEditNodeRequest,
+    requestInlineEditNode,
     setStudioTheme,
     toggleStudioTheme,
     setViewMode,
