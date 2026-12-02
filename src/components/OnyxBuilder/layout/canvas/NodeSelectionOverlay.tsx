@@ -19,6 +19,7 @@ interface NodeSelectionOverlayProps {
   simulateState: CanvasSimulateState;
   scale: number;
   isHidden: boolean;
+  isDragging?: boolean;
   onSelectNode: (blockId: string, nodeId: string | null) => void;
 }
 
@@ -54,6 +55,7 @@ export const NodeSelectionOverlay = ({
   simulateState,
   scale,
   isHidden,
+  isDragging = false,
   onSelectNode,
 }: NodeSelectionOverlayProps) => {
   const overlayRef = useRef<HTMLDivElement | null>(null);
@@ -285,12 +287,14 @@ export const NodeSelectionOverlay = ({
         }}
       />
 
-      {/* Compact Floating Breadcrumb Pill (pointer-events only on pill buttons) */}
+      {/* Compact Floating Breadcrumb Pill (pointer-events only on pill buttons, disabled during drag) */}
       <div
         ref={breadcrumbRef}
         data-inline-ignore="true"
         data-builder-ui="true"
-        className="pointer-events-auto hidden absolute items-center gap-1 px-2 py-0.5 rounded-md shadow-md text-[10px] font-semibold leading-none whitespace-nowrap z-50"
+        className={`${
+          isDragging ? 'pointer-events-none opacity-0' : 'pointer-events-auto'
+        } hidden absolute items-center gap-1 px-2 py-0.5 rounded-md shadow-md text-[10px] font-semibold leading-none whitespace-nowrap z-50`}
         style={{
           backgroundColor: isSimulating ? '#365314' : '#1E3A8A',
           color: '#FFFFFF',

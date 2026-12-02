@@ -352,6 +352,7 @@ export {
   type LayoutMaxWidth,
   type LayoutPreset,
   type LayoutVerticalAlign,
+  type EmbeddedBlockAtomicElement,
   type ParagraphAtomicElement,
   type SpacerAtomicElement,
   type VideoAtomicElement,
@@ -480,10 +481,18 @@ export {
   buildSeedBentoFramesBlock,
   buildSeedHeroFramesBlock,
   resolveNextBlockInsertIndex,
+  wrapBlockInLayoutWithNode,
   type BuiltFreeCanvasNode,
   type BuiltFreeCanvasPreset,
+  type DraggingPaletteItem,
   type FreeAtomicPresetMeta,
   type FreeAtomicPresetType,
   type FreeCanvasPresetId,
   type FreeCanvasPresetMeta,
 } from './components/OnyxBuilder/layout/canvas/freeElementPresets';
+export {
+  isFreePaletteItem,
+  resolveFreeDropPayload,
+  type CanvasDropTargetState,
+  type CanvasFreeDropPayload,
+} from './components/OnyxBuilder/layout/canvas/CanvasNode';

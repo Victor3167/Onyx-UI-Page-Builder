@@ -53,7 +53,13 @@ import {
   useOptionalStorefront,
 } from './storefront/StorefrontContext';
 import { NodeSelectionOverlay } from './layout/canvas/NodeSelectionOverlay';
+import {
+  isFreePaletteItem,
+  resolveFreeDropPayload,
+  type CanvasFreeDropPayload,
+} from './layout/canvas/CanvasNode';
 import type {
+  DraggingPaletteItem,
   FreeAtomicPresetType,
   FreeCanvasPresetId,
 } from './layout/canvas/freeElementPresets';
@@ -61,6 +67,8 @@ import type {
 interface DropZoneProps {
   index: number;
   position: 'top' | 'bottom';
+  disabled?: boolean;
+  draggingPaletteItem?: DraggingPaletteItem | null;
   onDropBlock: (type: BuilderBlockType, index: number) => void;
   onDropSymbol: (symbolId: string, index: number) => void;
   onDropFreePreset?: (presetId: FreeCanvasPresetId, index: number) => void;
@@ -70,6 +78,8 @@ interface DropZoneProps {
 const BlockDropZone = ({
   index,
   position,
+  disabled = false,
+  draggingPaletteItem = null,
   onDropBlock,
   onDropSymbol,
   onDropFreePreset,
@@ -81,30 +91,37 @@ const BlockDropZone = ({
     <div
       className={`absolute left-0 right-0 h-8 z-20 transition-all duration-150 flex items-center justify-center ${
         position === 'top' ? '-top-4' : '-bottom-4'
-      } ${isOver ? 'opacity-100' : 'opacity-0'}`}
+      } ${disabled ? 'pointer-events-none opacity-0' : isOver ? 'opacity-100' : 'opacity-0'}`}
       onDragOver={(e) => {
+        if (disabled) return;
         e.preventDefault();
         e.stopPropagation();
         e.dataTransfer.dropEffect = 'copy';
         if (!isOver) setIsOver(true);
       }}
       onDragLeave={(e) => {
+        if (disabled) return;
         e.preventDefault();
         setIsOver(false);
       }}
       onDrop={(e) => {
+        if (disabled) return;
         e.preventDefault();
         e.stopPropagation();
         setIsOver(false);
-        const freePresetId = e.dataTransfer.getData('application/x-onyx-free-preset');
-        if (freePresetId && onDropFreePreset) {
-          onDropFreePreset(freePresetId as FreeCanvasPresetId, index);
-          return;
-        }
-        const freeAtomicType = e.dataTransfer.getData('application/x-onyx-free-atomic');
-        if (freeAtomicType && onDropFreeAtomic) {
-          onDropFreeAtomic(freeAtomicType as FreeAtomicPresetType, index);
-          return;
+        const freePayload = resolveFreeDropPayload(
+          e.dataTransfer,
+          draggingPaletteItem
+        );
+        if (freePayload) {
+          if (freePayload.kind === 'preset' && onDropFreePreset) {
+            onDropFreePreset(freePayload.presetId, index);
+            return;
+          }
+          if (freePayload.kind === 'atomic' && onDropFreeAtomic) {
+            onDropFreeAtomic(freePayload.atomicType, index);
+            return;
+          }
         }
         const symbolId = e.dataTransfer.getData('application/x-onyx-symbol');
         if (symbolId) {
@@ -161,6 +178,11 @@ interface ReorderableBlockProps {
   hasCopiedStyle?: boolean;
   onCopyStyle?: (id: string) => void;
   onPasteStyle?: (id: string) => void;
+  onDropFreeOnClosedBlock?: (
+    blockId: string,
+    position: 'above' | 'below',
+    payload: CanvasFreeDropPayload
+  ) => void;
   onOpenContextMenu?: (block: BuilderBlock, index: number, x: number, y: number) => void;
   replayNonce?: number;
   dragControls?: never;
@@ -193,6 +215,7 @@ const ReorderableBlock = ({
   hasCopiedStyle,
   onCopyStyle,
   onPasteStyle,
+  onDropFreeOnClosedBlock,
   onOpenContextMenu,
   replayNonce = 0,
 }: ReorderableBlockProps) => {
@@ -222,6 +245,10 @@ const ReorderableBlock = ({
       ? cmsRenderCtx.canvasSimulateState
       : undefined;
 
+  const disableSectionEdgeDrop = isFreePaletteItem(
+    cmsRenderCtx?.draggingPaletteItem
+  );
+
   return (
     <Reorder.Item
       key={block.id}
@@ -237,6 +264,8 @@ const ReorderableBlock = ({
       <BlockDropZone
         index={index}
         position="top"
+        disabled={disableSectionEdgeDrop}
+        draggingPaletteItem={cmsRenderCtx?.draggingPaletteItem}
         onDropBlock={onAddBlockType}
         onDropSymbol={(symId, idx) => onInsertSymbol?.(symId, idx)}
         onDropFreePreset={onInsertFreePreset}
@@ -310,6 +339,8 @@ const ReorderableBlock = ({
           hasCopiedStyle={hasCopiedStyle}
           onCopyStyle={onCopyStyle}
           onPasteStyle={onPasteStyle}
+          draggingPaletteItem={cmsRenderCtx?.draggingPaletteItem}
+          onDropFreeOnClosedBlock={onDropFreeOnClosedBlock}
           onOpenContextMenu={
             onOpenContextMenu
               ? (_id, x, y) => onOpenContextMenu(block, index, x, y)
@@ -397,6 +428,8 @@ const ReorderableBlock = ({
       <BlockDropZone
         index={index + 1}
         position="bottom"
+        disabled={disableSectionEdgeDrop}
+        draggingPaletteItem={cmsRenderCtx?.draggingPaletteItem}
         onDropBlock={onAddBlockType}
         onDropSymbol={(symId, idx) => onInsertSymbol?.(symId, idx)}
         onDropFreePreset={onInsertFreePreset}
@@ -613,6 +646,8 @@ export const BuilderCanvas = ({
         activeBreakpoint,
         activeLayoutNodeId: isPreviewMode ? null : ctx.activeLayoutNodeId,
         canvasSimulateState: isPreviewMode ? 'none' : ctx.canvasSimulateState,
+        draggingPaletteItem: isPreviewMode ? null : ctx.draggingPaletteItem,
+        onClearDraggingPaletteItem: () => ctx.setDraggingPaletteItem(null),
         useExternalLayoutOverlay: !isPreviewMode,
         onSelectLayoutNode: isPreviewMode ? undefined : ctx.setActiveLayoutNode,
         onLayoutBlockPropsChange: isPreviewMode
@@ -738,7 +773,11 @@ export const BuilderCanvas = ({
   const handleDragOver = (e: React.DragEvent) => {
     if (isPreviewMode) return;
     const targetEl = e.target as HTMLElement | null;
-    if (targetEl?.closest('[data-canvas-node-id]')) {
+    if (
+      targetEl?.closest('[data-canvas-node-id]') ||
+      (isFreePaletteItem(ctx?.draggingPaletteItem) &&
+        targetEl?.closest('[data-block-id]'))
+    ) {
       if (isDragOver) setIsDragOver(false);
       return;
     }
@@ -756,17 +795,17 @@ export const BuilderCanvas = ({
     if (isPreviewMode) return;
     e.preventDefault();
     setIsDragOver(false);
-    const freePresetId = e.dataTransfer.getData('application/x-onyx-free-preset');
-    if (freePresetId && ctx) {
-      ctx.insertFreePreset(freePresetId as FreeCanvasPresetId, blocks.length);
-      return;
-    }
-    const freeAtomicType = e.dataTransfer.getData('application/x-onyx-free-atomic');
-    if (freeAtomicType && ctx) {
-      ctx.insertFreeAtomicElement(
-        freeAtomicType as FreeAtomicPresetType,
-        blocks.length
-      );
+    const freePayload = resolveFreeDropPayload(
+      e.dataTransfer,
+      ctx?.draggingPaletteItem
+    );
+    if (freePayload && ctx) {
+      ctx.setDraggingPaletteItem(null);
+      if (freePayload.kind === 'preset') {
+        ctx.insertFreePreset(freePayload.presetId, blocks.length);
+      } else {
+        ctx.insertFreeAtomicElement(freePayload.atomicType, blocks.length);
+      }
       return;
     }
     const symbolId = e.dataTransfer.getData('application/x-onyx-symbol');
@@ -1111,6 +1150,12 @@ export const BuilderCanvas = ({
                       onPasteStyle={
                         ctx ? (id) => ctx.pasteBlockStyle(id) : undefined
                       }
+                      onDropFreeOnClosedBlock={
+                        ctx
+                          ? (blockId, pos, payload) =>
+                              ctx.wrapBlockWithFreePayload(blockId, pos, payload)
+                          : undefined
+                      }
                       replayNonce={ctx?.animationReplayMap[block.id] ?? 0}
                       onOpenContextMenu={
                         ctx
@@ -1219,6 +1264,7 @@ export const BuilderCanvas = ({
             simulateState={ctx.canvasSimulateState}
             scale={scale}
             isHidden={isPreviewMode || ctx.isInlineCanvasEditing}
+            isDragging={Boolean(ctx.draggingPaletteItem)}
             onSelectNode={ctx.setActiveLayoutNode}
           />
         )}

@@ -295,7 +295,13 @@ function renderFormBuilderTsx(props: Record<string, unknown>): string {
       </section>`;
 }
 
-function renderAtomicElementTsx(el: AtomicElement): string {
+function renderAtomicElementTsx(
+  el: AtomicElement,
+  renderEmbeddedBlockTsx?: (
+    blockType: string,
+    props: Record<string, unknown>
+  ) => string
+): string {
   switch (el.type) {
     case 'heading': {
       const sizeMap: Record<string, string> = {
@@ -381,6 +387,15 @@ function renderAtomicElementTsx(el: AtomicElement): string {
       const cleanHtml = sanitizeEmbedHtml(el.html);
       return `<div className="w-full overflow-hidden" dangerouslySetInnerHTML={{ __html: ${JSON.stringify(cleanHtml)} }} />`;
     }
+    case 'embedded-block': {
+      if (el.embeddedBlockType === 'LayoutContainer') {
+        return `{/* Bloco LayoutContainer aninhado bloqueado */}`;
+      }
+      if (renderEmbeddedBlockTsx) {
+        return renderEmbeddedBlockTsx(el.embeddedBlockType, el.embeddedProps);
+      }
+      return `{/* Bloco incorporado: ${el.embeddedBlockType} */}`;
+    }
   }
 }
 
@@ -399,7 +414,11 @@ function renderCanvasNodeTsx(
   node: CanvasNode,
   isRoot: boolean,
   stackOnMobile: boolean,
-  indent = '        '
+  indent = '        ',
+  renderEmbeddedBlockTsx?: (
+    blockType: string,
+    props: Record<string, unknown>
+  ) => string
 ): string {
   const clsTokens = canvasNodeToTailwindClasses(node);
   if (isRoot && stackOnMobile) {
@@ -414,7 +433,7 @@ function renderCanvasNodeTsx(
     return `${indent}<div data-canvas-node-id=${JSON.stringify(node.id)} className=${JSON.stringify(
       className
     )}${styleAttr}>
-${indent}  ${renderAtomicElementTsx(node.element)}
+${indent}  ${renderAtomicElementTsx(node.element, renderEmbeddedBlockTsx)}
 ${indent}</div>`;
   }
 
@@ -424,7 +443,13 @@ ${indent}</div>`;
   const rootAttr = isRoot ? ' data-layout-grid="true"' : '';
   const childrenMarkup = node.children
     .map((child) =>
-      renderCanvasNodeTsx(child, false, stackOnMobile, `${indent}  `)
+      renderCanvasNodeTsx(
+        child,
+        false,
+        stackOnMobile,
+        `${indent}  `,
+        renderEmbeddedBlockTsx
+      )
     )
     .join('\n');
 
@@ -435,7 +460,13 @@ ${childrenMarkup}
 ${indent}</div>`;
 }
 
-function renderLayoutContainerTsx(props: Record<string, unknown>): string {
+function renderLayoutContainerTsx(
+  props: Record<string, unknown>,
+  renderEmbeddedBlockTsx?: (
+    blockType: string,
+    props: Record<string, unknown>
+  ) => string
+): string {
   const cfg = normalizeLayoutContainerProps(props);
   const canvasRoot = cfg.canvasRoot ?? buildCanvasRootFromColumns(cfg);
   const maxWidthClassMap: Record<string, string> = {
@@ -446,8 +477,12 @@ function renderLayoutContainerTsx(props: Record<string, unknown>): string {
     '4xl': 'max-w-4xl mx-auto w-full',
   };
 
+  let containsEmbedded = false;
   const nodeStateRules: string[] = [];
   walkCanvasNodes(canvasRoot, ({ node }) => {
+    if (node.kind === 'leaf' && node.element.type === 'embedded-block') {
+      containsEmbedded = true;
+    }
     const safeId = node.id.replace(/[^a-zA-Z0-9_-]/g, '');
     if (!safeId) return;
     const css = buildInteractiveStateCss(
@@ -465,11 +500,12 @@ function renderLayoutContainerTsx(props: Record<string, unknown>): string {
     canvasRoot,
     true,
     cfg.stackOnMobile,
-    '        '
+    '        ',
+    renderEmbeddedBlockTsx
   );
 
   return `<section className=${JSON.stringify(
-    `relative py-6 ${maxWidthClassMap[cfg.maxWidth] ?? 'w-full'}`
+    `relative ${containsEmbedded ? 'py-0' : 'py-6'} ${maxWidthClassMap[cfg.maxWidth] ?? 'w-full'}`
   )}>${styleTag}
 ${rootMarkup}
       </section>`;
@@ -911,99 +947,67 @@ export function generateCleanTsxCode({
   const headerConfig = normalizeGlobalHeaderProps(globalHeader.props);
   const footerConfig = normalizeGlobalFooterProps(globalFooter.props);
 
+  const renderNonLayoutInnerTsx = (
+    blockType: string,
+    blockProps: Record<string, unknown>
+  ): string => {
+    const onyxComponent = CORE_ONYX_COMPONENT_MAP[blockType];
+    if (onyxComponent) {
+      onyxImports.add(onyxComponent);
+      const propsBody =
+        blockType === 'FeatureGrid'
+          ? serializeFeatureGridProps(blockProps, lucideImports)
+          : Object.entries(blockProps)
+              .filter(([k, v]) => v !== undefined && k !== 'imageRadius')
+              .map(([k, v]) => `  ${k}=${serializePropValue(v)}`)
+              .join('\n');
+      return `<${onyxComponent}\n${propsBody}\n/>`;
+    }
+    if (blockType === 'PricingTable') {
+      return renderPricingTableTsx(blockProps).trim();
+    }
+    if (blockType === 'FaqAccordion') {
+      return renderFaqAccordionTsx(blockProps).trim();
+    }
+    if (blockType === 'CollectionList') {
+      return renderCollectionListTsx(
+        blockProps,
+        collections,
+        collectionItems
+      ).trim();
+    }
+    if (blockType === 'CollectionItemDetail') {
+      return renderCollectionDetailTsx(blockProps).trim();
+    }
+    if (blockType === 'ProductDetail') {
+      return renderProductDetailTsx(blockProps, collectionItems).trim();
+    }
+    if (blockType === 'FormBuilder') {
+      return renderFormBuilderTsx(blockProps).trim();
+    }
+    if (blockType === 'MapEmbed') {
+      return renderMapEmbedTsx(blockProps).trim();
+    }
+    const customDef = customPlugins.find((cp) => cp.blockType === blockType);
+    return customDef
+      ? renderCustomPluginBlockTsx(customDef, blockProps).trim()
+      : `{/* Bloco customizado de plugin: ${blockType} */}\n<section data-block-type=${JSON.stringify(
+          blockType
+        )} className="w-full py-8" />`;
+  };
+
   for (const block of visibleBlocks) {
     const loaderComment =
       block.loaders && Object.keys(block.loaders).length > 0
         ? `      {/* Data Loaders vinculados: ${Object.keys(block.loaders).join(', ')} */}\n`
         : '';
 
-    const onyxComponent = CORE_ONYX_COMPONENT_MAP[block.type];
-    if (onyxComponent) {
-      onyxImports.add(onyxComponent);
-      const propsBody =
-        block.type === 'FeatureGrid'
-          ? serializeFeatureGridProps(block.props, lucideImports)
-          : Object.entries(block.props)
-              .filter(([k, v]) => v !== undefined && k !== 'imageRadius')
-              .map(([k, v]) => `  ${k}=${serializePropValue(v)}`)
-              .join('\n');
+    const innerJsx =
+      block.type === 'LayoutContainer'
+        ? renderLayoutContainerTsx(block.props, renderNonLayoutInnerTsx).trim()
+        : renderNonLayoutInnerTsx(block.type, block.props);
 
-      jsxSections.push(
-        wrapSectionJsx(
-          block,
-          `<${onyxComponent}\n${propsBody}\n/>`,
-          loaderComment
-        )
-      );
-      continue;
-    }
-
-    if (block.type === 'PricingTable') {
-      jsxSections.push(wrapSectionJsx(block, renderPricingTableTsx(block.props).trim(), loaderComment));
-    } else if (block.type === 'FaqAccordion') {
-      jsxSections.push(wrapSectionJsx(block, renderFaqAccordionTsx(block.props).trim(), loaderComment));
-    } else if (block.type === 'CollectionList') {
-      jsxSections.push(
-        wrapSectionJsx(
-          block,
-          renderCollectionListTsx(
-            block.props,
-            collections,
-            collectionItems
-          ).trim(),
-          loaderComment
-        )
-      );
-    } else if (block.type === 'CollectionItemDetail') {
-      jsxSections.push(
-        wrapSectionJsx(
-          block,
-          renderCollectionDetailTsx(block.props).trim(),
-          loaderComment
-        )
-      );
-    } else if (block.type === 'LayoutContainer') {
-      jsxSections.push(
-        wrapSectionJsx(
-          block,
-          renderLayoutContainerTsx(block.props).trim(),
-          loaderComment
-        )
-      );
-    } else if (block.type === 'ProductDetail') {
-      jsxSections.push(
-        wrapSectionJsx(
-          block,
-          renderProductDetailTsx(block.props, collectionItems).trim(),
-          loaderComment
-        )
-      );
-    } else if (block.type === 'FormBuilder') {
-      jsxSections.push(
-        wrapSectionJsx(
-          block,
-          renderFormBuilderTsx(block.props).trim(),
-          loaderComment
-        )
-      );
-    } else if (block.type === 'MapEmbed') {
-      jsxSections.push(
-        wrapSectionJsx(block, renderMapEmbedTsx(block.props).trim(), loaderComment)
-      );
-    } else {
-      const customDef = customPlugins.find((cp) => cp.blockType === block.type);
-      jsxSections.push(
-        wrapSectionJsx(
-          block,
-          customDef
-            ? renderCustomPluginBlockTsx(customDef, block.props).trim()
-            : `{/* Bloco customizado de plugin: ${block.type} */}\n<section data-block-type=${JSON.stringify(
-                block.type
-              )} className="w-full py-8" />`,
-          loaderComment
-        )
-      );
-    }
+    jsxSections.push(wrapSectionJsx(block, innerJsx, loaderComment));
   }
 
   const componentName = toPascalComponentName(page.title);

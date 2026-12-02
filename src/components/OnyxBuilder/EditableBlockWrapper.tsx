@@ -19,6 +19,12 @@ import { twMerge } from 'tailwind-merge';
 import type { DragControls } from 'framer-motion';
 import type { BlockVariant, BuilderBlockType } from './store/types';
 import { getBlockSchema } from './registry/blockRegistry';
+import type { DraggingPaletteItem } from './layout/canvas/freeElementPresets';
+import {
+  isFreePaletteItem,
+  resolveFreeDropPayload,
+  type CanvasFreeDropPayload,
+} from './layout/canvas/CanvasNode';
 import {
   InlineTextEditor,
   resolveInlineEditOrFallback,
@@ -55,6 +61,12 @@ export interface EditableBlockWrapperProps {
   onCopyStyle?: (id: string) => void;
   onPasteStyle?: (id: string) => void;
   onOpenContextMenu?: (id: string, x: number, y: number) => void;
+  draggingPaletteItem?: DraggingPaletteItem | null;
+  onDropFreeOnClosedBlock?: (
+    blockId: string,
+    position: 'above' | 'below',
+    payload: CanvasFreeDropPayload
+  ) => void;
   dragControls?: DragControls;
   children: React.ReactNode;
 }
@@ -85,6 +97,8 @@ export const EditableBlockWrapper = ({
   onCopyStyle,
   onPasteStyle,
   onOpenContextMenu,
+  draggingPaletteItem = null,
+  onDropFreeOnClosedBlock,
   dragControls,
   children,
 }: EditableBlockWrapperProps) => {
@@ -92,6 +106,7 @@ export const EditableBlockWrapper = ({
   const [inlineSession, setInlineSession] = useState<InlineEditSession | null>(null);
   const [isSymbolPopoverOpen, setIsSymbolPopoverOpen] = useState(false);
   const [symbolNameDraft, setSymbolNameDraft] = useState('');
+  const [closedDropEdge, setClosedDropEdge] = useState<'above' | 'below' | null>(null);
 
   const schema = getBlockSchema(type as BuilderBlockType);
   const displayName = label || schema?.label || type;
@@ -169,6 +184,11 @@ export const EditableBlockWrapper = ({
     setSymbolNameDraft('');
   };
 
+  const acceptsClosedAutoWrapDrop =
+    type !== 'LayoutContainer' &&
+    Boolean(onDropFreeOnClosedBlock) &&
+    isFreePaletteItem(draggingPaletteItem);
+
   return (
     <div
       ref={wrapperRef}
@@ -180,6 +200,36 @@ export const EditableBlockWrapper = ({
           ? 'ring-2 ring-[#16A34A] shadow-[0_0_0_4px_rgba(22,163,74,0.12)]'
           : 'hover:ring-2 hover:ring-[#16A34A]/70'
       )}
+      onDragOver={(e) => {
+        if (!acceptsClosedAutoWrapDrop) return;
+        e.preventDefault();
+        e.stopPropagation();
+        e.dataTransfer.dropEffect = 'copy';
+        const rect = e.currentTarget.getBoundingClientRect();
+        const nextEdge: 'above' | 'below' =
+          e.clientY < rect.top + rect.height / 2 ? 'above' : 'below';
+        if (closedDropEdge !== nextEdge) {
+          setClosedDropEdge(nextEdge);
+        }
+      }}
+      onDragLeave={(e) => {
+        if (!closedDropEdge) return;
+        const related = e.relatedTarget as Node | null;
+        if (related && e.currentTarget.contains(related)) return;
+        setClosedDropEdge(null);
+      }}
+      onDrop={(e) => {
+        if (type === 'LayoutContainer' || !onDropFreeOnClosedBlock) return;
+        const payload = resolveFreeDropPayload(e.dataTransfer, draggingPaletteItem);
+        if (!payload) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const rect = e.currentTarget.getBoundingClientRect();
+        const edge: 'above' | 'below' =
+          e.clientY < rect.top + rect.height / 2 ? 'above' : 'below';
+        setClosedDropEdge(null);
+        onDropFreeOnClosedBlock(id, edge, payload);
+      }}
       onClickCapture={(e) => {
         const targetEl = e.target as HTMLElement | null;
         if (targetEl?.closest('[data-inline-ignore="true"]')) return;
@@ -484,7 +534,37 @@ export const EditableBlockWrapper = ({
       )}
 
       {/* Rendered Onyx Component */}
-      <div className="w-full">{children}</div>
+      <div className="w-full relative">
+        {children}
+
+        {closedDropEdge && (
+          <div
+            data-builder-ui="true"
+            data-inline-ignore="true"
+            className="pointer-events-none absolute inset-0 z-40 rounded-[inherit]"
+            style={{
+              border: '2px solid #16A34A',
+              backgroundColor: 'rgba(22, 163, 74, 0.08)',
+            }}
+          >
+            <div
+              className={`absolute left-0 right-0 h-1 ${
+                closedDropEdge === 'above' ? 'top-0' : 'bottom-0'
+              }`}
+              style={{ backgroundColor: '#16A34A' }}
+            />
+            <span
+              className={`absolute left-4 px-2.5 py-1 rounded-md text-[11px] font-semibold shadow-lg whitespace-nowrap ${
+                closedDropEdge === 'above' ? 'top-2' : 'bottom-2'
+              }`}
+              style={{ backgroundColor: '#16A34A', color: '#FFFFFF' }}
+            >
+              Adicionar dentro desta seção (
+              {closedDropEdge === 'above' ? 'acima' : 'abaixo'})
+            </span>
+          </div>
+        )}
+      </div>
 
       {/* Inline Text Editor Overlay */}
       {inlineSession && (

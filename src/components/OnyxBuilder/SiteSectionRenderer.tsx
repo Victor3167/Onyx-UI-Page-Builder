@@ -46,6 +46,7 @@ import {
 import type { SearchableCatalogItem } from './header/headerTypes';
 import type { StorefrontProductInput } from './storefront/StorefrontContext';
 import type { CanvasSimulateState } from './layout/canvas/canvasTypes';
+import type { DraggingPaletteItem } from './layout/canvas/freeElementPresets';
 
 function stripItemStyleKeys<T>(items: T[]): T[] {
   return items.map((item) => {
@@ -92,6 +93,8 @@ export interface RenderBlockContext {
   onSubmitLead?: (payload: FormBuilderSubmitPayload) => void | Promise<void>;
   activeLayoutNodeId?: string | null;
   canvasSimulateState?: CanvasSimulateState;
+  draggingPaletteItem?: DraggingPaletteItem | null;
+  onClearDraggingPaletteItem?: () => void;
   useExternalLayoutOverlay?: boolean;
   onSelectLayoutNode?: (blockId: string, nodeId: string) => void;
   onLayoutBlockPropsChange?: (
@@ -778,6 +781,19 @@ export function renderOnyxBlockComponent(
           activeBreakpoint={cmsCtx?.activeBreakpoint}
           activeLayoutNodeId={cmsCtx?.activeLayoutNodeId}
           canvasSimulateState={cmsCtx?.canvasSimulateState}
+          draggingPaletteItem={cmsCtx?.draggingPaletteItem}
+          onClearDraggingPaletteItem={cmsCtx?.onClearDraggingPaletteItem}
+          renderEmbeddedBlock={(embeddedType, embeddedProps) => {
+            if (!embeddedType || embeddedType === 'LayoutContainer') return null;
+            return renderOnyxBlockComponent(
+              {
+                id: `${block.id}_embedded`,
+                type: embeddedType,
+                props: embeddedProps,
+              },
+              cmsCtx
+            );
+          }}
           useExternalOverlay={cmsCtx?.useExternalLayoutOverlay}
           onSelectLayoutNode={cmsCtx?.onSelectLayoutNode}
           onLayoutPropsChange={
