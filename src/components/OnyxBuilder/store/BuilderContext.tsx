@@ -79,8 +79,7 @@ import {
   fetchRestApiLoader,
 } from '../loaders/loaderEngine';
 import {
-  buildCanvasRootFromColumns,
-  findCanvasNode,
+  normalizeCanvasRoot,
   type CanvasFrameNode,
   type CanvasSimulateState,
 } from '../layout/canvas/canvasTypes';
@@ -99,6 +98,7 @@ import {
   commitLayoutCanvasRoot,
   normalizeLayoutContainerProps,
 } from '../layout/layoutTypes';
+import { findCanvasNode } from '../layout/canvas/canvasTypes';
 
 const STUDIO_THEME_STORAGE_KEY = 'onyx-builder:studio-theme';
 
@@ -123,17 +123,17 @@ function pickInitialShowcaseTarget(
   const framesBlock =
     blocks.find((b) => b.id === 'seed_bento_frames_1' && b.type === 'LayoutContainer') ??
     blocks.find(
-      (b) =>
-        b.type === 'LayoutContainer' &&
-        Boolean(normalizeLayoutContainerProps(b.props).canvasRoot)
+      (b) => b.type === 'LayoutContainer' && Boolean(normalizeCanvasRoot(b.props.canvasRoot))
     );
   if (framesBlock) {
-    const layoutCfg = normalizeLayoutContainerProps(framesBlock.props);
-    const root = layoutCfg.canvasRoot ?? buildCanvasRootFromColumns(layoutCfg);
-    return {
-      blockId: framesBlock.id,
-      nodeId: findFirstNestedFrameId(root),
-    };
+    const root = normalizeCanvasRoot(framesBlock.props.canvasRoot);
+    if (root) {
+      return {
+        blockId: framesBlock.id,
+        nodeId: findFirstNestedFrameId(root),
+      };
+    }
+    return { blockId: framesBlock.id, nodeId: null };
   }
   if (blocks.length > 0) {
     return { blockId: blocks[0].id, nodeId: null };
@@ -2701,33 +2701,34 @@ export const BuilderProvider = ({
     insertFreeAtomicElement: (elementType, index) => {
       if (selectedBlock?.type === 'LayoutContainer' && activeLayoutNodeId) {
         const layoutCfg = normalizeLayoutContainerProps(selectedBlock.props);
-        const canvasRoot =
-          layoutCfg.canvasRoot ?? buildCanvasRootFromColumns(layoutCfg);
-        const hit = findCanvasNode(canvasRoot, activeLayoutNodeId);
-        const targetFrame =
-          hit?.node.kind === 'frame'
-            ? hit.node
-            : findCanvasParentFrame(canvasRoot, activeLayoutNodeId);
-        if (targetFrame) {
-          const newLeaf = createLeafNodeFromType(elementType);
-          const nextRoot = updateCanvasNodeInTree(
-            canvasRoot,
-            targetFrame.id,
-            (curr) =>
-              curr.kind === 'frame'
-                ? { ...curr, children: [...curr.children, newLeaf] }
-                : curr
-          );
-          const nextCfg = commitLayoutCanvasRoot(layoutCfg, nextRoot);
-          dispatch({
-            type: 'UPDATE_BLOCK_PROPS',
-            id: selectedBlock.id,
-            props: { ...selectedBlock.props, ...nextCfg },
-            coalesceKey: `layout:${selectedBlock.id}:insert-leaf`,
-          });
-          setActiveLayoutNode(selectedBlock.id, newLeaf.id);
-          setInspectorTab('style');
-          return;
+        const canvasRoot = normalizeCanvasRoot(selectedBlock.props.canvasRoot);
+        if (canvasRoot) {
+          const hit = findCanvasNode(canvasRoot, activeLayoutNodeId);
+          const targetFrame =
+            hit?.node.kind === 'frame'
+              ? hit.node
+              : findCanvasParentFrame(canvasRoot, activeLayoutNodeId);
+          if (targetFrame) {
+            const newLeaf = createLeafNodeFromType(elementType);
+            const nextRoot = updateCanvasNodeInTree(
+              canvasRoot,
+              targetFrame.id,
+              (curr) =>
+                curr.kind === 'frame'
+                  ? { ...curr, children: [...curr.children, newLeaf] }
+                  : curr
+            );
+            const nextCfg = commitLayoutCanvasRoot(layoutCfg, nextRoot);
+            dispatch({
+              type: 'UPDATE_BLOCK_PROPS',
+              id: selectedBlock.id,
+              props: { ...selectedBlock.props, ...nextCfg },
+              coalesceKey: `layout:${selectedBlock.id}:insert-leaf`,
+            });
+            setActiveLayoutNode(selectedBlock.id, newLeaf.id);
+            setInspectorTab('style');
+            return;
+          }
         }
       }
 
