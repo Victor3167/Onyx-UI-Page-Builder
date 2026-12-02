@@ -5,7 +5,10 @@ import {
   type LegacySiteThemeInput,
 } from '../store/types';
 import { DEFAULT_HEADER_CONFIG } from '../header/headerTypes';
-import { buildSeedBentoFramesBlock } from '../layout/canvas/freeElementPresets';
+import {
+  buildSeedBentoFramesBlock,
+  buildSeedHeroFramesBlock,
+} from '../layout/canvas/freeElementPresets';
 import type {
   CmsCollection,
   CmsCollectionItem,
@@ -20,22 +23,7 @@ export interface SeedProjectOptions {
 }
 
 const DEFAULT_HOME_BLOCKS: BuilderBlock[] = [
-  {
-    id: 'seed_hero_1',
-    type: 'HeroBanner',
-    wrapperStyle: {
-      paddingTop: 8,
-      paddingBottom: 8,
-    },
-    props: {
-      title: 'Experiências Digitais Sem Limites',
-      description:
-        'Construa lojas e portais de conteúdo com blocos Onyx UI, coleções dinâmicas e publicação instantânea.',
-      buttonText: 'Explorar Coleção',
-      imageUrl:
-        'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?q=80&w=1600&auto=format&fit=crop',
-    },
-  },
+  buildSeedHeroFramesBlock(),
   buildSeedBentoFramesBlock(),
   {
     id: 'seed_products_1',

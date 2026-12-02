@@ -69,7 +69,8 @@ function makeHeadingLeaf(
   tag: 'h1' | 'h2' | 'h3' | 'h4' = 'h3',
   fontSize: 'sm' | 'md' | 'lg' | 'xl' | '2xl' = 'lg',
   align: 'left' | 'center' | 'right' = 'left',
-  id = generateBuilderId('el')
+  id = generateBuilderId('el'),
+  color?: string
 ): CanvasLeafNode {
   return {
     kind: 'leaf',
@@ -83,6 +84,7 @@ function makeHeadingLeaf(
       text,
       fontSize,
       align,
+      ...(color ? { color } : {}),
     },
   };
 }
@@ -91,7 +93,8 @@ function makeParagraphLeaf(
   text: string,
   fontSize: 'xs' | 'sm' | 'md' | 'lg' = 'sm',
   align: 'left' | 'center' | 'right' = 'left',
-  id = generateBuilderId('el')
+  id = generateBuilderId('el'),
+  color?: string
 ): CanvasLeafNode {
   return {
     kind: 'leaf',
@@ -104,6 +107,7 @@ function makeParagraphLeaf(
       text,
       fontSize,
       align,
+      ...(color ? { color } : {}),
     },
   };
 }
@@ -236,6 +240,11 @@ function baseContainerConfig(
   return { ...commitLayoutCanvasRoot(base, root) };
 }
 
+export interface BuiltFreeCanvasNode {
+  node: CanvasFrameNode | CanvasLeafNode;
+  focusNodeId: string;
+}
+
 export interface BuiltFreeCanvasPreset {
   props: Record<string, unknown>;
   wrapperStyle?: BlockWrapperStyle;
@@ -244,12 +253,12 @@ export interface BuiltFreeCanvasPreset {
 }
 
 /**
- * Builds a pre-configured `LayoutContainer` (in native `frames` mode) with
- * fresh IDs and returns the node ID that should receive immediate inspector focus.
+ * Builds an independent `CanvasFrameNode` subtree for any structural preset so
+ * it can either be wrapped in a new section OR nested inside an existing Frame.
  */
-export function buildFreeCanvasPreset(
+export function buildFreeNodeForPreset(
   presetId: FreeCanvasPresetId
-): BuiltFreeCanvasPreset {
+): { node: CanvasFrameNode; focusNodeId: string } {
   switch (presetId) {
     case 'section-frame': {
       const innerId = generateBuilderId('frame');
@@ -299,25 +308,7 @@ export function buildFreeCanvasPreset(
           ),
         ],
       };
-
-      const root: CanvasFrameNode = {
-        kind: 'frame',
-        id: generateBuilderId('root'),
-        label: 'Section Root',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'stretch',
-        gap: 16,
-        position: 'relative',
-        sizing: { widthMode: 'fill' },
-        children: [innerFrame],
-      };
-
-      return {
-        customLabel: 'Section / Frame',
-        focusNodeId: innerId,
-        props: baseContainerConfig(root, { layoutPreset: '1-col', gap: 16 }),
-      };
+      return { node: innerFrame, focusNodeId: innerId };
     }
 
     case 'flex-row-2': {
@@ -408,10 +399,10 @@ export function buildFreeCanvasPreset(
         ],
       };
 
-      const root: CanvasFrameNode = {
+      const rowFrame: CanvasFrameNode = {
         kind: 'frame',
-        id: generateBuilderId('root'),
-        label: 'Flex Row',
+        id: generateBuilderId('frame'),
+        label: 'Flex Row (2 Cols)',
         display: 'flex',
         flexDirection: 'row',
         alignItems: 'stretch',
@@ -426,11 +417,7 @@ export function buildFreeCanvasPreset(
         children: [leftFrame, rightFrame],
       };
 
-      return {
-        customLabel: 'Flex Row (2 Cols)',
-        focusNodeId: leftId,
-        props: baseContainerConfig(root, { layoutPreset: '2-col-50-50', gap: 20 }),
-      };
+      return { node: rowFrame, focusNodeId: leftId };
     }
 
     case 'grid-3-cards': {
@@ -472,24 +459,7 @@ export function buildFreeCanvasPreset(
         children: [card1, card2, card3],
       };
 
-      const root: CanvasFrameNode = {
-        kind: 'frame',
-        id: generateBuilderId('root'),
-        label: 'Section Grid',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'stretch',
-        gap: 16,
-        position: 'relative',
-        sizing: { widthMode: 'fill' },
-        children: [gridFrame],
-      };
-
-      return {
-        customLabel: 'Grid 3 Cards',
-        focusNodeId: card1.id,
-        props: baseContainerConfig(root, { layoutPreset: '3-col', gap: 20 }),
-      };
+      return { node: gridFrame, focusNodeId: card1.id };
     }
 
     case 'hero-free': {
@@ -570,9 +540,9 @@ export function buildFreeCanvasPreset(
         ],
       };
 
-      const root: CanvasFrameNode = {
+      const heroRowFrame: CanvasFrameNode = {
         kind: 'frame',
-        id: generateBuilderId('root'),
+        id: generateBuilderId('frame'),
         label: 'Hero Livre',
         display: 'flex',
         flexDirection: 'row',
@@ -588,22 +558,17 @@ export function buildFreeCanvasPreset(
         children: [leftFrame, rightFrame],
       };
 
-      return {
-        customLabel: 'Hero Livre',
-        focusNodeId: heading.id,
-        props: baseContainerConfig(root, { layoutPreset: '2-col-50-50', gap: 32 }),
-      };
+      return { node: heroRowFrame, focusNodeId: heading.id };
     }
   }
 }
 
 /**
- * Builds a single-element free `LayoutContainer` section when no parent Frame
- * is currently active.
+ * Builds a fresh `CanvasLeafNode` for one of the quick free atomic presets.
  */
-export function buildFreeAtomicSection(
+export function buildFreeNodeForAtomic(
   elementType: FreeAtomicPresetType
-): BuiltFreeCanvasPreset {
+): { node: CanvasLeafNode; focusNodeId: string } {
   const el = createDefaultAtomicElement(elementType);
   const leaf: CanvasLeafNode = {
     kind: 'leaf',
@@ -614,6 +579,71 @@ export function buildFreeAtomicSection(
     },
     element: el,
   };
+  return { node: leaf, focusNodeId: leaf.id };
+}
+
+/**
+ * Builds a pre-configured `LayoutContainer` (in native `frames` mode) with
+ * fresh IDs and returns the node ID that should receive immediate inspector focus.
+ */
+export function buildFreeCanvasPreset(
+  presetId: FreeCanvasPresetId
+): BuiltFreeCanvasPreset {
+  const built = buildFreeNodeForPreset(presetId);
+
+  if (presetId === 'flex-row-2' || presetId === 'hero-free') {
+    const root: CanvasFrameNode = {
+      ...built.node,
+      id: generateBuilderId('root'),
+    };
+    const labelMap: Record<FreeCanvasPresetId, string> = {
+      'section-frame': 'Section / Frame',
+      'flex-row-2': 'Flex Row (2 Cols)',
+      'grid-3-cards': 'Grid 3 Cards',
+      'hero-free': 'Hero Livre',
+    };
+    return {
+      customLabel: labelMap[presetId],
+      focusNodeId: built.focusNodeId,
+      props: baseContainerConfig(root, {
+        layoutPreset: '2-col-50-50',
+        gap: presetId === 'hero-free' ? 32 : 20,
+      }),
+    };
+  }
+
+  const root: CanvasFrameNode = {
+    kind: 'frame',
+    id: generateBuilderId('root'),
+    label: presetId === 'grid-3-cards' ? 'Section Grid' : 'Section Root',
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    gap: 16,
+    position: 'relative',
+    sizing: { widthMode: 'fill' },
+    children: [built.node],
+  };
+
+  return {
+    customLabel:
+      presetId === 'grid-3-cards' ? 'Grid 3 Cards' : 'Section / Frame',
+    focusNodeId: built.focusNodeId,
+    props: baseContainerConfig(root, {
+      layoutPreset: presetId === 'grid-3-cards' ? '3-col' : '1-col',
+      gap: presetId === 'grid-3-cards' ? 20 : 16,
+    }),
+  };
+}
+
+/**
+ * Builds a single-element free `LayoutContainer` section when no free Frame
+ * section is currently selected.
+ */
+export function buildFreeAtomicSection(
+  elementType: FreeAtomicPresetType
+): BuiltFreeCanvasPreset {
+  const built = buildFreeNodeForAtomic(elementType);
 
   const innerFrame: CanvasFrameNode = {
     kind: 'frame',
@@ -625,7 +655,7 @@ export function buildFreeAtomicSection(
     gap: 12,
     position: 'relative',
     sizing: { widthMode: 'fill' },
-    children: [leaf],
+    children: [built.node],
   };
 
   const root: CanvasFrameNode = {
@@ -645,8 +675,190 @@ export function buildFreeAtomicSection(
 
   return {
     customLabel: meta ? `${meta.label} Livre` : 'Elemento Livre',
-    focusNodeId: leaf.id,
+    focusNodeId: built.focusNodeId,
     props: baseContainerConfig(root, { layoutPreset: '1-col', gap: 12 }),
+  };
+}
+
+/**
+ * Computes the target index when inserting a new block into a page: places it
+ * right after the currently selected block (`selectedIndex + 1`) when present.
+ */
+export function resolveNextBlockInsertIndex(
+  blocks: readonly Pick<BuilderBlock, 'id'>[],
+  activeBlockId: string | null,
+  explicitIndex?: number
+): number | undefined {
+  if (typeof explicitIndex === 'number') return explicitIndex;
+  if (!activeBlockId) return undefined;
+  const idx = blocks.findIndex((b) => b.id === activeBlockId);
+  return idx >= 0 ? idx + 1 : undefined;
+}
+
+/**
+ * Deterministic Hero section built 100% natively in free `frames` mode so the
+ * top of the Home page is immediately editable node-by-node and accepts drops.
+ */
+export function buildSeedHeroFramesBlock(): BuilderBlock {
+  const badgeFrame: CanvasFrameNode = {
+    kind: 'frame',
+    id: 'seed_hero_badge_frame',
+    label: 'Badge Hero',
+    display: 'flex',
+    flexDirection: 'row',
+    alignItems: 'center',
+    position: 'relative',
+    sizing: { widthMode: 'auto' },
+    style: {
+      backgroundType: 'solid',
+      backgroundColor: 'rgba(22, 163, 74, 0.2)',
+      paddingTop: 5,
+      paddingRight: 12,
+      paddingBottom: 5,
+      paddingLeft: 12,
+      border: {
+        style: 'solid',
+        top: 1,
+        right: 1,
+        bottom: 1,
+        left: 1,
+        linked: true,
+        color: 'rgba(74, 222, 128, 0.45)',
+        radiusTopLeft: 999,
+        radiusTopRight: 999,
+        radiusBottomRight: 999,
+        radiusBottomLeft: 999,
+        radiusLinked: true,
+      },
+    },
+    children: [
+      makeParagraphLeaf(
+        'ONYX STUDIO · EDITOR VISUAL LIVRE EM FRAMES',
+        'xs',
+        'left',
+        'seed_hero_badge_text',
+        '#86EFAC'
+      ),
+    ],
+  };
+
+  const ctasFrame: CanvasFrameNode = {
+    kind: 'frame',
+    id: 'seed_hero_ctas',
+    label: 'Ações Hero',
+    display: 'flex',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 12,
+    position: 'relative',
+    sizing: { widthMode: 'fill' },
+    children: [
+      makeButtonLeaf(
+        'Explorar Coleção',
+        '/blog',
+        'primary',
+        'seed_hero_cta_primary'
+      ),
+      makeButtonLeaf(
+        'Ver Bento Frames',
+        '/#bento-frames',
+        'outline',
+        'seed_hero_cta_secondary'
+      ),
+    ],
+  };
+
+  const heroContentFrame: CanvasFrameNode = {
+    kind: 'frame',
+    id: 'seed_hero_root',
+    label: 'Hero Principal',
+    display: 'flex',
+    flexDirection: 'column',
+    justifyContent: 'center',
+    alignItems: 'flex-start',
+    gap: 18,
+    position: 'relative',
+    sizing: { widthMode: 'fill' },
+    style: {
+      backgroundType: 'gradient',
+      gradientFrom: '#052E24',
+      gradientTo: '#111827',
+      gradientAngle: 135,
+      textColor: '#FFFFFF',
+      paddingTop: 44,
+      paddingRight: 36,
+      paddingBottom: 44,
+      paddingLeft: 36,
+      border: {
+        style: 'solid',
+        top: 1,
+        right: 1,
+        bottom: 1,
+        left: 1,
+        linked: true,
+        color: 'rgba(22, 163, 74, 0.35)',
+        radiusTopLeft: 20,
+        radiusTopRight: 20,
+        radiusBottomRight: 20,
+        radiusBottomLeft: 20,
+        radiusLinked: true,
+      },
+      effects: {
+        shadow: { preset: 'medium' },
+      },
+      responsive: {
+        mobile: {
+          paddingTop: 28,
+          paddingRight: 20,
+          paddingBottom: 28,
+          paddingLeft: 20,
+        },
+      },
+    },
+    children: [
+      badgeFrame,
+      makeHeadingLeaf(
+        'Experiências Digitais Sem Limites',
+        'h1',
+        '2xl',
+        'left',
+        'seed_hero_title',
+        '#FFFFFF'
+      ),
+      makeParagraphLeaf(
+        'Construa lojas e portais de conteúdo com Frames livres, blocos Onyx UI, coleções dinâmicas e publicação instantânea.',
+        'md',
+        'left',
+        'seed_hero_desc',
+        '#D1D5DB'
+      ),
+      ctasFrame,
+    ],
+  };
+
+  const root: CanvasFrameNode = {
+    kind: 'frame',
+    id: 'seed_hero_section_root',
+    label: 'Hero Container',
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    gap: 12,
+    position: 'relative',
+    sizing: { widthMode: 'fill' },
+    children: [heroContentFrame],
+  };
+
+  return {
+    id: 'seed_hero_1',
+    type: 'LayoutContainer',
+    customLabel: 'Hero Principal (Frames)',
+    wrapperStyle: {
+      paddingTop: 8,
+      paddingBottom: 8,
+    },
+    props: baseContainerConfig(root, { layoutPreset: '1-col', gap: 16 }),
   };
 }
 
@@ -759,6 +971,7 @@ export function buildSeedBentoFramesBlock(): BuilderBlock {
     type: 'LayoutContainer',
     customLabel: 'Bento Diferenciais (Frames)',
     wrapperStyle: {
+      anchorId: 'bento-frames',
       paddingTop: 16,
       paddingBottom: 28,
     },

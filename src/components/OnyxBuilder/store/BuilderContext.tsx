@@ -79,26 +79,29 @@ import {
   fetchRestApiLoader,
 } from '../loaders/loaderEngine';
 import {
-  normalizeCanvasRoot,
+  buildCanvasRootFromColumns,
+  findCanvasNode,
   type CanvasFrameNode,
   type CanvasSimulateState,
 } from '../layout/canvas/canvasTypes';
 import {
   buildFreeAtomicSection,
   buildFreeCanvasPreset,
+  buildFreeNodeForAtomic,
+  buildFreeNodeForPreset,
+  resolveNextBlockInsertIndex,
+  type BuiltFreeCanvasNode,
   type FreeAtomicPresetType,
   type FreeCanvasPresetId,
 } from '../layout/canvas/freeElementPresets';
 import {
-  createLeafNodeFromType,
-  findCanvasParentFrame,
-  updateCanvasNodeInTree,
+  insertNodeRelativeToTarget,
+  resolveDefaultContainerFrameId,
 } from '../layout/canvas/nodeTreeUtils';
 import {
   commitLayoutCanvasRoot,
   normalizeLayoutContainerProps,
 } from '../layout/layoutTypes';
-import { findCanvasNode } from '../layout/canvas/canvasTypes';
 
 const STUDIO_THEME_STORAGE_KEY = 'onyx-builder:studio-theme';
 
@@ -123,17 +126,17 @@ function pickInitialShowcaseTarget(
   const framesBlock =
     blocks.find((b) => b.id === 'seed_bento_frames_1' && b.type === 'LayoutContainer') ??
     blocks.find(
-      (b) => b.type === 'LayoutContainer' && Boolean(normalizeCanvasRoot(b.props.canvasRoot))
+      (b) =>
+        b.type === 'LayoutContainer' &&
+        Boolean(normalizeLayoutContainerProps(b.props).canvasRoot)
     );
   if (framesBlock) {
-    const root = normalizeCanvasRoot(framesBlock.props.canvasRoot);
-    if (root) {
-      return {
-        blockId: framesBlock.id,
-        nodeId: findFirstNestedFrameId(root),
-      };
-    }
-    return { blockId: framesBlock.id, nodeId: null };
+    const layoutCfg = normalizeLayoutContainerProps(framesBlock.props);
+    const root = layoutCfg.canvasRoot ?? buildCanvasRootFromColumns(layoutCfg);
+    return {
+      blockId: framesBlock.id,
+      nodeId: findFirstNestedFrameId(root),
+    };
   }
   if (blocks.length > 0) {
     return { blockId: blocks[0].id, nodeId: null };
@@ -2684,12 +2687,64 @@ export const BuilderProvider = ({
       setActiveBlockId(newId);
     },
     insertFreePreset: (presetId, index) => {
+      const insertIntoSelected =
+        index === undefined && selectedBlock?.type === 'LayoutContainer';
+      if (insertIntoSelected && selectedBlock) {
+        const builtNode: BuiltFreeCanvasNode = buildFreeNodeForPreset(presetId);
+        const layoutCfg = normalizeLayoutContainerProps(selectedBlock.props);
+        const canvasRoot =
+          layoutCfg.canvasRoot ?? buildCanvasRootFromColumns(layoutCfg);
+        let nextRoot: CanvasFrameNode;
+        if (activeLayoutNodeId) {
+          const hit = findCanvasNode(canvasRoot, activeLayoutNodeId);
+          if (hit?.node.kind === 'frame') {
+            nextRoot = insertNodeRelativeToTarget(
+              canvasRoot,
+              hit.node.id,
+              'inside',
+              builtNode.node
+            );
+          } else if (hit?.node.kind === 'leaf') {
+            nextRoot = insertNodeRelativeToTarget(
+              canvasRoot,
+              hit.node.id,
+              'below',
+              builtNode.node
+            );
+          } else {
+            nextRoot = insertNodeRelativeToTarget(
+              canvasRoot,
+              resolveDefaultContainerFrameId(canvasRoot),
+              'inside',
+              builtNode.node
+            );
+          }
+        } else {
+          nextRoot = insertNodeRelativeToTarget(
+            canvasRoot,
+            resolveDefaultContainerFrameId(canvasRoot),
+            'inside',
+            builtNode.node
+          );
+        }
+        const nextCfg = commitLayoutCanvasRoot(layoutCfg, nextRoot);
+        dispatch({
+          type: 'UPDATE_BLOCK_PROPS',
+          id: selectedBlock.id,
+          props: { ...selectedBlock.props, ...nextCfg },
+        });
+        setActiveLayoutNode(selectedBlock.id, builtNode.focusNodeId);
+        setInspectorTab('style');
+        return;
+      }
+
       const built = buildFreeCanvasPreset(presetId);
+      const targetIndex = resolveNextBlockInsertIndex(blocks, activeBlockId, index);
       const newId = generateBuilderId('blk');
       dispatch({
         type: 'ADD_BLOCK',
         blockType: 'LayoutContainer',
-        index,
+        index: targetIndex,
         newId,
         overrideProps: built.props,
         wrapperStyle: built.wrapperStyle,
@@ -2699,45 +2754,64 @@ export const BuilderProvider = ({
       setInspectorTab('style');
     },
     insertFreeAtomicElement: (elementType, index) => {
-      if (selectedBlock?.type === 'LayoutContainer' && activeLayoutNodeId) {
+      const insertIntoSelected =
+        index === undefined && selectedBlock?.type === 'LayoutContainer';
+      if (insertIntoSelected && selectedBlock) {
+        const builtNode: BuiltFreeCanvasNode = buildFreeNodeForAtomic(elementType);
         const layoutCfg = normalizeLayoutContainerProps(selectedBlock.props);
-        const canvasRoot = normalizeCanvasRoot(selectedBlock.props.canvasRoot);
-        if (canvasRoot) {
+        const canvasRoot =
+          layoutCfg.canvasRoot ?? buildCanvasRootFromColumns(layoutCfg);
+        let nextRoot: CanvasFrameNode;
+        if (activeLayoutNodeId) {
           const hit = findCanvasNode(canvasRoot, activeLayoutNodeId);
-          const targetFrame =
-            hit?.node.kind === 'frame'
-              ? hit.node
-              : findCanvasParentFrame(canvasRoot, activeLayoutNodeId);
-          if (targetFrame) {
-            const newLeaf = createLeafNodeFromType(elementType);
-            const nextRoot = updateCanvasNodeInTree(
+          if (hit?.node.kind === 'frame') {
+            nextRoot = insertNodeRelativeToTarget(
               canvasRoot,
-              targetFrame.id,
-              (curr) =>
-                curr.kind === 'frame'
-                  ? { ...curr, children: [...curr.children, newLeaf] }
-                  : curr
+              hit.node.id,
+              'inside',
+              builtNode.node
             );
-            const nextCfg = commitLayoutCanvasRoot(layoutCfg, nextRoot);
-            dispatch({
-              type: 'UPDATE_BLOCK_PROPS',
-              id: selectedBlock.id,
-              props: { ...selectedBlock.props, ...nextCfg },
-              coalesceKey: `layout:${selectedBlock.id}:insert-leaf`,
-            });
-            setActiveLayoutNode(selectedBlock.id, newLeaf.id);
-            setInspectorTab('style');
-            return;
+          } else if (hit?.node.kind === 'leaf') {
+            nextRoot = insertNodeRelativeToTarget(
+              canvasRoot,
+              hit.node.id,
+              'below',
+              builtNode.node
+            );
+          } else {
+            nextRoot = insertNodeRelativeToTarget(
+              canvasRoot,
+              resolveDefaultContainerFrameId(canvasRoot),
+              'inside',
+              builtNode.node
+            );
           }
+        } else {
+          nextRoot = insertNodeRelativeToTarget(
+            canvasRoot,
+            resolveDefaultContainerFrameId(canvasRoot),
+            'inside',
+            builtNode.node
+          );
         }
+        const nextCfg = commitLayoutCanvasRoot(layoutCfg, nextRoot);
+        dispatch({
+          type: 'UPDATE_BLOCK_PROPS',
+          id: selectedBlock.id,
+          props: { ...selectedBlock.props, ...nextCfg },
+        });
+        setActiveLayoutNode(selectedBlock.id, builtNode.focusNodeId);
+        setInspectorTab('style');
+        return;
       }
 
       const built = buildFreeAtomicSection(elementType);
+      const targetIndex = resolveNextBlockInsertIndex(blocks, activeBlockId, index);
       const newId = generateBuilderId('blk');
       dispatch({
         type: 'ADD_BLOCK',
         blockType: 'LayoutContainer',
-        index,
+        index: targetIndex,
         newId,
         overrideProps: built.props,
         customLabel: built.customLabel,

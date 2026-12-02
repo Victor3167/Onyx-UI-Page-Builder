@@ -1,7 +1,12 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import type { ResponsiveBreakpoint } from '../store/types';
 import { buildInteractiveStateCss } from '../utils/sectionStyling';
-import { CanvasNodeView, type CanvasNodeEditContext } from './canvas/CanvasNode';
+import {
+  CanvasNodeView,
+  type CanvasDropTargetState,
+  type CanvasFreeDropPayload,
+  type CanvasNodeEditContext,
+} from './canvas/CanvasNode';
 import {
   buildCanvasRootFromColumns,
   findCanvasNode,
@@ -9,7 +14,15 @@ import {
   type CanvasFrameNode,
   type CanvasSimulateState,
 } from './canvas/canvasTypes';
-import { updateCanvasNodeInTree } from './canvas/nodeTreeUtils';
+import {
+  buildFreeNodeForAtomic,
+  buildFreeNodeForPreset,
+} from './canvas/freeElementPresets';
+import {
+  insertNodeRelativeToTarget,
+  updateCanvasNodeInTree,
+  type CanvasDropEdge,
+} from './canvas/nodeTreeUtils';
 import {
   commitLayoutCanvasRoot,
   normalizeLayoutContainerProps,
@@ -61,6 +74,19 @@ export const LayoutContainerBlock = ({
   const maxWidthClass = MAX_WIDTH_CLASS[config.maxWidth] ?? MAX_WIDTH_CLASS['7xl'];
 
   const [inlineEditNodeId, setInlineEditNodeId] = useState<string | null>(null);
+  const [activeDropTarget, setActiveDropTarget] =
+    useState<CanvasDropTargetState | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const clearDrop = () => setActiveDropTarget(null);
+    window.addEventListener('dragend', clearDrop);
+    window.addEventListener('drop', clearDrop);
+    return () => {
+      window.removeEventListener('dragend', clearDrop);
+      window.removeEventListener('drop', clearDrop);
+    };
+  }, []);
 
   const openInline = (nodeId: string) => {
     setInlineEditNodeId(nodeId);
@@ -72,7 +98,30 @@ export const LayoutContainerBlock = ({
     onInlineEditingChange?.(false);
   };
 
-  const editCtx: CanvasNodeEditContext | undefined =
+  const handleDropFreePayload = (
+    targetNodeId: string,
+    position: CanvasDropEdge,
+    payload: CanvasFreeDropPayload
+  ) => {
+    const built =
+      payload.kind === 'atomic'
+        ? buildFreeNodeForAtomic(payload.atomicType)
+        : buildFreeNodeForPreset(payload.presetId);
+    const nextRoot = insertNodeRelativeToTarget(
+      canvasRoot,
+      targetNodeId,
+      position,
+      built.node
+    );
+    const nextConfig = commitLayoutCanvasRoot(config, nextRoot);
+    onLayoutPropsChange?.({ ...rawProps, ...nextConfig });
+    setActiveDropTarget(null);
+    if (blockId && onSelectLayoutNode) {
+      onSelectLayoutNode(blockId, built.focusNodeId);
+    }
+  };
+
+  const editCtx: CanvasNodeEditContext =
     blockId && onSelectLayoutNode
       ? {
           blockId,
@@ -86,6 +135,9 @@ export const LayoutContainerBlock = ({
           onNavigatePreview,
           onSelectNode: (nodeId) => onSelectLayoutNode(blockId, nodeId),
           onDoubleClickTextNode: openInline,
+          activeDropTarget,
+          onDragHoverTarget: setActiveDropTarget,
+          onDropFreePayload: handleDropFreePayload,
         }
       : {
           blockId: blockId ?? 'layout',

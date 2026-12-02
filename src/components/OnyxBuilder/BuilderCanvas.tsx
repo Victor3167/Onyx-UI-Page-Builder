@@ -728,8 +728,20 @@ export const BuilderCanvas = ({
     else propAddBlockType?.(type, index);
   };
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const clearDrag = () => setIsDragOver(false);
+    window.addEventListener('dragend', clearDrag);
+    return () => window.removeEventListener('dragend', clearDrag);
+  }, []);
+
   const handleDragOver = (e: React.DragEvent) => {
     if (isPreviewMode) return;
+    const targetEl = e.target as HTMLElement | null;
+    if (targetEl?.closest('[data-canvas-node-id]')) {
+      if (isDragOver) setIsDragOver(false);
+      return;
+    }
     e.preventDefault();
     e.dataTransfer.dropEffect = 'copy';
     if (!isDragOver) setIsDragOver(true);
@@ -746,15 +758,14 @@ export const BuilderCanvas = ({
     setIsDragOver(false);
     const freePresetId = e.dataTransfer.getData('application/x-onyx-free-preset');
     if (freePresetId && ctx) {
-      ctx.insertFreePreset(
-        freePresetId as 'section-frame' | 'flex-row-2' | 'grid-3-cards' | 'hero-free'
-      );
+      ctx.insertFreePreset(freePresetId as FreeCanvasPresetId, blocks.length);
       return;
     }
     const freeAtomicType = e.dataTransfer.getData('application/x-onyx-free-atomic');
     if (freeAtomicType && ctx) {
       ctx.insertFreeAtomicElement(
-        freeAtomicType as 'heading' | 'paragraph' | 'button' | 'image'
+        freeAtomicType as FreeAtomicPresetType,
+        blocks.length
       );
       return;
     }

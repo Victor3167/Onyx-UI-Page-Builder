@@ -46,6 +46,7 @@ import { normalizeLayoutContainerProps } from './layout/layoutTypes';
 import {
   findCanvasParentFrame,
   getCanvasNodeDisplayLabel,
+  resolveDefaultContainerFrameId,
 } from './layout/canvas/nodeTreeUtils';
 
 const CATEGORY_ICONS: Record<
@@ -138,21 +139,29 @@ export const BlockPaletteSidebar = ({
   );
 
   let activeTargetFrameLabel: string | null = null;
-  if (
-    ctx?.selectedBlock?.type === 'LayoutContainer' &&
-    ctx.activeLayoutNodeId
-  ) {
+  if (ctx?.selectedBlock?.type === 'LayoutContainer') {
     const layoutCfg = normalizeLayoutContainerProps(ctx.selectedBlock.props);
     const root = layoutCfg.canvasRoot ?? buildCanvasRootFromColumns(layoutCfg);
-    const hit = findCanvasNode(root, ctx.activeLayoutNodeId);
-    const targetFrame =
-      hit?.node.kind === 'frame'
-        ? hit.node
-        : findCanvasParentFrame(root, ctx.activeLayoutNodeId);
-    if (targetFrame) {
-      activeTargetFrameLabel = getCanvasNodeDisplayLabel(targetFrame);
+    if (ctx.activeLayoutNodeId) {
+      const hit = findCanvasNode(root, ctx.activeLayoutNodeId);
+      const targetFrame =
+        hit?.node.kind === 'frame'
+          ? hit.node
+          : findCanvasParentFrame(root, ctx.activeLayoutNodeId);
+      if (targetFrame) {
+        activeTargetFrameLabel = getCanvasNodeDisplayLabel(targetFrame);
+      }
+    } else {
+      const defaultFrameId = resolveDefaultContainerFrameId(root);
+      const defaultHit = findCanvasNode(root, defaultFrameId);
+      activeTargetFrameLabel = defaultHit
+        ? getCanvasNodeDisplayLabel(defaultHit.node)
+        : ctx.selectedBlock.customLabel || 'Layout Container';
     }
   }
+  const hasClosedLibraryBlockSelected = Boolean(
+    ctx?.selectedBlock && ctx.selectedBlock.type !== 'LayoutContainer'
+  );
 
   const handleDragStartBlock = (e: React.DragEvent, type: BuilderBlockType) => {
     e.dataTransfer.setData('text/plain', type);
@@ -273,14 +282,42 @@ export const BlockPaletteSidebar = ({
                   {(filteredFreePresets.length > 0 ||
                     filteredFreeAtomics.length > 0) && (
                     <div className="flex flex-col gap-2.5">
-                      <div className="flex items-center justify-between gap-2 px-0.5">
-                        <div
-                          className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider"
-                          style={{ color: 'var(--studio-accent-text)' }}
-                        >
-                          <Frame className="w-3.5 h-3.5" />
-                          <span>Elementos Livres (Canvas)</span>
+                      <div className="flex flex-col gap-1.5">
+                        <div className="flex items-center justify-between gap-2 px-0.5">
+                          <div
+                            className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider"
+                            style={{ color: 'var(--studio-accent-text)' }}
+                          >
+                            <Frame className="w-3.5 h-3.5" />
+                            <span>Elementos Livres (Canvas)</span>
+                          </div>
                         </div>
+
+                        {activeTargetFrameLabel ? (
+                          <div
+                            className="px-2.5 py-1.5 rounded-lg text-[10px] font-semibold leading-snug border"
+                            style={{
+                              backgroundColor: 'var(--studio-accent-soft)',
+                              borderColor: 'var(--studio-accent)',
+                              color: 'var(--studio-accent-text)',
+                            }}
+                            title={`Clique insere dentro de "${activeTargetFrameLabel}"`}
+                          >
+                            Clique insere dentro de: {activeTargetFrameLabel}
+                          </div>
+                        ) : hasClosedLibraryBlockSelected ? (
+                          <div
+                            className="px-2.5 py-1.5 rounded-lg text-[10px] leading-snug border"
+                            style={{
+                              backgroundColor: 'var(--studio-surface-subtle)',
+                              borderColor: 'var(--studio-border)',
+                              color: 'var(--studio-text-secondary)',
+                            }}
+                          >
+                            Bloco pronto da biblioteca — clique cria nova seção
+                            abaixo (ou arraste para um Frame livre)
+                          </div>
+                        ) : null}
                       </div>
 
                       {filteredFreePresets.length > 0 && (
@@ -335,20 +372,6 @@ export const BlockPaletteSidebar = ({
 
                       {filteredFreeAtomics.length > 0 && (
                         <div className="flex flex-col gap-1.5">
-                          {activeTargetFrameLabel && (
-                            <div
-                              className="px-2 py-1 rounded-md text-[10px] font-medium truncate border"
-                              style={{
-                                backgroundColor: 'var(--studio-accent-soft)',
-                                borderColor: 'var(--studio-accent)',
-                                color: 'var(--studio-accent-text)',
-                              }}
-                              title={`Novo elemento será adicionado dentro de "${activeTargetFrameLabel}"`}
-                            >
-                              Inserir em: {activeTargetFrameLabel}
-                            </div>
-                          )}
-
                           <div className="grid grid-cols-2 gap-1.5">
                             {filteredFreeAtomics.map((atom) => {
                               const AtomIcon = FREE_ATOMIC_ICONS[atom.type];

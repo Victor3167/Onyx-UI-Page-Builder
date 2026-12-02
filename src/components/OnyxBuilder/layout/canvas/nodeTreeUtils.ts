@@ -388,3 +388,54 @@ export function reparentCanvasNodeInTree(
 
   return insertRelative(withoutDragged);
 }
+
+export type CanvasDropEdge = 'inside' | 'above' | 'below';
+
+/**
+ * Resolves the primary content container frame of a free `LayoutContainer`
+ * when no specific `activeLayoutNodeId` is selected.
+ */
+export function resolveDefaultContainerFrameId(root: CanvasFrameNode): string {
+  if (root.children.length === 1 && root.children[0].kind === 'frame') {
+    return root.children[0].id;
+  }
+  return root.id;
+}
+
+/**
+ * Inserts a newly created `CanvasNode` relative to `targetNodeId`:
+ * - `inside` on a `frame` appends inside that frame;
+ * - `above` / `below` (or any drop targeting a `leaf`) inserts as a sibling
+ *   in the parent frame at the exact position.
+ */
+export function insertNodeRelativeToTarget(
+  root: CanvasFrameNode,
+  targetNodeId: string,
+  position: CanvasDropEdge,
+  newNode: CanvasNode
+): CanvasFrameNode {
+  const { nodeMap } = getCanvasNodeIndexes(root);
+  const target = nodeMap.get(targetNodeId);
+  if (!target) {
+    return insertCanvasNodeInTree(root, resolveDefaultContainerFrameId(root), newNode);
+  }
+
+  if (position === 'inside' && target.kind === 'frame') {
+    return insertCanvasNodeInTree(root, target.id, newNode);
+  }
+
+  const parentFrame = findCanvasParentFrame(root, targetNodeId);
+  if (!parentFrame) {
+    return insertCanvasNodeInTree(root, root.id, newNode);
+  }
+
+  const targetIdx = parentFrame.children.findIndex((c) => c.id === targetNodeId);
+  const insertAt =
+    position === 'above'
+      ? Math.max(0, targetIdx)
+      : targetIdx >= 0
+      ? targetIdx + 1
+      : parentFrame.children.length;
+
+  return insertCanvasNodeInTree(root, parentFrame.id, newNode, insertAt);
+}
