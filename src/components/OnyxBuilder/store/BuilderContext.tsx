@@ -25,6 +25,7 @@ import {
   type PreviewVariantMode,
   type ReusableSymbol,
   type SiteThemeTokens,
+  type StudioMode,
   type StudioTheme,
   type ViewportMode,
   type ZoomMode,
@@ -117,7 +118,7 @@ import {
   normalizeLayoutContainerProps,
 } from '../layout/layoutTypes';
 
-const STUDIO_THEME_STORAGE_KEY = 'onyx-builder:studio-theme';
+const STUDIO_THEME_STORAGE_KEY = 'onyx-builder:studio-theme-v2';
 
 function findFirstNestedFrameId(root: CanvasFrameNode): string | null {
   if (findCanvasNode(root, 'seed_bento_card_1')) {
@@ -215,6 +216,7 @@ type HistoryAction =
       id: string;
       props: Record<string, unknown>;
       coalesceKey?: string;
+      replacePresent?: boolean;
     }
   | {
       type: 'UPDATE_BLOCK_META';
@@ -397,11 +399,14 @@ function reduceHistory(
           )
         : present.symbols;
 
-      return pushHistory(
-        state,
-        { ...present, blocks: nextBlocks, symbols: nextSymbols },
-        action.coalesceKey
-      );
+      const nextSnapshot = {
+        ...present,
+        blocks: nextBlocks,
+        symbols: nextSymbols,
+      };
+      return action.replacePresent
+        ? replacePresentHistory(state, nextSnapshot)
+        : pushHistory(state, nextSnapshot, action.coalesceKey);
     }
 
     case 'UPDATE_BLOCK_META': {
@@ -1572,6 +1577,10 @@ export interface BuilderContextValue {
   activeBlockId: string | null;
   selectedBlock: BuilderBlock | null;
   studioTheme: StudioTheme;
+  studioMode: StudioMode;
+  setStudioMode: (mode: StudioMode) => void;
+  isQuickInsertOpen: boolean;
+  setIsQuickInsertOpen: React.Dispatch<React.SetStateAction<boolean>>;
   viewMode: ViewportMode;
   customViewportWidth: number;
   zoom: ZoomMode;
@@ -1662,7 +1671,8 @@ export interface BuilderContextValue {
   updateBlockProps: (
     id: string,
     props: Record<string, unknown>,
-    coalesceKey?: string
+    coalesceKey?: string,
+    options?: { replacePresent?: boolean }
   ) => void;
   updateBlockMeta: (
     id: string,
@@ -1701,7 +1711,7 @@ interface BuilderProviderProps {
 export const BuilderProvider = ({
   initialBlocks,
   initialTheme,
-  defaultStudioTheme = 'light',
+  defaultStudioTheme = 'dark',
   repository: customRepository,
   onThemeChange,
   onPublishPage,
@@ -1782,11 +1792,13 @@ export const BuilderProvider = ({
   const [studioTheme, setStudioThemeState] = useState<StudioTheme>(() =>
     readStoredStudioTheme(defaultStudioTheme)
   );
+  const [studioMode, setStudioMode] = useState<StudioMode>('design');
+  const [isQuickInsertOpen, setIsQuickInsertOpen] = useState(false);
   const [viewMode, setViewMode] = useState<ViewportMode>(() =>
     typeof window !== 'undefined' && window.innerWidth <= 768 ? 'mobile' : 'desktop'
   );
   const [customViewportWidth, setCustomViewportWidthState] = useState<number>(1024);
-  const [zoom, setZoom] = useState<ZoomMode>(100);
+  const [zoom, setZoom] = useState<ZoomMode>('fit');
   const [isPreviewMode, setIsPreviewMode] = useState(false);
   const [isLeftPanelOpen, setIsLeftPanelOpen] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth > 768 : true
@@ -2275,6 +2287,10 @@ export const BuilderProvider = ({
           setIsApiConnectionsModalOpen(false);
           return;
         }
+        if (isQuickInsertOpen) {
+          setIsQuickInsertOpen(false);
+          return;
+        }
         if (isPreviewMode) {
           setIsPreviewMode(false);
           return;
@@ -2342,6 +2358,29 @@ export const BuilderProvider = ({
 
       if (!isMod) return;
 
+      if (key === 'd' && !isPreviewMode && !isInlineCanvasEditing && !hasOpenModal) {
+        if (
+          activeBlockId &&
+          activeLayoutNodeId &&
+          selectedBlock?.type === 'LayoutContainer'
+        ) {
+          const cfg = normalizeLayoutContainerProps(selectedBlock.props);
+          const root = cfg.canvasRoot ?? buildCanvasRootFromColumns(cfg);
+          if (!isRootCanvasNode(root, activeLayoutNodeId)) {
+            e.preventDefault();
+            duplicateLayoutNode(activeBlockId, activeLayoutNodeId);
+            return;
+          }
+        }
+        if (activeBlockId) {
+          e.preventDefault();
+          const newId = generateBuilderId('blk');
+          dispatch({ type: 'DUPLICATE_BLOCK', id: activeBlockId, newId });
+          setActiveBlockId(newId);
+          return;
+        }
+      }
+
       if (key === 'z' && !e.shiftKey) {
         e.preventDefault();
         dispatch({ type: 'UNDO' });
@@ -2368,6 +2407,7 @@ export const BuilderProvider = ({
     isSelectorOpen,
     isGoogleFontsModalOpen,
     isApiConnectionsModalOpen,
+    isQuickInsertOpen,
     isPreviewMode,
     isInlineCanvasEditing,
     activeBlockId,
@@ -2911,6 +2951,10 @@ export const BuilderProvider = ({
     requestInlineEditNode,
     setStudioTheme,
     toggleStudioTheme,
+    studioMode,
+    setStudioMode,
+    isQuickInsertOpen,
+    setIsQuickInsertOpen,
     setViewMode,
     setCustomViewportWidth,
     setZoom,
@@ -3105,8 +3149,14 @@ export const BuilderProvider = ({
         setIsSaving(false);
       }
     },
-    updateBlockProps: (id, props, coalesceKey) => {
-      dispatch({ type: 'UPDATE_BLOCK_PROPS', id, props, coalesceKey });
+    updateBlockProps: (id, props, coalesceKey, options) => {
+      dispatch({
+        type: 'UPDATE_BLOCK_PROPS',
+        id,
+        props,
+        coalesceKey,
+        replacePresent: options?.replacePresent,
+      });
     },
     updateBlockMeta: (id, patch, coalesceKey, options) => {
       dispatch({

@@ -1,18 +1,8 @@
 import React, { useRef, useState } from 'react';
 import {
-  ArrowDown,
-  ArrowUp,
-  BookmarkPlus,
-  Check,
-  ClipboardPaste,
-  Copy,
   FlaskConical,
   GripVertical,
   Link2,
-  Paintbrush,
-  Trash2,
-  Unlink,
-  X,
 } from 'lucide-react';
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
@@ -46,6 +36,7 @@ export interface EditableBlockWrapperProps {
   canvasScale?: number;
   isFullBleed?: boolean;
   isActive: boolean;
+  hasActiveChildNode?: boolean;
   onClick: (id: string) => void;
   onMoveUp: (id: string) => void;
   onMoveDown: (id: string) => void;
@@ -82,20 +73,21 @@ export const EditableBlockWrapper = ({
   canvasScale = 1,
   isFullBleed = false,
   isActive,
+  hasActiveChildNode = false,
   onClick,
-  onMoveUp,
-  onMoveDown,
-  onDelete,
-  onDuplicate,
-  onSaveAsSymbol,
-  onDetachSymbol,
-  onEnableVariants,
+  onMoveUp: _onMoveUp,
+  onMoveDown: _onMoveDown,
+  onDelete: _onDelete,
+  onDuplicate: _onDuplicate,
+  onSaveAsSymbol: _onSaveAsSymbol,
+  onDetachSymbol: _onDetachSymbol,
+  onEnableVariants: _onEnableVariants,
   onSelectVariant,
   onInlineUpdateProps,
   onInlineFallback,
-  hasCopiedStyle = false,
-  onCopyStyle,
-  onPasteStyle,
+  hasCopiedStyle: _hasCopiedStyle = false,
+  onCopyStyle: _onCopyStyle,
+  onPasteStyle: _onPasteStyle,
   onOpenContextMenu,
   draggingPaletteItem = null,
   onDropFreeOnClosedBlock,
@@ -104,8 +96,6 @@ export const EditableBlockWrapper = ({
 }: EditableBlockWrapperProps) => {
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const [inlineSession, setInlineSession] = useState<InlineEditSession | null>(null);
-  const [isSymbolPopoverOpen, setIsSymbolPopoverOpen] = useState(false);
-  const [symbolNameDraft, setSymbolNameDraft] = useState('');
   const [closedDropEdge, setClosedDropEdge] = useState<'above' | 'below' | null>(null);
 
   const schema = getBlockSchema(type as BuilderBlockType);
@@ -176,14 +166,6 @@ export const EditableBlockWrapper = ({
     setInlineSession(null);
   };
 
-  const handleConfirmSaveSymbol = () => {
-    if (!onSaveAsSymbol) return;
-    const cleanName = symbolNameDraft.trim() || `${displayName} Símbolo`;
-    onSaveAsSymbol(id, cleanName);
-    setIsSymbolPopoverOpen(false);
-    setSymbolNameDraft('');
-  };
-
   const acceptsClosedAutoWrapDrop =
     type !== 'LayoutContainer' &&
     Boolean(onDropFreeOnClosedBlock) &&
@@ -194,11 +176,13 @@ export const EditableBlockWrapper = ({
       ref={wrapperRef}
       data-block-id={id}
       className={cn(
-        'group relative w-full transition-all duration-200',
-        isFullBleed ? 'rounded-none' : 'rounded-xl',
-        isActive
-          ? 'ring-2 ring-[#16A34A] shadow-[0_0_0_4px_rgba(22,163,74,0.12)]'
-          : 'hover:ring-2 hover:ring-[#16A34A]/70'
+        'group relative w-full transition-colors duration-150',
+        isFullBleed ? 'rounded-none' : 'rounded-sm',
+        isActive && !hasActiveChildNode
+          ? 'ring-1 ring-[#3B82F6] z-[15]'
+          : !isActive
+          ? 'hover:ring-1 hover:ring-[#3B82F6]/55'
+          : ''
       )}
       onDragOver={(e) => {
         if (!acceptsClosedAutoWrapDrop) return;
@@ -257,201 +241,44 @@ export const EditableBlockWrapper = ({
         onOpenContextMenu(id, e.clientX, e.clientY);
       }}
     >
-      {/* Floating Green Toolbar & Component Badge */}
-      <div
-        data-inline-ignore="true"
-        data-builder-ui="true"
-        className={cn(
-          'absolute -top-4 left-3 z-50 flex items-center gap-1 rounded-lg px-2 py-1 border shadow-lg transition-all duration-150',
-          isActive || isSymbolPopoverOpen
-            ? 'opacity-100 pointer-events-auto'
-            : 'opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto'
-        )}
-        style={{
-          backgroundColor: 'var(--studio-surface)',
-          borderColor: '#16A34A',
-          color: 'var(--studio-text-primary)',
-        }}
-      >
-        {dragControls && (
-          <button
-            type="button"
-            onPointerDown={(e) => dragControls.start(e)}
-            className="p-1 rounded cursor-grab active:cursor-grabbing hover:bg-black/5 transition-colors"
-            style={{ color: 'var(--studio-text-secondary)' }}
-            title="Arrastar para reordenar"
-          >
-            <GripVertical className="w-3.5 h-3.5" />
-          </button>
-        )}
-
-        <span
-          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold tracking-tight mr-1"
-          style={{
-            backgroundColor: '#DCFCE7',
-            color: '#065F46',
-          }}
-        >
-          {symbolId && <Link2 className="w-3 h-3" />}
-          <span>{displayName}</span>
-        </span>
-
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onMoveUp(id);
-          }}
-          className="p-1 rounded hover:bg-black/5 transition-colors cursor-pointer"
-          style={{ color: 'var(--studio-text-secondary)' }}
-          title="Mover para cima"
-        >
-          <ArrowUp className="w-3.5 h-3.5" />
-        </button>
-
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onMoveDown(id);
-          }}
-          className="p-1 rounded hover:bg-black/5 transition-colors cursor-pointer"
-          style={{ color: 'var(--studio-text-secondary)' }}
-          title="Mover para baixo"
-        >
-          <ArrowDown className="w-3.5 h-3.5" />
-        </button>
-
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onDuplicate(id);
-          }}
-          className="p-1 rounded hover:bg-black/5 transition-colors cursor-pointer"
-          style={{ color: 'var(--studio-text-secondary)' }}
-          title="Duplicar bloco"
-        >
-          <Copy className="w-3.5 h-3.5" />
-        </button>
-
-        {onCopyStyle && (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onCopyStyle(id);
-            }}
-            className="p-1 rounded hover:bg-black/5 transition-colors cursor-pointer"
-            style={{ color: 'var(--studio-text-secondary)' }}
-            title="Copiar estilo da seção"
-          >
-            <Paintbrush className="w-3.5 h-3.5" />
-          </button>
-        )}
-
-        {onPasteStyle && (
-          <button
-            type="button"
-            disabled={!hasCopiedStyle}
-            onClick={(e) => {
-              e.stopPropagation();
-              if (hasCopiedStyle) onPasteStyle(id);
-            }}
-            className="p-1 rounded hover:bg-black/5 transition-colors cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
-            style={{
-              color: hasCopiedStyle
-                ? '#16A34A'
-                : 'var(--studio-text-secondary)',
-            }}
-            title={
-              hasCopiedStyle
-                ? 'Colar estilo copiado nesta seção'
-                : 'Copie o estilo de uma seção primeiro'
-            }
-          >
-            <ClipboardPaste className="w-3.5 h-3.5" />
-          </button>
-        )}
-
-        {symbolId && onDetachSymbol ? (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onDetachSymbol(id);
-            }}
-            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium hover:bg-black/5 transition-colors cursor-pointer"
-            style={{ color: '#065F46', backgroundColor: '#DCFCE7' }}
-            title="Desvincular instância deste símbolo"
-          >
-            <Unlink className="w-3 h-3" />
-            <span className="hidden sm:inline">Desvincular</span>
-          </button>
-        ) : (
-          onSaveAsSymbol && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                setSymbolNameDraft(`${displayName}`);
-                setIsSymbolPopoverOpen((prev) => !prev);
-              }}
-              className="p-1 rounded hover:bg-black/5 transition-colors cursor-pointer"
-              style={{ color: '#16A34A' }}
-              title="Salvar como Símbolo Reutilizável"
-            >
-              <BookmarkPlus className="w-3.5 h-3.5" />
-            </button>
-          )
-        )}
-
-        {(!variants || variants.length === 0) && onEnableVariants && (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onEnableVariants(id);
-            }}
-            className="p-1 rounded hover:bg-black/5 transition-colors cursor-pointer"
-            style={{ color: '#16A34A' }}
-            title="Criar Variantes A/B para esta seção"
-          >
-            <FlaskConical className="w-3.5 h-3.5" />
-          </button>
-        )}
-
-        <div
-          className="w-px h-3.5 mx-0.5"
-          style={{ backgroundColor: 'var(--studio-border)' }}
-        />
-
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onDelete(id);
-          }}
-          className="p-1 rounded hover:bg-red-500/10 transition-colors cursor-pointer"
-          style={{ color: 'var(--studio-danger)' }}
-          title="Excluir bloco"
-        >
-          <Trash2 className="w-3.5 h-3.5" />
-        </button>
-      </div>
-
-      {/* A/B Variants Quick Switcher Pills at Top-Right of Block */}
-      {variants && variants.length > 1 && onSelectVariant && (
+      {/* Minimalist Figma-style Element Tag (only when selected at section level; extra actions on right-click & shortcuts) */}
+      {isActive && !hasActiveChildNode && (
         <div
           data-inline-ignore="true"
           data-builder-ui="true"
-          className="absolute -top-4 right-3 z-50 flex items-center gap-1 rounded-lg px-1.5 py-1 border shadow-md"
+          className="absolute -top-5 left-0 z-40 inline-flex items-center gap-1 rounded-t px-1.5 py-0.5 text-[10px] font-medium leading-none shadow-sm select-none"
           style={{
-            backgroundColor: 'var(--studio-surface)',
-            borderColor: '#16A34A',
+            backgroundColor: '#3B82F6',
+            color: '#FFFFFF',
           }}
         >
-          <FlaskConical className="w-3 h-3 mx-0.5" style={{ color: '#16A34A' }} />
+          {dragControls && (
+            <button
+              type="button"
+              onPointerDown={(e) => dragControls.start(e)}
+              className="cursor-grab active:cursor-grabbing opacity-80 hover:opacity-100"
+              title="Arrastar seção (clique direito para mais ações)"
+            >
+              <GripVertical className="w-2.5 h-2.5" />
+            </button>
+          )}
+          {symbolId && <Link2 className="w-2.5 h-2.5 opacity-90" />}
+          <span className="truncate max-w-[180px]">{displayName}</span>
+        </div>
+      )}
+
+      {/* A/B Variants Quick Switcher Pills at Top-Right when variants enabled */}
+      {isActive && variants && variants.length > 1 && onSelectVariant && (
+        <div
+          data-inline-ignore="true"
+          data-builder-ui="true"
+          className="absolute -top-5 right-0 z-40 flex items-center gap-0.5 rounded-t px-1.5 py-0.5 shadow-sm"
+          style={{
+            backgroundColor: '#141417',
+            border: '1px solid rgba(255,255,255,0.12)',
+          }}
+        >
+          <FlaskConical className="w-2.5 h-2.5 mr-0.5" style={{ color: '#16A34A' }} />
           {variants.map((variant) => {
             const selected = (activeVariantId ?? variants[0].id) === variant.id;
             return (
@@ -462,74 +289,18 @@ export const EditableBlockWrapper = ({
                   e.stopPropagation();
                   onSelectVariant(id, variant.id);
                 }}
-                className="px-2 py-0.5 rounded text-[10px] font-semibold transition-colors cursor-pointer"
+                className="px-1.5 py-0.5 rounded text-[9px] font-semibold transition-colors cursor-pointer leading-none"
                 style={
                   selected
                     ? { backgroundColor: '#16A34A', color: '#FFFFFF' }
-                    : {
-                        backgroundColor: 'var(--studio-surface-subtle)',
-                        color: 'var(--studio-text-secondary)',
-                      }
+                    : { color: '#A1A1AA' }
                 }
                 title={`Alternar para ${variant.name} (${variant.trafficPercent}% tráfego)`}
               >
-                {variant.name} ({variant.trafficPercent}%)
+                {variant.name} · {variant.trafficPercent}%
               </button>
             );
           })}
-        </div>
-      )}
-
-      {/* Save as Symbol Inline Popover */}
-      {isSymbolPopoverOpen && (
-        <div
-          data-inline-ignore="true"
-          data-builder-ui="true"
-          onClick={(e) => e.stopPropagation()}
-          className="absolute top-6 left-3 z-[60] w-64 p-3 rounded-xl border shadow-xl flex flex-col gap-2"
-          style={{
-            backgroundColor: 'var(--studio-surface)',
-            borderColor: 'var(--studio-border)',
-            color: 'var(--studio-text-primary)',
-          }}
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold">Salvar como Símbolo</span>
-            <button
-              type="button"
-              onClick={() => setIsSymbolPopoverOpen(false)}
-              className="p-0.5 rounded cursor-pointer"
-              style={{ color: 'var(--studio-text-secondary)' }}
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-          <input
-            type="text"
-            autoFocus
-            value={symbolNameDraft}
-            onChange={(e) => setSymbolNameDraft(e.target.value)}
-            placeholder="Nome do símbolo..."
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') handleConfirmSaveSymbol();
-              if (e.key === 'Escape') setIsSymbolPopoverOpen(false);
-            }}
-            className="w-full px-2.5 py-1.5 rounded-lg border text-xs focus:outline-none"
-            style={{
-              backgroundColor: 'var(--studio-surface-subtle)',
-              borderColor: 'var(--studio-accent)',
-              color: 'var(--studio-text-primary)',
-            }}
-          />
-          <button
-            type="button"
-            onClick={handleConfirmSaveSymbol}
-            className="flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-semibold text-white cursor-pointer"
-            style={{ backgroundColor: 'var(--studio-primary)' }}
-          >
-            <Check className="w-3.5 h-3.5" />
-            <span>Salvar e Vincular</span>
-          </button>
         </div>
       )}
 
@@ -543,21 +314,21 @@ export const EditableBlockWrapper = ({
             data-inline-ignore="true"
             className="pointer-events-none absolute inset-0 z-40 rounded-[inherit]"
             style={{
-              border: '2px solid #16A34A',
-              backgroundColor: 'rgba(22, 163, 74, 0.08)',
+              border: '2px solid #3B82F6',
+              backgroundColor: 'rgba(59, 130, 246, 0.08)',
             }}
           >
             <div
-              className={`absolute left-0 right-0 h-1 ${
+              className={`absolute left-0 right-0 h-0.5 ${
                 closedDropEdge === 'above' ? 'top-0' : 'bottom-0'
               }`}
-              style={{ backgroundColor: '#16A34A' }}
+              style={{ backgroundColor: '#3B82F6' }}
             />
             <span
               className={`absolute left-4 px-2.5 py-1 rounded-md text-[11px] font-semibold shadow-lg whitespace-nowrap ${
                 closedDropEdge === 'above' ? 'top-2' : 'bottom-2'
               }`}
-              style={{ backgroundColor: '#16A34A', color: '#FFFFFF' }}
+              style={{ backgroundColor: '#3B82F6', color: '#FFFFFF' }}
             >
               Adicionar dentro desta seção (
               {closedDropEdge === 'above' ? 'acima' : 'abaixo'})

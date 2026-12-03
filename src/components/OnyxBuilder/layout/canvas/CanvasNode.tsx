@@ -85,7 +85,10 @@ export function resolveFreeDropPayload(
     atomicType === 'heading' ||
     atomicType === 'paragraph' ||
     atomicType === 'button' ||
-    atomicType === 'image'
+    atomicType === 'image' ||
+    atomicType === 'video' ||
+    atomicType === 'embed' ||
+    atomicType === 'divider'
   ) {
     return { kind: 'atomic', atomicType };
   }
@@ -94,7 +97,13 @@ export function resolveFreeDropPayload(
     presetId === 'section-frame' ||
     presetId === 'flex-row-2' ||
     presetId === 'grid-3-cards' ||
-    presetId === 'hero-free'
+    presetId === 'hero-free' ||
+    presetId === 'container' ||
+    presetId === 'rows' ||
+    presetId === 'columns' ||
+    presetId === 'grid' ||
+    presetId === 'block' ||
+    presetId === 'separator'
   ) {
     return { kind: 'preset', presetId };
   }
@@ -120,8 +129,8 @@ function selectionRing(
 ): string {
   if (!isEdit || useExternalOverlay) return '';
   return isActive
-    ? 'outline outline-2 outline-[#16A34A] outline-offset-2 z-[2]'
-    : 'hover:outline hover:outline-1 hover:outline-[#16A34A]/55 hover:outline-offset-1';
+    ? 'outline outline-2 outline-[#3B82F6] outline-offset-2 z-[2]'
+    : 'hover:outline hover:outline-1 hover:outline-[#3B82F6]/55 hover:outline-offset-1';
 }
 
 export const CanvasNodeView = ({ node, edit }: CanvasNodeProps) => {

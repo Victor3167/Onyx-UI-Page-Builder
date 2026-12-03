@@ -19,9 +19,22 @@ export type FreeCanvasPresetId =
   | 'section-frame'
   | 'flex-row-2'
   | 'grid-3-cards'
-  | 'hero-free';
+  | 'hero-free'
+  | 'container'
+  | 'rows'
+  | 'columns'
+  | 'grid'
+  | 'block'
+  | 'separator';
 
-export type FreeAtomicPresetType = 'heading' | 'paragraph' | 'button' | 'image';
+export type FreeAtomicPresetType =
+  | 'heading'
+  | 'paragraph'
+  | 'button'
+  | 'image'
+  | 'video'
+  | 'embed'
+  | 'divider';
 
 export type DraggingPaletteItem =
   | { kind: 'free-atomic'; value: FreeAtomicPresetType }
@@ -68,6 +81,27 @@ export const FREE_ATOMIC_PRESETS: readonly FreeAtomicPresetMeta[] = [
   { type: 'paragraph', label: 'Texto', desc: 'Parágrafo livre' },
   { type: 'button', label: 'Botão', desc: 'CTA interativo' },
   { type: 'image', label: 'Imagem', desc: 'Mídia responsiva' },
+];
+
+/** Expanded Figma / Ycode structure catalog for the Quick Insert (+) popover */
+export const STUDIO_STRUCTURE_PRESETS: readonly FreeCanvasPresetMeta[] = [
+  { id: 'section-frame', label: 'Section', desc: 'Seção de página completa' },
+  { id: 'container', label: 'Container', desc: 'Largura centralizada (7xl)' },
+  { id: 'rows', label: 'Rows', desc: 'Pilha vertical em Flexbox' },
+  { id: 'columns', label: 'Columns', desc: 'Colunas flex lado a lado' },
+  { id: 'grid', label: 'Grid', desc: 'Grade CSS responsiva (3 cols)' },
+  { id: 'block', label: 'Block', desc: 'Div / Frame livre genérico' },
+  { id: 'separator', label: 'Separator', desc: 'Linha divisória horizontal' },
+];
+
+/** Expanded element catalog for the Quick Insert (+) popover */
+export const STUDIO_ELEMENT_PRESETS: readonly FreeAtomicPresetMeta[] = [
+  { type: 'heading', label: 'Heading', desc: 'Título H1–H4' },
+  { type: 'paragraph', label: 'Text', desc: 'Parágrafo livre' },
+  { type: 'button', label: 'Button', desc: 'CTA interativo' },
+  { type: 'image', label: 'Image', desc: 'Mídia responsiva' },
+  { type: 'video', label: 'Video', desc: 'Player YouTube / Vimeo' },
+  { type: 'embed', label: 'Embed', desc: 'HTML / Iframe sanitizado' },
 ];
 
 function makeHeadingLeaf(
@@ -566,6 +600,212 @@ export function buildFreeNodeForPreset(
 
       return { node: heroRowFrame, focusNodeId: heading.id };
     }
+
+    case 'container': {
+      const containerId = generateBuilderId('frame');
+      const containerFrame: CanvasFrameNode = {
+        kind: 'frame',
+        id: containerId,
+        label: 'Container',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'stretch',
+        gap: 16,
+        position: 'relative',
+        sizing: { widthMode: 'fill', maxWidthPx: 1152 },
+        style: {
+          paddingTop: 24,
+          paddingRight: 24,
+          paddingBottom: 24,
+          paddingLeft: 24,
+          marginLeft: undefined,
+          border: {
+            style: 'dashed',
+            top: 1,
+            right: 1,
+            bottom: 1,
+            left: 1,
+            linked: true,
+            color: 'rgba(59, 130, 246, 0.25)',
+            radiusTopLeft: 12,
+            radiusTopRight: 12,
+            radiusBottomRight: 12,
+            radiusBottomLeft: 12,
+            radiusLinked: true,
+          },
+        },
+        children: [
+          makeHeadingLeaf('Container Centralizado', 'h3', 'lg', 'left'),
+          makeParagraphLeaf(
+            'Adicione textos, imagens, colunas ou botões dentro deste Container.',
+            'sm',
+            'left'
+          ),
+        ],
+      };
+      return { node: containerFrame, focusNodeId: containerId };
+    }
+
+    case 'rows': {
+      const topId = generateBuilderId('frame');
+      const topRow: CanvasFrameNode = {
+        kind: 'frame',
+        id: topId,
+        label: 'Row 1',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 8,
+        position: 'relative',
+        sizing: { widthMode: 'fill' },
+        style: {
+          backgroundType: 'solid',
+          backgroundColor: 'var(--site-glass-bg)',
+          paddingTop: 18,
+          paddingRight: 20,
+          paddingBottom: 18,
+          paddingLeft: 20,
+          border: {
+            style: 'solid',
+            top: 1,
+            right: 1,
+            bottom: 1,
+            left: 1,
+            linked: true,
+            color: 'var(--site-glass-border)',
+            radiusTopLeft: 12,
+            radiusTopRight: 12,
+            radiusBottomRight: 12,
+            radiusBottomLeft: 12,
+            radiusLinked: true,
+          },
+        },
+        children: [makeHeadingLeaf('Linha 01', 'h4', 'md', 'left')],
+      };
+      const bottomRow: CanvasFrameNode = {
+        kind: 'frame',
+        id: generateBuilderId('frame'),
+        label: 'Row 2',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 8,
+        position: 'relative',
+        sizing: { widthMode: 'fill' },
+        style: {
+          backgroundType: 'solid',
+          backgroundColor: 'var(--site-glass-bg)',
+          paddingTop: 18,
+          paddingRight: 20,
+          paddingBottom: 18,
+          paddingLeft: 20,
+          border: {
+            style: 'solid',
+            top: 1,
+            right: 1,
+            bottom: 1,
+            left: 1,
+            linked: true,
+            color: 'var(--site-glass-border)',
+            radiusTopLeft: 12,
+            radiusTopRight: 12,
+            radiusBottomRight: 12,
+            radiusBottomLeft: 12,
+            radiusLinked: true,
+          },
+        },
+        children: [makeParagraphLeaf('Conteúdo empilhado verticalmente em Flexbox.', 'sm', 'left')],
+      };
+      const rowsFrame: CanvasFrameNode = {
+        kind: 'frame',
+        id: generateBuilderId('frame'),
+        label: 'Rows',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'stretch',
+        gap: 12,
+        position: 'relative',
+        sizing: { widthMode: 'fill' },
+        children: [topRow, bottomRow],
+      };
+      return { node: rowsFrame, focusNodeId: rowsFrame.id };
+    }
+
+    case 'columns': {
+      const built = buildFreeNodeForPreset('flex-row-2');
+      built.node.label = 'Columns';
+      return { node: built.node, focusNodeId: built.focusNodeId };
+    }
+
+    case 'grid': {
+      const built = buildFreeNodeForPreset('grid-3-cards');
+      built.node.label = 'Grid';
+      return { node: built.node, focusNodeId: built.node.id };
+    }
+
+    case 'block': {
+      const blockId = generateBuilderId('frame');
+      const blockFrame: CanvasFrameNode = {
+        kind: 'frame',
+        id: blockId,
+        label: 'Block',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'flex-start',
+        gap: 10,
+        position: 'relative',
+        sizing: { widthMode: 'fill' },
+        style: {
+          backgroundType: 'solid',
+          backgroundColor: 'var(--site-glass-bg)',
+          paddingTop: 20,
+          paddingRight: 20,
+          paddingBottom: 20,
+          paddingLeft: 20,
+          border: {
+            style: 'solid',
+            top: 1,
+            right: 1,
+            bottom: 1,
+            left: 1,
+            linked: true,
+            color: 'var(--site-glass-border)',
+            radiusTopLeft: 12,
+            radiusTopRight: 12,
+            radiusBottomRight: 12,
+            radiusBottomLeft: 12,
+            radiusLinked: true,
+          },
+        },
+        children: [
+          makeParagraphLeaf('Bloco livre — arraste ou clique em + para preencher.', 'sm', 'left'),
+        ],
+      };
+      return { node: blockFrame, focusNodeId: blockId };
+    }
+
+    case 'separator': {
+      const sepEl = createDefaultAtomicElement('divider');
+      const sepLeaf: CanvasLeafNode = {
+        kind: 'leaf',
+        id: sepEl.id,
+        label: 'Separator',
+        position: 'relative',
+        sizing: { widthMode: 'fill' },
+        element: sepEl,
+      };
+      const sepFrame: CanvasFrameNode = {
+        kind: 'frame',
+        id: generateBuilderId('frame'),
+        label: 'Separator',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'stretch',
+        position: 'relative',
+        sizing: { widthMode: 'fill' },
+        style: { paddingTop: 8, paddingBottom: 8 },
+        children: [sepLeaf],
+      };
+      return { node: sepFrame, focusNodeId: sepLeaf.id };
+    }
   }
 }
 
@@ -588,6 +828,29 @@ export function buildFreeNodeForAtomic(
   return { node: leaf, focusNodeId: leaf.id };
 }
 
+const PRESET_LABEL_MAP: Record<FreeCanvasPresetId, string> = {
+  'section-frame': 'Section',
+  'flex-row-2': 'Flex Row (2 Cols)',
+  'grid-3-cards': 'Grid 3 Cards',
+  'hero-free': 'Hero Livre',
+  container: 'Container',
+  rows: 'Rows',
+  columns: 'Columns',
+  grid: 'Grid',
+  block: 'Block',
+  separator: 'Separator',
+};
+
+const ATOMIC_LABEL_MAP: Record<FreeAtomicPresetType, string> = {
+  heading: 'Heading',
+  paragraph: 'Text',
+  button: 'Button',
+  image: 'Image',
+  video: 'Video',
+  embed: 'Embed',
+  divider: 'Separator',
+};
+
 /**
  * Builds a pre-configured `LayoutContainer` (in native `frames` mode) with
  * fresh IDs and returns the node ID that should receive immediate inspector focus.
@@ -597,19 +860,17 @@ export function buildFreeCanvasPreset(
 ): BuiltFreeCanvasPreset {
   const built = buildFreeNodeForPreset(presetId);
 
-  if (presetId === 'flex-row-2' || presetId === 'hero-free') {
+  if (
+    presetId === 'flex-row-2' ||
+    presetId === 'hero-free' ||
+    presetId === 'columns'
+  ) {
     const root: CanvasFrameNode = {
       ...built.node,
       id: generateBuilderId('root'),
     };
-    const labelMap: Record<FreeCanvasPresetId, string> = {
-      'section-frame': 'Section / Frame',
-      'flex-row-2': 'Flex Row (2 Cols)',
-      'grid-3-cards': 'Grid 3 Cards',
-      'hero-free': 'Hero Livre',
-    };
     return {
-      customLabel: labelMap[presetId],
+      customLabel: PRESET_LABEL_MAP[presetId],
       focusNodeId: built.focusNodeId,
       props: baseContainerConfig(root, {
         layoutPreset: '2-col-50-50',
@@ -618,10 +879,11 @@ export function buildFreeCanvasPreset(
     };
   }
 
+  const isGrid = presetId === 'grid-3-cards' || presetId === 'grid';
   const root: CanvasFrameNode = {
     kind: 'frame',
     id: generateBuilderId('root'),
-    label: presetId === 'grid-3-cards' ? 'Section Grid' : 'Section Root',
+    label: isGrid ? 'Section Grid' : PRESET_LABEL_MAP[presetId],
     display: 'flex',
     flexDirection: 'column',
     alignItems: 'stretch',
@@ -632,12 +894,12 @@ export function buildFreeCanvasPreset(
   };
 
   return {
-    customLabel:
-      presetId === 'grid-3-cards' ? 'Grid 3 Cards' : 'Section / Frame',
+    customLabel: PRESET_LABEL_MAP[presetId],
     focusNodeId: built.focusNodeId,
     props: baseContainerConfig(root, {
-      layoutPreset: presetId === 'grid-3-cards' ? '3-col' : '1-col',
-      gap: presetId === 'grid-3-cards' ? 20 : 16,
+      layoutPreset: isGrid ? '3-col' : '1-col',
+      gap: isGrid ? 20 : 16,
+      maxWidth: presetId === 'container' ? '6xl' : '7xl',
     }),
   };
 }
@@ -677,10 +939,8 @@ export function buildFreeAtomicSection(
     children: [innerFrame],
   };
 
-  const meta = FREE_ATOMIC_PRESETS.find((p) => p.type === elementType);
-
   return {
-    customLabel: meta ? `${meta.label} Livre` : 'Elemento Livre',
+    customLabel: `${ATOMIC_LABEL_MAP[elementType]} Livre`,
     focusNodeId: built.focusNodeId,
     props: baseContainerConfig(root, { layoutPreset: '1-col', gap: 12 }),
   };

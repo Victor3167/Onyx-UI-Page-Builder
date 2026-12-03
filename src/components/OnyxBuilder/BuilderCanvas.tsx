@@ -7,9 +7,14 @@ import {
   Globe,
   Move,
   Plus,
+  RotateCcw,
   Sparkles,
 } from 'lucide-react';
 import { Reorder, useDragControls } from 'framer-motion';
+import {
+  clampZoomPercent,
+  useCanvasViewport,
+} from './hooks/useCanvasViewport';
 import { EditableBlockWrapper } from './EditableBlockWrapper';
 import { AnimatedSectionWrapper } from './AnimatedSectionWrapper';
 import {
@@ -149,11 +154,11 @@ const BlockDropZone = ({
     >
       <div
         className="w-full h-0.5 rounded-full relative flex items-center justify-center"
-        style={{ backgroundColor: '#16A34A' }}
+        style={{ backgroundColor: '#3B82F6' }}
       >
         <span
           className="text-[11px] font-semibold px-3 py-0.5 rounded-full shadow-md flex items-center gap-1"
-          style={{ backgroundColor: '#16A34A', color: '#FFFFFF' }}
+          style={{ backgroundColor: '#3B82F6', color: '#FFFFFF' }}
         >
           <Sparkles className="w-3 h-3" />
           Soltar aqui
@@ -337,6 +342,10 @@ const ReorderableBlock = ({
           canvasScale={canvasScale}
           isFullBleed={isEdgeToEdge}
           isActive={activeBlockId === block.id}
+          hasActiveChildNode={
+            activeBlockId === block.id &&
+            Boolean(cmsRenderCtx?.activeLayoutNodeId)
+          }
           onClick={onSelectBlock}
           onMoveUp={onMoveUp}
           onMoveDown={onMoveDown}
@@ -498,8 +507,8 @@ const GlobalSlotCanvasWrapper = ({
     <div
       className={`group relative w-full ${semanticClass} transition-all ${
         isActive
-          ? 'ring-2 ring-[#16A34A]'
-          : 'hover:ring-2 hover:ring-[#16A34A]/60'
+          ? 'ring-1 ring-[#3B82F6]'
+          : 'hover:ring-1 hover:ring-[#3B82F6]/60'
       }`}
       onClickCapture={(e) => {
         const target = e.target as HTMLElement | null;
@@ -511,16 +520,16 @@ const GlobalSlotCanvasWrapper = ({
       }}
     >
       <div
-        className={`absolute top-2 left-3 z-30 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold shadow-sm transition-opacity cursor-pointer ${
+        className={`absolute top-1.5 left-2.5 z-30 inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] font-medium shadow-sm transition-opacity cursor-pointer ${
           isActive
             ? 'opacity-100'
             : 'opacity-0 group-hover:opacity-100'
         }`}
-        style={{ backgroundColor: '#DCFCE7', color: '#065F46' }}
+        style={{ backgroundColor: '#2563EB', color: '#FFFFFF' }}
       >
         <Globe className="w-3 h-3" />
         <span>
-          {slot === 'header' ? 'Header Global' : 'Footer Global'} · Clique para editar
+          {slot === 'header' ? 'Header Global' : 'Footer Global'}
         </span>
       </div>
       {children}
@@ -545,7 +554,7 @@ export interface BuilderCanvasProps {
 function getTargetViewportWidthPx(
   viewMode: ViewportMode,
   customWidth: number,
-  containerWidth: number
+  _containerWidth: number
 ): number {
   switch (viewMode) {
     case 'mobile':
@@ -556,7 +565,7 @@ function getTargetViewportWidthPx(
       return customWidth;
     case 'desktop':
     default:
-      return Math.max(960, containerWidth > 0 ? containerWidth - 48 : 1280);
+      return 1280;
   }
 }
 
@@ -742,19 +751,46 @@ export const BuilderCanvas = ({
     containerWidth
   );
 
+  const fitScalePercent = useMemo(() => {
+    const available = Math.max(320, containerWidth - 64);
+    const pct = Math.floor((available / targetWidthPx) * 100);
+    return Math.min(100, clampZoomPercent(pct));
+  }, [containerWidth, targetWidthPx]);
+
   const scale = useMemo(() => {
     if (isPreviewMode) return 1;
-    if (zoom === 75) return 0.75;
     if (zoom === 'fit') {
-      const available = Math.max(320, containerWidth - 48);
-      return Math.min(1, Number((available / targetWidthPx).toFixed(3)));
+      return Number((fitScalePercent / 100).toFixed(3));
     }
-    return 1;
-  }, [zoom, containerWidth, targetWidthPx, isPreviewMode]);
+    return clampZoomPercent(zoom) / 100;
+  }, [zoom, fitScalePercent, isPreviewMode]);
 
   useEffect(() => {
-    onFitScaleChange?.(Math.round(scale * 100));
-  }, [scale, onFitScaleChange]);
+    onFitScaleChange?.(fitScalePercent);
+  }, [fitScalePercent, onFitScaleChange]);
+
+  const noopSetZoom = useMemo(() => () => {}, []);
+  const {
+    pan,
+    isSpacePressed,
+    isPanning,
+    resetPan,
+    handleContainerMouseDownCapture,
+  } = useCanvasViewport({
+    containerRef: outerRef,
+    zoom,
+    setZoom: ctx ? ctx.setZoom : noopSetZoom,
+    fitScalePercent,
+    isPreviewMode,
+    isInlineCanvasEditing: ctx?.isInlineCanvasEditing ?? false,
+    resetKey: activePage?.id ?? null,
+  });
+
+  useEffect(() => {
+    if (zoom === 'fit') {
+      resetPan();
+    }
+  }, [zoom, resetPan]);
 
   const handleSelectBlock = (id: string) => {
     if (ctx) ctx.setActiveBlockId(id);
@@ -864,7 +900,7 @@ export const BuilderCanvas = ({
 
   const siteCssVars = buildSiteThemeCssVars(siteTheme);
 
-  const isDesktopFull = viewMode === 'desktop' && scale === 1;
+  const isDesktopFull = isPreviewMode && viewMode === 'desktop';
   const visiblePreviewBlocks = blocks.filter(
     (b) => !b.hidden && !isBlockHiddenOnBreakpoint(b.wrapperStyle, activeBreakpoint)
   );
@@ -950,39 +986,100 @@ export const BuilderCanvas = ({
         </div>
       )}
 
-      {/* Scaled Container Wrapper */}
+      {/* Artboard Pan + Scaled Container Wrapper */}
       <div
-        className="relative transition-all duration-200 shrink-0"
+        className="relative shrink-0 flex flex-col items-start"
         style={{
+          transform:
+            !isPreviewMode && (pan.x !== 0 || pan.y !== 0)
+              ? `translate3d(${pan.x}px, ${pan.y}px, 0)`
+              : undefined,
           width: isDesktopFull
             ? '100%'
             : `${Math.round(targetWidthPx * scale)}px`,
-          minHeight:
-            scale !== 1 && sheetHeight > 0
-              ? `${Math.round(sheetHeight * scale)}px`
-              : '100%',
         }}
       >
-        {/* Isolated Page Sheet */}
+        {/* Minimal Figma-style Artboard Legend */}
+        {!isPreviewMode && (
+          <div
+            data-builder-ui="true"
+            className="w-full flex items-center justify-between gap-2 pb-1.5 px-0.5 text-[11px] select-none"
+            style={{ color: 'var(--studio-text-muted)' }}
+          >
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span
+                className="font-medium truncate"
+                style={{ color: 'var(--studio-text-secondary)' }}
+              >
+                {activePage?.title ?? 'Página'}
+              </span>
+              <span>·</span>
+              <span className="font-mono text-[10px]">
+                {targetWidthPx}px
+              </span>
+              <span className="text-[10px] opacity-75">
+                ({Math.round(scale * 100)}%)
+              </span>
+            </div>
+
+            {(pan.x !== 0 || pan.y !== 0) && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  resetPan();
+                }}
+                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium hover:bg-white/10 transition-colors cursor-pointer"
+                style={{ color: 'var(--studio-selection-text)' }}
+                title="Centralizar prancheta (Ctrl+1)"
+              >
+                <RotateCcw className="w-2.5 h-2.5" />
+                Centralizar
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Scaled Container Box */}
         <div
-          ref={sheetRef}
-          data-site-theme={siteTheme.mode}
-          data-custom-page-bg={
-            siteTheme.backgroundType && siteTheme.backgroundType !== 'default'
-              ? siteTheme.backgroundType
-              : undefined
-          }
-          onClick={(e) => e.stopPropagation()}
-          className="onyx-page-canvas builder-viewport-container relative rounded-2xl border shadow-lg transition-colors duration-200 min-h-[calc(100vh-8rem)] overflow-hidden flex flex-col"
+          className="relative shrink-0"
           style={{
-            ...siteCssVars,
-            width: isDesktopFull ? '100%' : `${targetWidthPx}px`,
-            transform: scale !== 1 ? `scale(${scale})` : undefined,
-            transformOrigin: 'top left',
-            borderColor:
-              siteTheme.mode === 'light' ? '#E5E7EB' : 'rgba(255,255,255,0.08)',
+            width: isDesktopFull
+              ? '100%'
+              : `${Math.round(targetWidthPx * scale)}px`,
+            minHeight:
+              scale !== 1 && sheetHeight > 0
+                ? `${Math.round(sheetHeight * scale)}px`
+                : '100%',
           }}
         >
+          {/* Isolated Page Sheet */}
+          <div
+            ref={sheetRef}
+            data-site-theme={siteTheme.mode}
+            data-custom-page-bg={
+              siteTheme.backgroundType && siteTheme.backgroundType !== 'default'
+                ? siteTheme.backgroundType
+                : undefined
+            }
+            onClick={(e) => {
+              e.stopPropagation();
+              ctx?.setIsQuickInsertOpen(false);
+            }}
+            className={`onyx-page-canvas builder-viewport-container relative border transition-colors duration-200 min-h-[calc(100vh-10rem)] overflow-hidden flex flex-col ${
+              isPreviewMode ? 'rounded-none border-0 shadow-none' : 'rounded-xl shadow-[0_24px_64px_rgba(0,0,0,0.45)]'
+            }`}
+            style={{
+              ...siteCssVars,
+              width: isDesktopFull ? '100%' : `${targetWidthPx}px`,
+              transform: scale !== 1 ? `scale(${scale})` : undefined,
+              transformOrigin: 'top left',
+              borderColor:
+                siteTheme.mode === 'light'
+                  ? 'rgba(0,0,0,0.12)'
+                  : 'rgba(255,255,255,0.1)',
+            }}
+          >
           {/* Scoped Custom Global CSS (CSS only, never executes JS in Studio) */}
           {ctx &&
             ctx.enabledPluginIds.includes('custom-code') &&
@@ -1305,6 +1402,8 @@ export const BuilderCanvas = ({
             activeBlock={ctx.selectedBlock}
             simulateState={ctx.canvasSimulateState}
             scale={scale}
+            panX={pan.x}
+            panY={pan.y}
             isHidden={isPreviewMode || ctx.isInlineCanvasEditing}
             isDragging={Boolean(ctx.draggingPaletteItem)}
             onSelectNode={ctx.setActiveLayoutNode}
@@ -1322,6 +1421,7 @@ export const BuilderCanvas = ({
             }
           />
         )}
+        </div>
       </div>
     </>
   );
@@ -1406,9 +1506,18 @@ export const BuilderCanvas = ({
     <div className="flex-1 relative flex flex-col overflow-hidden min-w-0">
       <div
         ref={outerRef}
-        className="flex-1 overflow-auto onyx-studio-canvas-bg studio-scrollbar p-4 sm:p-6 flex flex-col items-center relative"
+        onMouseDownCapture={handleContainerMouseDownCapture}
+        className={`flex-1 overflow-auto onyx-studio-canvas-bg studio-scrollbar p-6 sm:p-10 flex flex-col items-center relative ${
+          isPanning
+            ? 'cursor-grabbing select-none'
+            : isSpacePressed
+            ? 'cursor-grab select-none'
+            : ''
+        }`}
         onClick={() => {
+          if (isPanning || isSpacePressed) return;
           if (!isPreviewMode && ctx) {
+            ctx.setIsQuickInsertOpen(false);
             ctx.setActiveBlockId(null);
             ctx.setActiveGlobalSlot(null);
           }

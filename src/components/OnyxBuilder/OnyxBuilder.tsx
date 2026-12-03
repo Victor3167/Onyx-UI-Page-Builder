@@ -14,7 +14,6 @@ import type { OnyxBuilderPlugin } from './plugins/types';
 import { registerPlugin } from './plugins/pluginRegistry';
 import type { AiPageGenerator } from './ai/aiClient';
 import { BuilderTopbar } from './BuilderTopbar';
-import { StudioLeftRail } from './StudioLeftRail';
 import { BlockPaletteSidebar } from './BlockPaletteSidebar';
 import { BuilderCanvas } from './BuilderCanvas';
 import { BuilderSidebar } from './BuilderSidebar';
@@ -103,17 +102,12 @@ const OnyxBuilderShell = ({
       />
 
       <div className="flex-1 flex overflow-hidden relative">
-        {!isPreviewMode && (
-          <>
-            <StudioLeftRail />
-            <BlockPaletteSidebar />
-          </>
-        )}
+        {!isPreviewMode && <BlockPaletteSidebar />}
 
         <BuilderCanvas onFitScaleChange={setFitScalePercent} />
 
         {!isPreviewMode && (
-          <div className="w-[332px] shrink-0 flex flex-col overflow-hidden z-20">
+          <div className="w-[304px] shrink-0 flex flex-col overflow-hidden z-20">
             <BuilderSidebar />
           </div>
         )}
@@ -164,7 +158,7 @@ export const OnyxBuilder = ({
   onExport,
   initialTheme,
   onThemeChange,
-  defaultStudioTheme = 'light',
+  defaultStudioTheme = 'dark',
   repository,
   onPublishPage,
   plugins,

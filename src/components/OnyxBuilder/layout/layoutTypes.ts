@@ -641,14 +641,20 @@ export function resolveVideoEmbedUrl(rawUrl: string): string | null {
 
 /**
  * Sanitizes custom HTML / iframe embed snippets by stripping executable script tags,
- * inline event handlers (on*="..."), and javascript: URLs.
+ * dangerous container tags (<object>, <embed>, <applet>, <base>), srcdoc attributes,
+ * inline event handlers (on*="..."), and javascript:/vbscript:/data:text/html URLs.
  */
 export function sanitizeEmbedHtml(rawHtml: string): string {
   if (!rawHtml || typeof rawHtml !== 'string') return '';
   return rawHtml
     .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
+    .replace(/<script\b[^>]*>/gi, '')
     .replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, '')
-    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-    .replace(/javascript\s*:/gi, 'blocked:')
+    .replace(/<(?:object|applet)\b[^<]*(?:(?!<\/(?:object|applet)>)<[^<]*)*<\/(?:object|applet)>/gi, '')
+    .replace(/<(?:object|embed|applet|base)\b[^>]*\/?>/gi, '')
+    .replace(/\s+srcdoc\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/(?:javascript|vbscript)\s*:/gi, 'blocked:')
+    .replace(/data\s*:\s*text\/html/gi, 'blocked:text/html')
     .trim();
 }

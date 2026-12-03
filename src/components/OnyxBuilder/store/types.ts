@@ -3,10 +3,11 @@ import type { PropLoaderBinding } from '../loaders/types';
 import type { ImportedGoogleFont } from '../utils/googleFontsLoader';
 
 export type StudioTheme = 'light' | 'dark';
+export type StudioMode = 'design' | 'cms' | 'forms' | 'plugins';
 export type SiteThemeMode = 'light' | 'dark';
 export type ViewportMode = 'desktop' | 'tablet' | 'mobile' | 'custom';
-export type ZoomMode = 75 | 100 | 'fit';
-export type LeftPanelTab = 'blocks' | 'layers' | 'symbols' | 'seo' | 'theme';
+export type ZoomMode = number | 'fit';
+export type LeftPanelTab = 'layers' | 'pages' | 'blocks' | 'symbols' | 'seo' | 'theme';
 export type InspectorTab = 'content' | 'style' | 'advanced';
 export type HeaderInspectorTab = 'content' | 'style' | 'account' | 'advanced';
 export type PreviewVariantMode = 'active' | 'A' | 'B' | 'weighted';

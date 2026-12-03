@@ -124,6 +124,7 @@ export {
   type SectionTypographyStyle,
   type SiteThemeMode,
   type SiteThemeTokens,
+  type StudioMode,
   type StudioTheme,
   type TextTransformValue,
   type TransformStyle,
@@ -485,6 +486,8 @@ export {
 export {
   FREE_ATOMIC_PRESETS,
   FREE_CANVAS_PRESETS,
+  STUDIO_ELEMENT_PRESETS,
+  STUDIO_STRUCTURE_PRESETS,
   buildFreeAtomicSection,
   buildFreeCanvasPreset,
   buildFreeNodeForAtomic,

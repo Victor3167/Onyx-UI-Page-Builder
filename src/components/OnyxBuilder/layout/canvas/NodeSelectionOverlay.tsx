@@ -21,6 +21,8 @@ interface NodeSelectionOverlayProps {
   activeBlock: BuilderBlock | null;
   simulateState: CanvasSimulateState;
   scale: number;
+  panX?: number;
+  panY?: number;
   isHidden: boolean;
   isDragging?: boolean;
   onSelectNode: (blockId: string, nodeId: string | null) => void;
@@ -61,6 +63,8 @@ export const NodeSelectionOverlay = ({
   activeBlock,
   simulateState,
   scale,
+  panX = 0,
+  panY = 0,
   isHidden,
   isDragging = false,
   onSelectNode,
@@ -265,17 +269,20 @@ export const NodeSelectionOverlay = ({
       window.removeEventListener('resize', scheduleAll);
       if (allRafRef.current !== null) cancelAnimationFrame(allRafRef.current);
     };
-  }, [sheetRef, scrollContainerRef, syncAllBoxes, scale, activeBlock?.props]);
+  }, [sheetRef, scrollContainerRef, syncAllBoxes, scale, panX, panY, activeBlock?.props]);
 
   if (isHidden) return null;
 
-  const selectedColor = isSimulating ? '#8dd92f' : '#2563EB';
+  const selectedColor = isSimulating ? '#16A34A' : '#3B82F6';
   const parentColor = isSimulating
-    ? 'rgba(141, 217, 47, 0.7)'
-    : 'rgba(59, 130, 246, 0.55)';
+    ? 'rgba(22, 163, 74, 0.55)'
+    : 'rgba(59, 130, 246, 0.45)';
   const hoverColor = isSimulating
-    ? 'rgba(141, 217, 47, 0.5)'
-    : 'rgba(22, 163, 74, 0.6)';
+    ? 'rgba(22, 163, 74, 0.5)'
+    : 'rgba(59, 130, 246, 0.55)';
+  const hoverBgColor = isSimulating
+    ? 'rgba(22, 163, 74, 0.05)'
+    : 'rgba(59, 130, 246, 0.04)';
 
   return (
     <div
@@ -299,7 +306,7 @@ export const NodeSelectionOverlay = ({
         className="pointer-events-none absolute hidden rounded-[2px]"
         style={{
           border: `1px solid ${hoverColor}`,
-          backgroundColor: 'rgba(22, 163, 74, 0.04)',
+          backgroundColor: hoverBgColor,
         }}
       />
 
@@ -308,10 +315,10 @@ export const NodeSelectionOverlay = ({
         ref={selectedBoxRef}
         className="pointer-events-none absolute hidden rounded-[2px]"
         style={{
-          border: `2px solid ${selectedColor}`,
+          border: `${isSimulating ? '1.5px' : '1px'} solid ${selectedColor}`,
           boxShadow: isSimulating
-            ? '0 0 0 2px rgba(141, 217, 47, 0.25)'
-            : '0 0 0 1px rgba(37, 99, 235, 0.15)',
+            ? '0 0 0 2px rgba(22, 163, 74, 0.22)'
+            : '0 0 0 1px rgba(59, 130, 246, 0.14)',
         }}
       />
 
@@ -322,9 +329,9 @@ export const NodeSelectionOverlay = ({
         data-builder-ui="true"
         className={`${
           isDragging ? 'pointer-events-none opacity-0' : 'pointer-events-auto'
-        } hidden absolute items-center gap-1 px-2 py-0.5 rounded-md shadow-md text-[10px] font-semibold leading-none whitespace-nowrap z-50`}
+        } hidden absolute items-center gap-1 px-1.5 py-0.5 rounded shadow-md text-[10px] font-medium leading-none whitespace-nowrap z-50`}
         style={{
-          backgroundColor: isSimulating ? '#365314' : '#1E3A8A',
+          backgroundColor: isSimulating ? '#15803D' : '#2563EB',
           color: '#FFFFFF',
           border: `1px solid ${selectedColor}`,
         }}

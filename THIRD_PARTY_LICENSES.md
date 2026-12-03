@@ -29,3 +29,17 @@ SOFTWARE.
 ```
 
 Onyx reimplements all visual editing, styling, and layout features natively in React 19 + TypeScript and does **not** embed Ycode runtime code, iframes, or `@tailwindcss/browser` CDN bundles.
+
+### Studio UI / UX Components Inspired / Adapted from Ycode (MIT)
+- `MarginPadding.tsx` → concentric 5×5 Margin/Padding box model geometry, drag-edge scrubbing with `Alt`/`Shift` modifiers, and cursor-locked portal overlay in `src/components/OnyxBuilder/panels/BoxModelControl.tsx`
+- `LeftSidebar.tsx` → unified `Layers | Pages` navigation, drag-resizable width, and `+` element popover toggle in `src/components/OnyxBuilder/BlockPaletteSidebar.tsx` & `src/components/OnyxBuilder/panels/QuickInsertPopover.tsx`
+- `LayersTree.tsx` → `Body` root hierarchy, indent guide lines, type icons, inline double-click rename, and 3-zone DnD in `src/components/OnyxBuilder/panels/LayerNavigator.tsx`
+- `CenterCanvas.tsx` → centered floating artboard workbench, zoom presets/shortcuts (`25%`–`200%`, `Fit`), `Space + Drag` pan, and dropdown focus protection in `src/components/OnyxBuilder/BuilderCanvas.tsx`, `src/components/OnyxBuilder/hooks/useCanvasViewport.ts` & `src/components/OnyxBuilder/BuilderTopbar.tsx`
+- `RightSidebar.tsx` → 3-tab inspector structure (`Design | Settings | Interactions`), compact accordions, and sticky state bar in `src/components/OnyxBuilder/BuilderSidebar.tsx`
+
+### Studio UI / UX Components Inspired / Adapted from Ycode (MIT)
+- `MarginPadding.tsx` → concentric 5×5 Margin/Padding box model geometry, drag-edge scrubbing with `Alt`/`Shift` modifiers, and cursor-locked portal overlay in `src/components/OnyxBuilder/panels/BoxModelControl.tsx`
+- `LeftSidebar.tsx` → unified `Layers | Pages` navigation, drag-resizable width, and `+` element popover toggle in `src/components/OnyxBuilder/BlockPaletteSidebar.tsx` & `src/components/OnyxBuilder/panels/QuickInsertPopover.tsx`
+- `LayersTree.tsx` → `Body` root hierarchy, indent guide lines, type icons, inline double-click rename, and 3-zone DnD in `src/components/OnyxBuilder/panels/LayerNavigator.tsx`
+- `CenterCanvas.tsx` → centered floating artboard workbench, zoom presets/shortcuts (`25%`–`200%`, `Fit`), `Space + Drag` pan, and dropdown focus protection in `src/components/OnyxBuilder/BuilderCanvas.tsx`, `src/components/OnyxBuilder/hooks/useCanvasViewport.ts` & `src/components/OnyxBuilder/BuilderTopbar.tsx`
+- `RightSidebar.tsx` → 3-tab inspector structure (`Design | Settings | Interactions`), compact accordions, and sticky state bar in `src/components/OnyxBuilder/BuilderSidebar.tsx`

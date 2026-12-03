@@ -4,6 +4,7 @@ import {
   AlignLeft,
   AlignRight,
   ArrowLeft,
+  ChevronDown,
   ChevronRight,
   Copy,
   FlaskConical,
@@ -73,6 +74,8 @@ import {
   wrapperStyleToTailwindClasses,
 } from './utils/tailwindMapper';
 import { LayoutContainerInspector } from './layout/LayoutContainerInspector';
+import { FrameLayoutControls } from './layout/canvas/FrameLayoutControls';
+import { NodeSizingControls } from './layout/canvas/NodeSizingControls';
 import {
   commitLayoutCanvasRoot,
   normalizeLayoutContainerProps,
@@ -206,9 +209,79 @@ const INSPECTOR_TABS: readonly {
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
   { id: 'style', label: 'Design', icon: Paintbrush },
-  { id: 'content', label: 'Conteúdo', icon: Type },
-  { id: 'advanced', label: 'Avançado', icon: Sliders },
+  { id: 'content', label: 'Settings', icon: Sliders },
+  { id: 'advanced', label: 'Interactions', icon: Sparkles },
 ];
+
+interface DesignAccordionProps {
+  title: string;
+  defaultOpen?: boolean;
+  badge?: string;
+  children: React.ReactNode;
+}
+
+const DesignAccordion = ({
+  title,
+  defaultOpen = true,
+  badge,
+  children,
+}: DesignAccordionProps) => {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <div
+      className="rounded-lg border overflow-hidden"
+      style={{
+        backgroundColor: 'var(--studio-surface-subtle)',
+        borderColor: 'var(--studio-border)',
+      }}
+    >
+      <button
+        type="button"
+        onClick={() => setOpen((prev) => !prev)}
+        className="w-full px-2.5 py-2 flex items-center justify-between gap-2 text-left cursor-pointer hover:bg-white/5 transition-colors"
+      >
+        <div className="flex items-center gap-1.5 min-w-0">
+          {open ? (
+            <ChevronDown
+              className="w-3 h-3 shrink-0"
+              style={{ color: 'var(--studio-text-muted)' }}
+            />
+          ) : (
+            <ChevronRight
+              className="w-3 h-3 shrink-0"
+              style={{ color: 'var(--studio-text-muted)' }}
+            />
+          )}
+          <span
+            className="text-[11px] font-medium truncate"
+            style={{ color: 'var(--studio-text-primary)' }}
+          >
+            {title}
+          </span>
+        </div>
+        {badge && (
+          <span
+            className="text-[9px] font-mono px-1.5 py-0.5 rounded shrink-0"
+            style={{
+              backgroundColor: 'var(--studio-selection-soft)',
+              color: 'var(--studio-selection-text)',
+            }}
+          >
+            {badge}
+          </span>
+        )}
+      </button>
+      {open && (
+        <div
+          className="px-2.5 pb-2.5 pt-1.5 border-t flex flex-col gap-2.5"
+          style={{ borderColor: 'var(--studio-border)' }}
+        >
+          {children}
+        </div>
+      )}
+    </div>
+  );
+};
 
 const HEADER_INSPECTOR_TABS: readonly {
   id: HeaderInspectorTab;
@@ -273,7 +346,7 @@ export const BuilderSidebar = ({
 
     return (
       <aside
-        className="w-[332px] h-full border-l flex flex-col"
+        className="w-[304px] h-full border-l flex flex-col"
         style={{
           backgroundColor: 'var(--studio-surface)',
           borderColor: 'var(--studio-border)',
@@ -406,7 +479,7 @@ export const BuilderSidebar = ({
     if (!ctx) {
       return (
         <aside
-          className="w-[332px] h-full border-l p-6 flex flex-col items-center justify-center text-center"
+          className="w-[304px] h-full border-l p-6 flex flex-col items-center justify-center text-center"
           style={{
             backgroundColor: 'var(--studio-surface)',
             borderColor: 'var(--studio-border)',
@@ -430,7 +503,7 @@ export const BuilderSidebar = ({
 
     return (
       <aside
-        className="w-[332px] h-full border-l flex flex-col"
+        className="w-[304px] h-full border-l flex flex-col"
         style={{
           backgroundColor: 'var(--studio-surface)',
           borderColor: 'var(--studio-border)',
@@ -438,41 +511,40 @@ export const BuilderSidebar = ({
         }}
       >
         <div
-          className="px-4 py-3 border-b flex items-center justify-between gap-2"
+          className="px-3.5 py-2.5 border-b flex items-center justify-between gap-2"
           style={{ borderColor: 'var(--studio-border)' }}
         >
           <div className="min-w-0">
-            <h3 className="text-sm font-semibold truncate">
-              Página &amp; Tema Rápido
+            <h3 className="text-xs font-semibold truncate">
+              Body · {ctx.activePage.title}
             </h3>
             <p
-              className="text-[11px] font-medium truncate"
-              style={{ color: 'var(--studio-accent-text)' }}
+              className="text-[10px] font-mono truncate"
+              style={{ color: 'var(--studio-selection-text)' }}
             >
-              {ctx.activePage.title} ({ctx.activePage.slug})
+              {ctx.activePage.slug}
             </p>
           </div>
           <Palette
             className="w-4 h-4 shrink-0"
-            style={{ color: 'var(--studio-accent)' }}
+            style={{ color: 'var(--studio-selection)' }}
           />
         </div>
 
-        <div className="flex-1 overflow-y-auto p-4 studio-scrollbar flex flex-col gap-4">
+        <div className="flex-1 overflow-y-auto p-3 studio-scrollbar flex flex-col gap-3">
           {/* Interactive Select Prompt */}
           <div
-            className="p-3 rounded-xl border flex flex-col gap-2"
+            className="p-2.5 rounded-lg border flex flex-col gap-2"
             style={{
-              backgroundColor: 'var(--studio-accent-soft)',
-              borderColor: 'var(--studio-accent)',
+              backgroundColor: 'var(--studio-selection-soft)',
+              borderColor: 'var(--studio-selection)',
             }}
           >
             <p
-              className="text-xs font-medium leading-relaxed"
-              style={{ color: 'var(--studio-accent-text)' }}
+              className="text-[11px] font-medium leading-relaxed"
+              style={{ color: 'var(--studio-selection-text)' }}
             >
-              Clique em qualquer elemento no canvas (ou nas Camadas) para abrir o
-              inspetor de Design.
+              Clique em qualquer elemento no canvas (ou em Layers) para editar Design, Settings e Interactions.
             </p>
             {ctx.blocks.length > 0 && (
               <button
@@ -488,11 +560,11 @@ export const BuilderSidebar = ({
                   }
                   ctx.setInspectorTab('style');
                 }}
-                className="self-start inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold text-white cursor-pointer"
-                style={{ backgroundColor: 'var(--studio-primary)' }}
+                className="self-start inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold text-white cursor-pointer"
+                style={{ backgroundColor: '#3B82F6' }}
               >
                 <Paintbrush className="w-3 h-3" />
-                <span>Inspecionar primeiro elemento</span>
+                <span>Inspecionar elemento</span>
               </button>
             )}
           </div>
@@ -960,7 +1032,7 @@ export const BuilderSidebar = ({
 
   return (
     <aside
-      className="w-[332px] h-full border-l flex flex-col"
+      className="w-[304px] h-full border-l flex flex-col"
       style={{
         backgroundColor: 'var(--studio-surface)',
         borderColor: 'var(--studio-border)',
@@ -1128,8 +1200,8 @@ export const BuilderSidebar = ({
           </div>
         )}
 
-        {/* 3 Schema Tabs: Design | Conteúdo | Avançado */}
-        <div className="grid grid-cols-3 px-2 pb-1.5 gap-1">
+        {/* 3 Schema Tabs: Design | Settings | Interactions */}
+        <div className="grid grid-cols-3 px-2 pb-2 gap-1">
           {INSPECTOR_TABS.map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.id;
@@ -1138,13 +1210,13 @@ export const BuilderSidebar = ({
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
-                className="flex items-center justify-center gap-1.5 text-xs font-semibold py-1.5 rounded-lg border transition-colors cursor-pointer"
+                className="flex items-center justify-center gap-1 text-[11px] font-medium py-1.5 rounded-md border transition-colors cursor-pointer"
                 style={
                   active
                     ? {
-                        backgroundColor: 'var(--studio-accent-soft)',
-                        borderColor: 'var(--studio-accent)',
-                        color: 'var(--studio-accent-text)',
+                        backgroundColor: 'var(--studio-selection-soft)',
+                        borderColor: 'var(--studio-selection)',
+                        color: 'var(--studio-selection-text)',
                       }
                     : {
                         backgroundColor: 'transparent',
@@ -1153,8 +1225,8 @@ export const BuilderSidebar = ({
                       }
                 }
               >
-                <Icon className="w-3.5 h-3.5" />
-                <span>{tab.label}</span>
+                <Icon className="w-3 h-3 shrink-0" />
+                <span className="truncate">{tab.label}</span>
               </button>
             );
           })}
@@ -1162,7 +1234,7 @@ export const BuilderSidebar = ({
       </div>
 
       {/* Schema Fields Body */}
-      <div className="flex-1 overflow-y-auto p-4 studio-scrollbar flex flex-col gap-4">
+      <div className="flex-1 overflow-y-auto p-3 studio-scrollbar flex flex-col gap-3">
         {activeTab === 'content' && (
           <>
             {selectedBlock.type === 'LayoutContainer' ? (
@@ -1240,6 +1312,64 @@ export const BuilderSidebar = ({
                 );
               })
             )}
+
+            {/* Section Settings / Metadata inside Settings tab */}
+            {ctx && (
+              <div
+                className="flex flex-col gap-3 pt-3 border-t"
+                style={{ borderColor: 'var(--studio-border)' }}
+              >
+                <span
+                  className="text-[11px] font-semibold uppercase tracking-wider"
+                  style={{ color: 'var(--studio-selection-text)' }}
+                >
+                  Configurações da Seção
+                </span>
+                {BLOCK_META_SCHEMA.map((field) => {
+                  const val =
+                    field.key === 'customLabel'
+                      ? selectedBlock.customLabel ?? ''
+                      : field.key === 'hidden'
+                      ? Boolean(selectedBlock.hidden)
+                      : wrapperStyle.anchorId ?? '';
+                  return (
+                    <SchemaFieldRenderer
+                      key={field.key}
+                      field={field}
+                      value={val}
+                      onChange={(nextVal) => handleMetaChange(field.key, nextVal)}
+                    />
+                  );
+                })}
+              </div>
+            )}
+
+            {extraProps.length > 0 && (
+              <div
+                className="flex flex-col gap-3 pt-3 border-t"
+                style={{ borderColor: 'var(--studio-border)' }}
+              >
+                <span
+                  className="text-[11px] font-semibold uppercase tracking-wider"
+                  style={{ color: 'var(--studio-text-secondary)' }}
+                >
+                  Propriedades Legadas / Extras
+                </span>
+                {extraProps.map(([key, val]) => (
+                  <SchemaFieldRenderer
+                    key={key}
+                    field={{
+                      key,
+                      label: key,
+                      type: 'text',
+                      tab: 'advanced',
+                    }}
+                    value={val}
+                    onChange={(nextVal) => handlePropChange(key, nextVal)}
+                  />
+                ))}
+              </div>
+            )}
           </>
         )}
 
@@ -1273,7 +1403,8 @@ export const BuilderSidebar = ({
 
                 const commitNodeUpdate = (
                   updater: (node: CanvasNode) => CanvasNode,
-                  coalesceKey?: string
+                  coalesceKey?: string,
+                  options?: { replacePresent?: boolean }
                 ) => {
                   const nextRoot = updateCanvasNodeInTree(
                     canvasRoot,
@@ -1284,43 +1415,46 @@ export const BuilderSidebar = ({
                   ctx.updateBlockProps(
                     selectedBlock.id,
                     { ...props, ...nextCfg },
-                    coalesceKey
+                    coalesceKey,
+                    options
                   );
                 };
 
                 const patchNodeVisualStyle = (
                   patch: Partial<NodeVisualStyle>,
-                  suffix = 'style'
+                  suffix = 'style',
+                  options?: { replacePresent?: boolean }
                 ) => {
                   commitNodeUpdate(
                     (curr) => ({
                       ...curr,
                       style: { ...curr.style, ...patch },
                     }),
-                    `node:${selectedBlock.id}:${targetNode.id}:${suffix}`
+                    `node:${selectedBlock.id}:${targetNode.id}:${suffix}`,
+                    options
                   );
                 };
 
                 return (
-                  <div className="flex flex-col gap-3">
+                  <div className="flex flex-col gap-2.5">
                     {/* Node Context Banner */}
                     <div
-                      className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-xs"
+                      className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-[11px]"
                       style={{
-                        backgroundColor: 'var(--studio-accent-soft)',
-                        borderColor: 'var(--studio-accent)',
-                        color: 'var(--studio-accent-text)',
+                        backgroundColor: 'var(--studio-selection-soft)',
+                        borderColor: 'var(--studio-selection)',
+                        color: 'var(--studio-selection-text)',
                       }}
                     >
                       <span className="font-semibold truncate">
-                        Nó: {getCanvasNodeDisplayLabel(targetNode)}
+                        {getCanvasNodeDisplayLabel(targetNode)}
                       </span>
                       <button
                         type="button"
                         onClick={() =>
                           ctx.setActiveLayoutNode(selectedBlock.id, null)
                         }
-                        className="inline-flex items-center gap-1 text-[11px] font-semibold hover:underline cursor-pointer shrink-0"
+                        className="inline-flex items-center gap-1 text-[10px] font-semibold hover:underline cursor-pointer shrink-0"
                       >
                         <ArrowLeft className="w-3 h-3" />
                         <span>Seção</span>
@@ -1329,7 +1463,7 @@ export const BuilderSidebar = ({
 
                     {/* Interactive States for Node (Sticky in Design tab) */}
                     <div
-                      className="sticky -top-4 z-10 -mx-4 px-4 pt-2 pb-2.5 border-b"
+                      className="sticky -top-3 z-10 -mx-3 px-3 pt-1.5 pb-2 border-b"
                       style={{
                         backgroundColor: 'var(--studio-surface)',
                         borderColor: 'var(--studio-border)',
@@ -1560,102 +1694,136 @@ export const BuilderSidebar = ({
                           </div>
                         </div>
 
-                        {/* Node Padding & Margin (4 sides) */}
-                        <div
-                          className="p-3 rounded-xl border flex flex-col gap-2"
-                          style={{
-                            backgroundColor: 'var(--studio-surface-subtle)',
-                            borderColor: 'var(--studio-border)',
-                          }}
-                        >
-                          <span
-                            className="text-[11px] font-semibold uppercase tracking-wider"
-                            style={{ color: 'var(--studio-accent-text)' }}
+                        {/* Concentric Margin & Padding Box Model + Layout + Sizing */}
+                        {targetNode.kind === 'frame' && (
+                          <DesignAccordion
+                            title="Layout"
+                            badge={targetNode.display}
+                            defaultOpen
                           >
-                            Espaçamento do Nó (px)
-                          </span>
-                          <div className="grid grid-cols-4 gap-1">
-                            {(
-                              [
-                                { key: 'paddingTop', label: 'Pad T' },
-                                { key: 'paddingRight', label: 'Pad R' },
-                                { key: 'paddingBottom', label: 'Pad B' },
-                                { key: 'paddingLeft', label: 'Pad L' },
-                              ] as const
-                            ).map((p) => (
-                              <div key={p.key} className="flex flex-col gap-0.5">
-                                <span
-                                  className="text-[9px] text-center"
-                                  style={{ color: 'var(--studio-text-muted)' }}
-                                >
-                                  {p.label}
-                                </span>
-                                <input
-                                  type="number"
-                                  min={0}
-                                  placeholder="0"
-                                  value={nodeStyle[p.key] ?? ''}
-                                  onChange={(e) =>
-                                    patchNodeVisualStyle(
-                                      {
-                                        [p.key]:
-                                          e.target.value === ''
-                                            ? undefined
-                                            : Math.max(0, Number(e.target.value)),
-                                      },
-                                      p.key
-                                    )
+                            <FrameLayoutControls
+                              frame={targetNode}
+                              onPatchFrame={(framePatch) =>
+                                commitNodeUpdate(
+                                  (curr) =>
+                                    curr.kind === 'frame'
+                                      ? { ...curr, ...framePatch }
+                                      : curr,
+                                  `node:${selectedBlock.id}:${targetNode.id}:layout`
+                                )
+                              }
+                            />
+                          </DesignAccordion>
+                        )}
+
+                        <DesignAccordion title="Spacing" defaultOpen>
+                          <BoxModelControl
+                            showInternalSpacing={false}
+                            wrapperStyle={{
+                              paddingTop: nodeStyle.paddingTop,
+                              paddingRight: nodeStyle.paddingRight,
+                              paddingBottom: nodeStyle.paddingBottom,
+                              paddingLeft: nodeStyle.paddingLeft,
+                              marginTop: nodeStyle.marginTop,
+                              marginRight: nodeStyle.marginRight,
+                              marginBottom: nodeStyle.marginBottom,
+                              marginLeft: nodeStyle.marginLeft,
+                            }}
+                            onPatch={(patch, suffix) =>
+                              patchNodeVisualStyle(
+                                {
+                                  ...(patch.paddingTop !== undefined ||
+                                  'paddingTop' in patch
+                                    ? { paddingTop: patch.paddingTop }
+                                    : {}),
+                                  ...(patch.paddingRight !== undefined ||
+                                  'paddingRight' in patch
+                                    ? { paddingRight: patch.paddingRight }
+                                    : {}),
+                                  ...(patch.paddingBottom !== undefined ||
+                                  'paddingBottom' in patch
+                                    ? { paddingBottom: patch.paddingBottom }
+                                    : {}),
+                                  ...(patch.paddingLeft !== undefined ||
+                                  'paddingLeft' in patch
+                                    ? { paddingLeft: patch.paddingLeft }
+                                    : {}),
+                                  ...(patch.marginTop !== undefined ||
+                                  'marginTop' in patch
+                                    ? { marginTop: patch.marginTop }
+                                    : {}),
+                                  ...(patch.marginRight !== undefined ||
+                                  'marginRight' in patch
+                                    ? { marginRight: patch.marginRight }
+                                    : {}),
+                                  ...(patch.marginBottom !== undefined ||
+                                  'marginBottom' in patch
+                                    ? { marginBottom: patch.marginBottom }
+                                    : {}),
+                                  ...(patch.marginLeft !== undefined ||
+                                  'marginLeft' in patch
+                                    ? { marginLeft: patch.marginLeft }
+                                    : {}),
+                                },
+                                suffix
+                              )
+                            }
+                            onScrubPatch={(patch, phase) =>
+                              patchNodeVisualStyle(
+                                {
+                                  paddingTop: patch.paddingTop,
+                                  paddingRight: patch.paddingRight,
+                                  paddingBottom: patch.paddingBottom,
+                                  paddingLeft: patch.paddingLeft,
+                                  marginTop: patch.marginTop,
+                                  marginRight: patch.marginRight,
+                                  marginBottom: patch.marginBottom,
+                                  marginLeft: patch.marginLeft,
+                                },
+                                'box-scrub',
+                                { replacePresent: phase !== 'start' }
+                              )
+                            }
+                          />
+                        </DesignAccordion>
+
+                        <DesignAccordion
+                          title="Sizing"
+                          defaultOpen={false}
+                        >
+                          <NodeSizingControls
+                            node={targetNode}
+                            parentFrame={parentFrame}
+                            onPatchNode={(nodePatch) =>
+                              commitNodeUpdate(
+                                (curr) => ({ ...curr, ...nodePatch } as CanvasNode),
+                                `node:${selectedBlock.id}:${targetNode.id}:sizing`
+                              )
+                            }
+                            onMakeParentRelative={
+                              parentFrame
+                                ? () => {
+                                    const nextRoot = updateCanvasNodeInTree(
+                                      canvasRoot,
+                                      parentFrame.id,
+                                      (curr) =>
+                                        curr.kind === 'frame'
+                                          ? { ...curr, position: 'relative' }
+                                          : curr
+                                    );
+                                    const nextCfg = commitLayoutCanvasRoot(
+                                      layoutCfg,
+                                      nextRoot
+                                    );
+                                    ctx.updateBlockProps(selectedBlock.id, {
+                                      ...props,
+                                      ...nextCfg,
+                                    });
                                   }
-                                  className="px-1 py-1 rounded border text-[10px] text-center"
-                                  style={{
-                                    backgroundColor: 'var(--studio-surface)',
-                                    borderColor: 'var(--studio-border)',
-                                  }}
-                                />
-                              </div>
-                            ))}
-                          </div>
-                          <div className="grid grid-cols-4 gap-1">
-                            {(
-                              [
-                                { key: 'marginTop', label: 'Mar T' },
-                                { key: 'marginRight', label: 'Mar R' },
-                                { key: 'marginBottom', label: 'Mar B' },
-                                { key: 'marginLeft', label: 'Mar L' },
-                              ] as const
-                            ).map((m) => (
-                              <div key={m.key} className="flex flex-col gap-0.5">
-                                <span
-                                  className="text-[9px] text-center"
-                                  style={{ color: 'var(--studio-text-muted)' }}
-                                >
-                                  {m.label}
-                                </span>
-                                <input
-                                  type="number"
-                                  placeholder="0"
-                                  value={nodeStyle[m.key] ?? ''}
-                                  onChange={(e) =>
-                                    patchNodeVisualStyle(
-                                      {
-                                        [m.key]:
-                                          e.target.value === ''
-                                            ? undefined
-                                            : Number(e.target.value),
-                                      },
-                                      m.key
-                                    )
-                                  }
-                                  className="px-1 py-1 rounded border text-[10px] text-center"
-                                  style={{
-                                    backgroundColor: 'var(--studio-surface)',
-                                    borderColor: 'var(--studio-border)',
-                                  }}
-                                />
-                              </div>
-                            ))}
-                          </div>
-                        </div>
+                                : undefined
+                            }
+                          />
+                        </DesignAccordion>
 
                         <BorderControl
                           border={nodeStyle.border}
@@ -2696,12 +2864,62 @@ export const BuilderSidebar = ({
               </div>
             )}
 
-            {/* 5. Section Entrance Animation */}
+            {/* Tailwind Classes Inspector for Section */}
             {ctx && (
-              <div
-                className="flex flex-col gap-3 pt-3 border-t"
-                style={{ borderColor: 'var(--studio-border)' }}
-              >
+              <TailwindClassesPanel
+                generatedClasses={wrapperStyleToTailwindClasses(wrapperStyle)}
+                customClasses={wrapperStyle.customClasses}
+                onAddClass={(rawToken) => {
+                  const parsed = parseTailwindClassToWrapperPatch(
+                    rawToken,
+                    wrapperStyle
+                  );
+                  if (parsed.recognized && parsed.patch) {
+                    handleWrapperStylePatch(parsed.patch, 'tailwindAdd');
+                  } else if (parsed.customClass) {
+                    const prevCustom = wrapperStyle.customClasses ?? [];
+                    if (!prevCustom.includes(parsed.customClass)) {
+                      handleWrapperStylePatch(
+                        { customClasses: [...prevCustom, parsed.customClass] },
+                        'customClasses'
+                      );
+                    }
+                  }
+                }}
+                onRemoveCustomClass={(token) => {
+                  const nextCustom = (wrapperStyle.customClasses ?? []).filter(
+                    (c) => c !== token
+                  );
+                  handleWrapperStylePatch(
+                    { customClasses: nextCustom.length > 0 ? nextCustom : undefined },
+                    'customClasses'
+                  );
+                }}
+              />
+            )}
+              </>
+            )}
+              </>
+            )}
+          </>
+        )}
+
+        {activeTab === 'advanced' && (
+          <>
+            {advancedFields.map((field) => (
+              <SchemaFieldRenderer
+                key={field.key}
+                field={field}
+                value={props[field.key]}
+                onChange={(val) => handlePropChange(field.key, val)}
+                focusedFieldKey={focusedFieldKey}
+                focusNonce={focusNonce}
+              />
+            ))}
+
+            {/* Section Entrance Animation (moved into Interactions tab) */}
+            {ctx && (
+              <div className="flex flex-col gap-3">
                 <div className="flex items-center justify-between gap-2">
                   <span
                     className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider"
@@ -2822,59 +3040,6 @@ export const BuilderSidebar = ({
                 )}
               </div>
             )}
-
-            {/* Tailwind Classes Inspector for Section */}
-            {ctx && (
-              <TailwindClassesPanel
-                generatedClasses={wrapperStyleToTailwindClasses(wrapperStyle)}
-                customClasses={wrapperStyle.customClasses}
-                onAddClass={(rawToken) => {
-                  const parsed = parseTailwindClassToWrapperPatch(
-                    rawToken,
-                    wrapperStyle
-                  );
-                  if (parsed.recognized && parsed.patch) {
-                    handleWrapperStylePatch(parsed.patch, 'tailwindAdd');
-                  } else if (parsed.customClass) {
-                    const prevCustom = wrapperStyle.customClasses ?? [];
-                    if (!prevCustom.includes(parsed.customClass)) {
-                      handleWrapperStylePatch(
-                        { customClasses: [...prevCustom, parsed.customClass] },
-                        'customClasses'
-                      );
-                    }
-                  }
-                }}
-                onRemoveCustomClass={(token) => {
-                  const nextCustom = (wrapperStyle.customClasses ?? []).filter(
-                    (c) => c !== token
-                  );
-                  handleWrapperStylePatch(
-                    { customClasses: nextCustom.length > 0 ? nextCustom : undefined },
-                    'customClasses'
-                  );
-                }}
-              />
-            )}
-              </>
-            )}
-              </>
-            )}
-          </>
-        )}
-
-        {activeTab === 'advanced' && (
-          <>
-            {advancedFields.map((field) => (
-              <SchemaFieldRenderer
-                key={field.key}
-                field={field}
-                value={props[field.key]}
-                onChange={(val) => handlePropChange(field.key, val)}
-                focusedFieldKey={focusedFieldKey}
-                focusNonce={focusNonce}
-              />
-            ))}
 
             {ctx && (
               <div
@@ -3022,63 +3187,6 @@ export const BuilderSidebar = ({
                     </div>
                   </div>
                 )}
-              </div>
-            )}
-
-            {ctx && (
-              <div
-                className="flex flex-col gap-4 pt-3 border-t"
-                style={{ borderColor: 'var(--studio-border)' }}
-              >
-                <span
-                  className="text-[11px] font-semibold uppercase tracking-wider"
-                  style={{ color: 'var(--studio-accent-text)' }}
-                >
-                  Configurações da Seção
-                </span>
-                {BLOCK_META_SCHEMA.map((field) => {
-                  const val =
-                    field.key === 'customLabel'
-                      ? selectedBlock.customLabel ?? ''
-                      : field.key === 'hidden'
-                      ? Boolean(selectedBlock.hidden)
-                      : wrapperStyle.anchorId ?? '';
-                  return (
-                    <SchemaFieldRenderer
-                      key={field.key}
-                      field={field}
-                      value={val}
-                      onChange={(nextVal) => handleMetaChange(field.key, nextVal)}
-                    />
-                  );
-                })}
-              </div>
-            )}
-
-            {extraProps.length > 0 && (
-              <div
-                className="flex flex-col gap-3 pt-3 border-t"
-                style={{ borderColor: 'var(--studio-border)' }}
-              >
-                <span
-                  className="text-[11px] font-semibold uppercase tracking-wider"
-                  style={{ color: 'var(--studio-text-secondary)' }}
-                >
-                  Propriedades Legadas / Extras
-                </span>
-                {extraProps.map(([key, val]) => (
-                  <SchemaFieldRenderer
-                    key={key}
-                    field={{
-                      key,
-                      label: key,
-                      type: 'text',
-                      tab: 'advanced',
-                    }}
-                    value={val}
-                    onChange={(nextVal) => handlePropChange(key, nextVal)}
-                  />
-                ))}
               </div>
             )}
           </>

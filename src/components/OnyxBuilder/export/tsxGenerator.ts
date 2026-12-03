@@ -372,7 +372,7 @@ function renderAtomicElementTsx(
       return `<div className="w-full aspect-video overflow-hidden bg-black" style={{ borderRadius: ${JSON.stringify(radius)} }}>
               <iframe src=${JSON.stringify(embedUrl)} title=${JSON.stringify(
         el.title || 'Vídeo'
-      )} className="w-full h-full border-0" allowFullScreen />
+      )} className="w-full h-full border-0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen />
             </div>`;
     }
     case 'divider':
@@ -385,7 +385,11 @@ function renderAtomicElementTsx(
       return `<div style={{ height: ${JSON.stringify(`${el.heightPx}px`)} }} aria-hidden="true" />`;
     case 'embed': {
       const cleanHtml = sanitizeEmbedHtml(el.html);
-      return `<div className="w-full overflow-hidden" dangerouslySetInnerHTML={{ __html: ${JSON.stringify(cleanHtml)} }} />`;
+      const heightStyle =
+        typeof el.heightPx === 'number' && el.heightPx > 0
+          ? ` style={{ minHeight: ${JSON.stringify(`${el.heightPx}px`)} }}`
+          : '';
+      return `<div className="w-full overflow-hidden"${heightStyle} dangerouslySetInnerHTML={{ __html: ${JSON.stringify(cleanHtml)} }} />`;
     }
     case 'embedded-block': {
       if (el.embeddedBlockType === 'LayoutContainer') {
